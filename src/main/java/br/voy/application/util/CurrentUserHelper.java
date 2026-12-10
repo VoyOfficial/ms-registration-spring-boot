@@ -19,10 +19,8 @@ public class CurrentUserHelper implements CurrentUserPort {
         return null;
     }
 
-    /**
-     * @return false until user login exists. The API access token is not a user session.
-     */
+    /** True only when {@link #getCurrentUserId()} returns a user id. */
     public boolean isUserAuthenticated() {
-        return false;
+        return getCurrentUserId() != null;
     }
 }

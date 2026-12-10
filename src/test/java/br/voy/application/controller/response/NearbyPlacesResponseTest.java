@@ -62,6 +62,29 @@ class NearbyPlacesResponseTest {
     }
 
     @Test
+    @DisplayName("Should read a payload that only uses nextPageToken")
+    void shouldDeserializeNextPageTokenAlone() throws Exception {
+        String json = "{\"places\":[],\"nextPageToken\":\"page-2\"}";
+
+        NearbyPlacesResponse response = mapper.readValue(json, NearbyPlacesResponse.class);
+
+        assertEquals("page-2", response.getNextPageToken());
+        assertEquals("page-2", response.getNextTokenPage());
+    }
+
+    @Test
+    @DisplayName("Should prefer nextPageToken when both names are present")
+    void shouldPreferNextPageTokenWhenBothNamesArePresent() throws Exception {
+        String json =
+                "{\"places\":[],\"nextPageToken\":\"canonical\",\"nextTokenPage\":\"legacy\"}";
+
+        NearbyPlacesResponse response = mapper.readValue(json, NearbyPlacesResponse.class);
+
+        assertEquals("canonical", response.getNextPageToken());
+        assertEquals("canonical", response.getNextTokenPage());
+    }
+
+    @Test
     @DisplayName("Should read a payload that contains both token names")
     void shouldDeserializeBothTokenNames() throws Exception {
         String json = "{\"places\":[],\"nextPageToken\":\"page-2\",\"nextTokenPage\":\"page-2\"}";

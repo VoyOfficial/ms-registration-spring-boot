@@ -12,7 +12,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Recently Completed
 
-- [[ISSUE-66]] — paginação `nextPageToken` (alias `nextTokenPage`), `isSaved` explícito sem login, e recomendações padrão de Gramado/Canela que não somem com a janela de um ano do V21. Session: [[2026-12-10-issue-66-nearby-listing-bugs]]. Decision: [[Decisions/011-nearby-listing-bugs]].
+- [[ISSUE-66]] — paginação `nextPageToken` (alias `nextTokenPage`), `isSaved` explícito sem login, e V22 estendendo só o seed V21 cujo fim ainda é início mais um ano. Session: [[2026-12-10-issue-66-nearby-listing-bugs]]. Decision: [[Decisions/011-nearby-listing-bugs]].
 - API access token em `/v1/**` (`REQUIRE_API_TOKEN` + `API_ACCESS_TOKEN`). Session: [[2026-11-17-api-access-token]].
 - Search by name stays inside 5 km of the given coordinates, including `Mais avaliados`. Session: [[2026-11-15-place-search-radius]].
 - Live Google IT + DoD Places (PR #63): gate com Google real e teto de foto tambem no path de search. Session: [[2026-11-14-places-live-it-dod]].

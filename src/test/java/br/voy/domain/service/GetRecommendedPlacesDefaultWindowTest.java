@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.domain.exception.RecommendedPlacesNotFoundException;
 import br.voy.domain.ports.CurrentUserPort;
@@ -54,101 +55,73 @@ class GetRecommendedPlacesDefaultWindowTest {
     }
 
     @Test
-    @DisplayName("Should keep an expired default whose window is the one-year seed")
-    void shouldKeepExpiredDefaultSeed() {
-        LocalDate end = LocalDate.now().minusDays(1);
-        Place expiredDefault =
-                place(DEFAULT_PLACE_ID, "Fonte do Amor Eterno", true, end.minusYears(1), end);
-        Place expiredSponsor =
-                place("ChIJ-not-a-default", "Expired Sponsor", true, end.minusYears(1), end);
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of(expiredDefault, expiredSponsor)));
+    @DisplayName("Should show a recommendation whose end date is still open")
+    void shouldShowOpenRecommendationWindow() {
+        LocalDate end = LocalDate.now().plusYears(10);
+        stub(place(DEFAULT_PLACE_ID, "Fonte do Amor Eterno", true, end.minusYears(10), end));
 
-        var response =
-                placeService.getRecommendedPlaces(USER_LATITUDE, USER_LONGITUDE, null, 5, null);
+        var response = recommend();
 
         assertEquals(List.of("Fonte do Amor Eterno"), names(response.getPlaces()));
     }
 
     @Test
-    @DisplayName("Should hide an expired sponsor that is not in the default catalog")
-    void shouldHideExpiredSponsor() {
-        Place expiredSponsor =
-                place(
-                        "ChIJ-not-a-default",
-                        "Expired Sponsor",
-                        true,
-                        LocalDate.now().minusYears(1),
-                        LocalDate.now().minusDays(1));
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of(expiredSponsor)));
+    @DisplayName("Should hide an expired one-year window")
+    void shouldHideExpiredOneYearWindow() {
+        LocalDate end = LocalDate.now().minusDays(1);
+        stub(place(DEFAULT_PLACE_ID, "Fonte do Amor Eterno", true, end.minusYears(1), end));
 
-        assertThrows(
-                RecommendedPlacesNotFoundException.class,
-                () ->
-                        placeService.getRecommendedPlaces(
-                                USER_LATITUDE, USER_LONGITUDE, null, 5, null));
+        expectNone();
     }
 
     @Test
-    @DisplayName("Should hide an expired default whose custom window was longer than one year")
-    void shouldHideLongerCustomWindow() {
-        Place custom =
+    @DisplayName("Should hide an expired longer custom window")
+    void shouldHideExpiredLongerCustomWindow() {
+        stub(
                 place(
                         "ChIJSpaceAdvCanelaTest01",
                         "Space Adventure Canela",
                         true,
                         LocalDate.now().minusYears(3),
-                        LocalDate.now().minusYears(1));
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of(custom)));
+                        LocalDate.now().minusYears(1)));
 
-        assertThrows(
-                RecommendedPlacesNotFoundException.class,
-                () ->
-                        placeService.getRecommendedPlaces(
-                                USER_LATITUDE, USER_LONGITUDE, null, 5, null));
+        expectNone();
     }
 
     @Test
-    @DisplayName("Should hide a disabled, future, or open-ended default recommendation")
-    void shouldHideDisabledFutureAndOpenEndedDefaults() {
-        Place disabled =
+    @DisplayName("Should hide a disabled recommendation")
+    void shouldHideDisabledRecommendation() {
+        stub(
                 place(
                         DEFAULT_PLACE_ID,
                         "Disabled",
                         false,
                         LocalDate.now().minusYears(1),
-                        LocalDate.now().minusDays(1));
-        Place future =
+                        LocalDate.now().plusMonths(1)));
+
+        expectNone();
+    }
+
+    @Test
+    @DisplayName("Should hide a recommendation that has not started")
+    void shouldHideRecommendationThatHasNotStarted() {
+        stub(
                 place(
                         "ChIJkT12uPczGZURcExGzF48AoI",
                         "Future",
                         true,
                         LocalDate.now().plusDays(3),
-                        LocalDate.now().plusMonths(1));
-        Place openEnded =
-                place(DEFAULT_PLACE_ID, "Open", true, LocalDate.now().minusMonths(1), null);
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of(disabled)))
-                .thenReturn(Optional.of(List.of(future)))
-                .thenReturn(Optional.of(List.of(openEnded)));
+                        LocalDate.now().plusMonths(1)));
 
-        assertThrows(
-                RecommendedPlacesNotFoundException.class,
-                () ->
-                        placeService.getRecommendedPlaces(
-                                USER_LATITUDE, USER_LONGITUDE, null, 5, null));
-        assertThrows(
-                RecommendedPlacesNotFoundException.class,
-                () ->
-                        placeService.getRecommendedPlaces(
-                                USER_LATITUDE, USER_LONGITUDE, null, 5, null));
-        assertThrows(
-                RecommendedPlacesNotFoundException.class,
-                () ->
-                        placeService.getRecommendedPlaces(
-                                USER_LATITUDE, USER_LONGITUDE, null, 5, null));
+        expectNone();
+    }
+
+    @Test
+    @DisplayName("Should hide a recommendation with no end date")
+    void shouldHideRecommendationWithNoEndDate() {
+        stub(place(DEFAULT_PLACE_ID, "Open", true, LocalDate.now().minusMonths(1), null));
+
+        expectNone();
     }
 
     @Test
@@ -157,12 +130,10 @@ class GetRecommendedPlacesDefaultWindowTest {
         LocalDate end = LocalDate.now().plusMonths(1);
         Place active =
                 place(DEFAULT_PLACE_ID, "Fonte do Amor Eterno", true, end.minusMonths(1), end);
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of(active)));
+        stub(active);
         when(currentUserPort.getCurrentUserId()).thenReturn(null);
 
-        var response =
-                placeService.getRecommendedPlaces(USER_LATITUDE, USER_LONGITUDE, null, 5, null);
+        var response = recommend();
 
         assertFalse(Boolean.TRUE.equals(response.getPlaces().get(0).getIsSaved()));
         verify(userSavedPlaceRepository, never()).findSavedPlaceIdsByUser(any());
@@ -174,15 +145,26 @@ class GetRecommendedPlacesDefaultWindowTest {
         LocalDate end = LocalDate.now().plusMonths(1);
         Place active =
                 place(DEFAULT_PLACE_ID, "Fonte do Amor Eterno", true, end.minusMonths(1), end);
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of(active)));
+        stub(active);
         when(currentUserPort.getCurrentUserId()).thenReturn(42L);
         when(userSavedPlaceRepository.findSavedPlaceIdsByUser(42L)).thenReturn(Set.of(700L));
 
-        var response =
-                placeService.getRecommendedPlaces(USER_LATITUDE, USER_LONGITUDE, null, 5, null);
+        var response = recommend();
 
         assertTrue(response.getPlaces().get(0).getIsSaved());
+    }
+
+    private void stub(Place place) {
+        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
+                .thenReturn(Optional.of(List.of(place)));
+    }
+
+    private NearbyPlaces recommend() {
+        return placeService.getRecommendedPlaces(USER_LATITUDE, USER_LONGITUDE, null, 5, null);
+    }
+
+    private void expectNone() {
+        assertThrows(RecommendedPlacesNotFoundException.class, this::recommend);
     }
 
     private static List<String> names(List<Place> places) {

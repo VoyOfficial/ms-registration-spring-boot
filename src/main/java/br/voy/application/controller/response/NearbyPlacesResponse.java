@@ -30,16 +30,21 @@ public class NearbyPlacesResponse {
 
     private String nextTokenPage;
 
+    public NearbyPlacesResponse(List<PlaceResponse> placesResponse, String nextPageToken) {
+        this(placesResponse, nextPageToken, nextPageToken);
+    }
+
     @JsonCreator
     public NearbyPlacesResponse(
             @JsonProperty("places") List<PlaceResponse> placesResponse,
+            @JsonProperty("nextPageToken") String nextPageToken,
             @JsonProperty("nextTokenPage") String nextTokenPage) {
 
         this.places = placesResponse;
-        this.nextTokenPage = nextTokenPage;
+        this.nextTokenPage = nextPageToken != null ? nextPageToken : nextTokenPage;
     }
 
-    @JsonProperty(value = "nextPageToken", access = JsonProperty.Access.READ_ONLY)
+    @JsonProperty("nextPageToken")
     @Schema(
             description =
                     "Opaque token for the next page. Null when there is no next page. Same value"

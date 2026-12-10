@@ -1,6 +1,5 @@
 package br.voy.domain.service;
 
-import br.voy.domain.catalog.DefaultRecommendedPlaceCatalog;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.domain.exception.PlacePageSizeExceededException;
@@ -21,16 +20,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase {
-
-    private final Logger logger = LoggerFactory.getLogger(this.getClass());
 
     @Autowired private PlaceRepository placeRepository;
 
@@ -174,46 +169,14 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
     }
 
     private boolean isActiveRecommendation(Place place, LocalDate today) {
-        if (!place.isStatus()) {
+        if (!place.isStatus() || place.getEndRecommendation() == null) {
             return false;
         }
-        if (place.getStartRecommendation() != null
-                && place.getStartRecommendation().isAfter(today)) {
+        if (place.getEndRecommendation().isBefore(today)) {
             return false;
         }
-        if (hasOpenRecommendationWindow(place, today)) {
-            return true;
-        }
-        if (isExpiredDefaultSeed(place, today)) {
-            logger.warn(
-                    "GET RECOMMENDED PLACES SERVICE - Keeping expired default recommendation - googlePlaceId: {}, endRecommendation: {}",
-                    place.getGooglePlaceId(),
-                    place.getEndRecommendation());
-            return true;
-        }
-        return false;
-    }
-
-    private boolean hasOpenRecommendationWindow(Place place, LocalDate today) {
-        return place.getEndRecommendation() != null
-                && !place.getEndRecommendation().isBefore(today);
-    }
-
-    /**
-     * V21 defaults whose end date already passed, but only when that window was the one-year seed
-     * (or shorter). A longer campaign that has ended stays hidden. A null end date is not a
-     * recommendation.
-     */
-    private boolean isExpiredDefaultSeed(Place place, LocalDate today) {
-        if (!DefaultRecommendedPlaceCatalog.contains(place.getGooglePlaceId())) {
-            return false;
-        }
-        LocalDate end = place.getEndRecommendation();
-        if (end == null || !end.isBefore(today)) {
-            return false;
-        }
-        return DefaultRecommendedPlaceCatalog.isWithinSeedWindow(
-                place.getStartRecommendation(), end);
+        return place.getStartRecommendation() == null
+                || !place.getStartRecommendation().isAfter(today);
     }
 
     private void markSavedPlaces(List<Place> places) {

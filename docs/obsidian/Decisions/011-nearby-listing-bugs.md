@@ -19,9 +19,9 @@ Null tokens stay omitted (`NON_NULL`), same as before.
 
 ## Default recommendations
 
-V21 set `end_recommendation` to the migration date plus one year and is not edited. V22 extends only those 11 `google_place_id` values, and only when the end is null or still within 366 days of the start, to today plus 10 years. It does not change `status` and does not touch other sponsors.
+V21 set `end_recommendation` to the migration date plus one year and is not edited. V22 extends only those 11 `google_place_id` values, and only when `end_recommendation` is still exactly `start_recommendation` plus one year, to today plus 10 years. A null end, a shorter campaign, and a longer custom window are not rewritten. It does not change `status` and does not touch other sponsors.
 
-`GetRecommendedPlacesService` keeps a default catalog place whose end date has passed when that window was the one-year seed or shorter, `status` is true, and the start date is not in the future. A longer custom window that has ended stays hidden. A null end date is still not a recommendation. Hide a default place with `status = false`.
+Eligibility stays the existing rule: `status`, a start date that is not in the future, and an end date that is today or later. There is no second catalog of seed ids in the service. Hide a place with `status = false` or with an end date that has passed.
 
 ## Related
 
