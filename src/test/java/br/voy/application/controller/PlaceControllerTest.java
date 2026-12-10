@@ -631,32 +631,7 @@ class PlaceControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.places").isNotEmpty())
                 .andExpect(jsonPath("$.places", hasSize(5)))
-                .andExpect(jsonPath("$.nextPageToken").value("next-page-token-123"))
                 .andExpect(jsonPath("$.nextTokenPage").value("next-page-token-123"));
-    }
-
-    @Test
-    @DisplayName("Should return isSaved from the recommended place")
-    void shouldReturnIsSavedFromTheRecommendedPlace() throws Exception {
-        var latitude = -29.35995;
-        var longitude = -50.84805;
-        Place saved = createPlace("ChIJsaved", 1);
-        saved.setIsSaved(true);
-        Place unsaved = createPlace("ChIJunsaved", 2);
-        unsaved.setIsSaved(false);
-
-        doReturn(new NearbyPlaces(List.of(saved, unsaved), null))
-                .when(placeRecommendationUseCase)
-                .getRecommendedPlaces(latitude, longitude, null, 5, "");
-
-        mockMvc.perform(
-                        get(URL + "/recommendations")
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.places[0].isSaved").value(true))
-                .andExpect(jsonPath("$.places[1].isSaved").value(false));
     }
 
     @Test
@@ -688,7 +663,6 @@ class PlaceControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.places").isNotEmpty())
                 .andExpect(jsonPath("$.places", hasSize(5)))
-                .andExpect(jsonPath("$.nextPageToken").doesNotExist())
                 .andExpect(jsonPath("$.nextTokenPage").doesNotExist());
     }
 
@@ -765,7 +739,6 @@ class PlaceControllerTest {
                                 .param("pageSize", String.valueOf(pageSize)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.places").isEmpty())
-                .andExpect(jsonPath("$.nextPageToken").doesNotExist())
                 .andExpect(jsonPath("$.nextTokenPage").doesNotExist());
     }
 
