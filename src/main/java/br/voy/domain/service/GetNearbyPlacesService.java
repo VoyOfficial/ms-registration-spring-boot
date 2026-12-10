@@ -81,19 +81,18 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
                         center.getLatitude(), center.getLongitude(), radius);
         long snapshotMaxId = state == null ? maxPlaceId(dbPlaces) : state.snapshotMaxId();
         List<Place> snapshot = snapshotPlaces(dbPlaces, snapshotMaxId, placeType, center);
-        Map<String, Place> dbByGoogleId = indexByGooglePlaceId(dbPlaces);
+        Map<String, Place> dbByGoogleId =
+                withPendingOutsideRadius(pendingIds(state), indexByGooglePlaceId(dbPlaces));
 
         Cursor cursor = state == null ? null : state.cursor();
-        List<String> pending =
-                state == null || state.pendingGooglePlaceIds() == null
-                        ? List.of()
-                        : state.pendingGooglePlaceIds();
+        List<String> pending = pendingIds(state);
         String googleToken = state == null ? null : state.googleNextPageToken();
         boolean googleExhausted = state != null && state.googleExhausted();
 
         PageWindow window = compose(snapshot, cursor, pending, List.of(), dbByGoogleId, center);
         if (window.places().size() < pageSize && !googleExhausted) {
-            NearbyPlaces googleResponse = fetchGoogle(center, radius, placeType, googleToken);
+            NearbyPlaces googleResponse =
+                    fetchGoogle(center, radius, binding.placeType(), googleToken);
             List<Place> googlePlaces =
                     googleResponse.getPlaces() == null ? List.of() : googleResponse.getPlaces();
             if (!googlePlaces.isEmpty()) {
@@ -132,8 +131,8 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
             State state = NearbyPaginationToken.decode(token, System.currentTimeMillis());
             if (!state.binding().equals(binding)) {
                 logger.info(
-                        "GET NEARBY PLACES SERVICE - Pagination search changed, restarting from the first page");
-                return null;
+                        "GET NEARBY PLACES SERVICE - Pagination search changed, rejecting the token");
+                throw new InvalidPaginationTokenException("search changed");
             }
             return state;
         } catch (InvalidPaginationTokenException ex) {
@@ -141,6 +140,35 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
                     "GET NEARBY PLACES SERVICE - Rejected pagination token: {}", ex.getReason());
             throw ex;
         }
+    }
+
+    private static List<String> pendingIds(State state) {
+        if (state == null || state.pendingGooglePlaceIds() == null) {
+            return List.of();
+        }
+        return state.pendingGooglePlaceIds();
+    }
+
+    private Map<String, Place> withPendingOutsideRadius(
+            List<String> pendingIds, Map<String, Place> nearbyByGoogleId) {
+        List<String> missing = new ArrayList<>();
+        for (String googlePlaceId : pendingIds) {
+            if (googlePlaceId != null
+                    && !googlePlaceId.isBlank()
+                    && !nearbyByGoogleId.containsKey(googlePlaceId)) {
+                missing.add(googlePlaceId);
+            }
+        }
+        if (missing.isEmpty()) {
+            return nearbyByGoogleId;
+        }
+        Map<String, Place> merged = new HashMap<>(nearbyByGoogleId);
+        for (Place place : placeRepository.findPlacesByGooglePlaceIds(missing)) {
+            if (place.getGooglePlaceId() != null) {
+                merged.putIfAbsent(place.getGooglePlaceId(), place);
+            }
+        }
+        return merged;
     }
 
     private NearbyPlaces fetchGoogle(
@@ -180,8 +208,20 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
         }
 
         Map<String, Place> pendingById = new LinkedHashMap<>();
+        List<String> unresolvedPending = new ArrayList<>();
         for (String googlePlaceId : pendingIds) {
-            addPending(pendingById, snapshotGoogleIds, dbByGoogleId.get(googlePlaceId));
+            if (googlePlaceId == null || googlePlaceId.isBlank()) {
+                continue;
+            }
+            if (snapshotGoogleIds.contains(googlePlaceId)) {
+                continue;
+            }
+            Place place = dbByGoogleId.get(googlePlaceId);
+            if (place == null) {
+                unresolvedPending.add(googlePlaceId);
+                continue;
+            }
+            pendingById.putIfAbsent(googlePlaceId, place);
         }
         for (Place place : freshGoogle) {
             addPending(pendingById, snapshotGoogleIds, place);
@@ -219,7 +259,7 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
             }
         }
 
-        List<String> stillPending = new ArrayList<>();
+        List<String> stillPending = new ArrayList<>(unresolvedPending);
         for (int index = pendingIndex; index < pending.size(); index++) {
             stillPending.add(pending.get(index).getGooglePlaceId());
         }

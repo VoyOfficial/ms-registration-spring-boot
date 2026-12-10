@@ -22,7 +22,8 @@ Corrigir o cursor de `GET /v1/places` descrito em [[ISSUE-68]]. O alias `nextPag
 
 ## Completado
 
-- [x] Token novo amarrado a latitude/longitude arredondadas (4 casas), raio e tipo
+- [x] Token novo amarrado a latitude/longitude arredondadas (4 casas), raio e tipo. Busca diferente devolve 400, não a página 1
+- [x] Ids pendentes fora do raio são buscados de uma vez; se ainda não existem, o id fica no token
 - [x] Cursor estável por distância e id, com sobras do Google limitadas à página atual
 - [x] Retry com espera quando o `next_page_token` do Google ainda não vale
 - [x] Token inválido, adulterado ou expirado responde 400
