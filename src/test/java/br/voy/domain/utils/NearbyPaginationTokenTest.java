@@ -9,16 +9,10 @@ import br.voy.domain.utils.NearbyPaginationToken.Cursor;
 import br.voy.domain.utils.NearbyPaginationToken.QueryBinding;
 import br.voy.domain.utils.NearbyPaginationToken.State;
 import java.util.List;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class NearbyPaginationTokenTest {
-
-    @BeforeAll
-    static void configurePaginationSecret() {
-        new PaginationTokenEncoder().setSecretKey("voy-pagination-secret-test-2024");
-    }
 
     @Test
     @DisplayName("Should round-trip a cursor that includes a Google token containing colons")

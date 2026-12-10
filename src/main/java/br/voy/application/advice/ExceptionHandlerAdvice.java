@@ -2,7 +2,6 @@ package br.voy.application.advice;
 
 import br.voy.application.controller.response.DefaultResponse;
 import br.voy.domain.exception.CityDifferentPlaceRecommendationException;
-import br.voy.domain.exception.InvalidPaginationTokenException;
 import br.voy.domain.exception.InvalidUserException;
 import br.voy.domain.exception.PlaceAlreadyExistsException;
 import br.voy.domain.exception.PlacePageSizeExceededException;
@@ -491,19 +490,6 @@ public class ExceptionHandlerAdvice {
                 messageSource.getMessage(
                         PlaceSearchRangeExceededException.MESSAGE_KEY,
                         new Object[] {String.valueOf(ex.getLimitKm())},
-                        LocaleContextHolder.getLocale());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new DefaultResponse<>(message, null));
-    }
-
-    @ExceptionHandler(InvalidPaginationTokenException.class)
-    public final ResponseEntity<DefaultResponse<String>> handleInvalidPaginationTokenException(
-            InvalidPaginationTokenException ex) {
-        logger.warn("Exception Handler - Invalid pagination token: {}", ex.getReason());
-        var message =
-                messageSource.getMessage(
-                        InvalidPaginationTokenException.MESSAGE_KEY,
-                        null,
                         LocaleContextHolder.getLocale());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new DefaultResponse<>(message, null));

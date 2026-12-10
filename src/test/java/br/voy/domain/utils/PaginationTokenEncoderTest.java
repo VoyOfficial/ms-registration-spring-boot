@@ -8,16 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Set;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class PaginationTokenEncoderTest {
-
-    @BeforeAll
-    static void configurePaginationSecret() {
-        new PaginationTokenEncoder().setSecretKey("voy-pagination-secret-test-2024");
-    }
 
     @Test
     @DisplayName("Should reject a missing or built-in pagination secret")

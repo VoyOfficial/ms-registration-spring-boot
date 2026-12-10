@@ -20,7 +20,6 @@ import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.repository.PlaceRepository;
-import br.voy.domain.utils.PaginationTokenEncoder;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -52,7 +51,6 @@ class SearchPlacesServiceTest {
 
     @BeforeEach
     void setUp() {
-        new PaginationTokenEncoder().setSecretKey("voy-pagination-secret-test-2024");
         ReflectionTestUtils.setField(service, "pageSize", 20);
         ReflectionTestUtils.setField(service, "earthRadiusKm", 6371.0);
     }
