@@ -74,6 +74,10 @@ class OpenApiDocsSmokeTest {
         JsonNode schemas = root.path("components").path("schemas");
         assertThat(schemas.has("PlaceResponse")).isTrue();
         assertThat(schemas.has("NearbyPlacesResponse")).isTrue();
+        JsonNode nearbyProperties = schemas.path("NearbyPlacesResponse").path("properties");
+        assertThat(nearbyProperties.has("nextPageToken")).isTrue();
+        assertThat(nearbyProperties.has("nextTokenPage")).isTrue();
+        assertThat(nearbyProperties.path("nextTokenPage").path("deprecated").asBoolean()).isTrue();
         assertThat(schemas.has("PlaceDetailsResponse")).isTrue();
         assertThat(schemas.has("PlacePhotoResponse")).isTrue();
         assertThat(schemas.has("IntervalResponse")).isTrue();

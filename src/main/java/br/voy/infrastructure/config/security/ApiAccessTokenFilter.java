@@ -18,6 +18,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.ServletRequestPathUtils;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 /**
  * Shared-secret gate for {@code /v1/**}. Clients must send {@code Authorization: Bearer
@@ -26,6 +29,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class ApiAccessTokenFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
+
+    private static final PathPattern PROTECTED_API = new PathPatternParser().parse("/v1/**");
 
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
 
@@ -50,11 +55,11 @@ public class ApiAccessTokenFilter extends OncePerRequestFilter {
         if (!requireApiToken) {
             return true;
         }
-        String path = request.getServletPath();
-        if (path == null) {
-            path = "";
+        if (!ServletRequestPathUtils.hasParsedRequestPath(request)) {
+            ServletRequestPathUtils.parseAndCache(request);
         }
-        return !path.startsWith("/v1/");
+        return !PROTECTED_API.matches(
+                ServletRequestPathUtils.getParsedRequestPath(request).pathWithinApplication());
     }
 
     @Override
