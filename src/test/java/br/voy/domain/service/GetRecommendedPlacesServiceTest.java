@@ -54,6 +54,7 @@ public class GetRecommendedPlacesServiceTest {
 
     @BeforeEach
     public void setup() {
+        new PaginationTokenEncoder().setSecretKey("voy-pagination-secret-test-2024");
         MockitoAnnotations.openMocks(this);
         ReflectionTestUtils.setField(placeService, "INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM", 10.0);
         ReflectionTestUtils.setField(placeService, "INCREMENTAL_BOUNDING_BOX_RADIUS_KM", 5.0);

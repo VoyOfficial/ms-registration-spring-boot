@@ -20,6 +20,7 @@ import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlacePhoto;
 import br.voy.domain.exception.CityDifferentPlaceRecommendationException;
+import br.voy.domain.exception.InvalidPaginationTokenException;
 import br.voy.domain.exception.SponsorshipNotEligibleException;
 import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
 import br.voy.domain.exception.googlePlaces.NearbyPlacesZeroResultsApiClientException;
@@ -131,6 +132,26 @@ class PlaceControllerTest {
                 .andExpect(jsonPath("$.places[17].name").value(containsString("Place" + 17)))
                 .andExpect(jsonPath("$.places[18].name").value(containsString("Place" + 18)))
                 .andExpect(jsonPath("$.places[19].name").value(containsString("Place" + 19)));
+    }
+
+    @Test
+    @DisplayName("Should return 400 when the nearby pagination token is invalid")
+    void shouldReturn400WhenNearbyPaginationTokenIsInvalid() throws Exception {
+        doThrow(new InvalidPaginationTokenException("malformed"))
+                .when(getNearbyPlacesService)
+                .getNearbyPlaces(any(), any(), any(), any());
+
+        mockMvc.perform(
+                        get(URL).param("latitude", "-29.366054")
+                                .param("longitude", "-50.877113")
+                                .param("radius", "5000")
+                                .param("placeType", "shopping_mall")
+                                .param("nextPageToken", "not-a-token"))
+                .andExpect(status().isBadRequest())
+                .andExpect(
+                        jsonPath("$.message")
+                                .value(
+                                        "The pagination token is invalid or expired. Start again without nextPageToken."));
     }
 
     @Test

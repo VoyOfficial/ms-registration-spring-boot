@@ -32,7 +32,7 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
                             + "sin(radians(p.latitude)))) <= :radiusInMeters "
                             + "ORDER BY (6371000 * acos(cos(radians(:latitude)) * cos(radians(p.latitude)) * "
                             + "cos(radians(p.longitude) - radians(:longitude)) + sin(radians(:latitude)) * "
-                            + "sin(radians(p.latitude))))",
+                            + "sin(radians(p.latitude)))), p.id",
             nativeQuery = true)
     List<PlaceModel> findNearbyPlacesByCoordinates(
             @Param("latitude") double latitude,
