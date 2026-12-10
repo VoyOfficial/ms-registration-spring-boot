@@ -635,6 +635,33 @@ class PlaceControllerTest {
     }
 
     @Test
+    @DisplayName(
+            "Should return nextPageToken and the deprecated alias from the recommendation service")
+    void shouldReturnNextPageTokenAndDeprecatedAliasFromRecommendationService() throws Exception {
+        var latitude = -29.35995;
+        var longitude = -50.84805;
+        var pageSize = 5;
+        var tokenFromService = "recommendation-page-token-from-service";
+        var recommendedPlaces =
+                new NearbyPlaces(List.of(createPlace("ChIJrec", 0)), tokenFromService);
+
+        doReturn(recommendedPlaces)
+                .when(placeRecommendationUseCase)
+                .getRecommendedPlaces(latitude, longitude, null, pageSize, "");
+
+        mockMvc.perform(
+                        get(URL + "/recommendations")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .accept(MediaType.APPLICATION_JSON)
+                                .param("latitude", String.valueOf(latitude))
+                                .param("longitude", String.valueOf(longitude))
+                                .param("pageSize", String.valueOf(pageSize)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextPageToken").value(tokenFromService))
+                .andExpect(jsonPath("$.nextTokenPage").value(tokenFromService));
+    }
+
+    @Test
     @DisplayName("Must to Get Recommended Places without nextPageToken")
     void mustToGetRecommendedPlacesWithoutNextPageToken() throws Exception {
         // scenario

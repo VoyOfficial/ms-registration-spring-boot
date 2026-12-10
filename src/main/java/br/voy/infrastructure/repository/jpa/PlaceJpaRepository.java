@@ -1,6 +1,7 @@
 package br.voy.infrastructure.repository.jpa;
 
 import br.voy.infrastructure.model.PlaceModel;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +15,8 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
     List<PlaceModel> findByCity(String city);
 
     Optional<PlaceModel> findByGooglePlaceId(String googlePlaceId);
+
+    List<PlaceModel> findByGooglePlaceIdIn(Collection<String> googlePlaceIds);
 
     @Query(
             "SELECT p FROM PlaceModel p WHERE p.latitude BETWEEN :minLat AND :maxLat AND p.longitude BETWEEN :minLon AND :maxLon")
@@ -32,7 +35,7 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
                             + "sin(radians(p.latitude)))) <= :radiusInMeters "
                             + "ORDER BY (6371000 * acos(cos(radians(:latitude)) * cos(radians(p.latitude)) * "
                             + "cos(radians(p.longitude) - radians(:longitude)) + sin(radians(:latitude)) * "
-                            + "sin(radians(p.latitude))))",
+                            + "sin(radians(p.latitude)))), p.id",
             nativeQuery = true)
     List<PlaceModel> findNearbyPlacesByCoordinates(
             @Param("latitude") double latitude,

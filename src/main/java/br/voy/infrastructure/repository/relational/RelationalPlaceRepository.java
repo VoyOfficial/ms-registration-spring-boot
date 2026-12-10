@@ -232,6 +232,14 @@ public class RelationalPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    public List<Place> findPlacesByGooglePlaceIds(List<String> googlePlaceIds) {
+        if (googlePlaceIds == null || googlePlaceIds.isEmpty()) {
+            return List.of();
+        }
+        return toListWithPrincipalPhoto(placeJpaRepository.findByGooglePlaceIdIn(googlePlaceIds));
+    }
+
+    @Override
     public Optional<List<Place>> findPlacesWithinBoundingBox(BoundingBox boundingBox) {
 
         var placeModelList =

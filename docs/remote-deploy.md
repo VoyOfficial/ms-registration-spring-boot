@@ -44,7 +44,7 @@ stable shared env.
 |----------|--------|
 | `DATABASE_*` | Host, port, db, user, password, schema (`registration`) |
 | `PLACES_API_KEY` | Google Places |
-| `PAGINATION_SECRET_KEY` | Cursor encryption for nearby pagination |
+| `PAGINATION_SECRET_KEY` | Required HMAC key for pagination tokens. No default; the old built-in value is rejected. Nearby tokens expire after 30 minutes (`PAGINATION_TOKEN_TTL_SECONDS`). |
 | `REQUIRE_API_TOKEN` | `true` on public hosts (Render). Default `false` locally |
 | `API_ACCESS_TOKEN` | Shared Bearer secret for `/v1/**` when require is on |
 | `API_PORT` | Default `8080` |

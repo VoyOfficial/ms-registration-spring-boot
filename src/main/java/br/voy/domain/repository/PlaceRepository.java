@@ -26,6 +26,8 @@ public interface PlaceRepository {
 
     Optional<Place> findPlaceByGooglePlaceId(String googlePlaceId);
 
+    List<Place> findPlacesByGooglePlaceIds(List<String> googlePlaceIds);
+
     Optional<List<Place>> findPlacesWithinBoundingBox(BoundingBox boundingBox);
 
     List<Place> findNearbyPlacesByCoordinates(

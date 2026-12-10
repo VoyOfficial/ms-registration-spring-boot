@@ -2,6 +2,7 @@ package br.voy.domain.utils;
 
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -15,15 +16,20 @@ import org.springframework.stereotype.Component;
 @Component
 public class PaginationTokenEncoder {
 
-    private static String secretKey = "voy-pagination-secret-2024";
+    static final String FORBIDDEN_DEFAULT_KEY = "voy-pagination-secret-2024";
+
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    private static String secretKey;
+
     @Value("${voy.security.pagination.secret-key}")
     public void setSecretKey(String key) {
-        if (key != null && !key.isEmpty()) {
-            PaginationTokenEncoder.secretKey = key;
+        if (key == null || key.isBlank() || FORBIDDEN_DEFAULT_KEY.equals(key)) {
+            throw new IllegalStateException(
+                    "PAGINATION_SECRET_KEY must be configured and must not be the built-in default");
         }
+        PaginationTokenEncoder.secretKey = key;
     }
 
     /** Encodes pagination state including offset and shown place IDs */
@@ -45,7 +51,7 @@ public class PaginationTokenEncoder {
         String payload =
                 offset + ":" + timestamp + ":" + salt + ":" + placeIdsStr + ":" + googleToken;
 
-        String checksum = generateChecksum(payload);
+        String checksum = mac(payload);
         String token = payload + ":" + checksum;
 
         return Base64.getUrlEncoder()
@@ -76,9 +82,8 @@ public class PaginationTokenEncoder {
                 String payload =
                         parts[0] + ":" + parts[1] + ":" + parts[2] + ":" + parts[3] + ":"
                                 + parts[4];
-                String expectedChecksum = generateChecksum(payload);
 
-                if (expectedChecksum.equals(receivedChecksum)) {
+                if (macMatches(payload, receivedChecksum)) {
                     Set<String> placeIds = new HashSet<>();
                     if (!parts[3].isEmpty()) {
                         String[] ids = parts[3].split(",");
@@ -98,6 +103,8 @@ public class PaginationTokenEncoder {
 
             throw new IllegalArgumentException("Invalid pagination token: unrecognized format");
 
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw e;
         } catch (Exception e) {
             throw new IllegalArgumentException("Invalid pagination token", e);
         }
@@ -109,23 +116,32 @@ public class PaginationTokenEncoder {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(saltBytes);
     }
 
-    private static String generateChecksum(String payload) {
+    static String mac(String payload) {
+        if (secretKey == null || secretKey.isBlank()) {
+            throw new IllegalStateException(
+                    "PAGINATION_SECRET_KEY must be configured and must not be the built-in default");
+        }
         try {
             Mac mac = Mac.getInstance(HMAC_ALGORITHM);
             SecretKeySpec secretKeySpec =
                     new SecretKeySpec(secretKey.getBytes(StandardCharsets.UTF_8), HMAC_ALGORITHM);
             mac.init(secretKeySpec);
-
             byte[] checksumBytes = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
-
             byte[] shortChecksum = new byte[8];
             System.arraycopy(checksumBytes, 0, shortChecksum, 0, 8);
-
             return Base64.getUrlEncoder().withoutPadding().encodeToString(shortChecksum);
-
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {
             throw new IllegalStateException("Failed to generate pagination token checksum", e);
         }
+    }
+
+    static boolean macMatches(String payload, String presented) {
+        if (presented == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                mac(payload).getBytes(StandardCharsets.UTF_8),
+                presented.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Class to hold pagination state */

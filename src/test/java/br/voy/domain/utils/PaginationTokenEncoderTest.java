@@ -14,6 +14,17 @@ import org.junit.jupiter.api.Test;
 class PaginationTokenEncoderTest {
 
     @Test
+    @DisplayName("Should reject a missing or built-in pagination secret")
+    void shouldRejectMissingOrBuiltInPaginationSecret() {
+        PaginationTokenEncoder encoder = new PaginationTokenEncoder();
+        assertThrows(
+                IllegalStateException.class,
+                () -> encoder.setSecretKey(PaginationTokenEncoder.FORBIDDEN_DEFAULT_KEY));
+        assertThrows(IllegalStateException.class, () -> encoder.setSecretKey(" "));
+        assertThrows(IllegalStateException.class, () -> encoder.setSecretKey(null));
+    }
+
+    @Test
     @DisplayName("Should reject unsigned single-part offset tokens")
     void shouldRejectUnsignedSinglePartOffsetTokens() {
         String unsigned =

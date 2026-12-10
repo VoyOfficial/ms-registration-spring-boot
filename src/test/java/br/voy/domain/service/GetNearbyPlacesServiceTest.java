@@ -1,7 +1,7 @@
 package br.voy.domain.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
@@ -9,17 +9,19 @@ import static org.mockito.Mockito.*;
 import br.voy.domain.entity.Coordinates;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
+import br.voy.domain.exception.InvalidPaginationTokenException;
+import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.repository.PlaceRepository;
-import br.voy.domain.utils.PaginationTokenEncoder;
+import br.voy.domain.utils.NearbyPaginationToken;
 import com.google.maps.model.Photo;
 import com.google.maps.model.PlacesSearchResponse;
 import com.google.maps.model.PlacesSearchResult;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.LongConsumer;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,387 +57,95 @@ public class GetNearbyPlacesServiceTest {
     @Test
     @DisplayName("Must to Get All Nearby Places given a Coordinates, radius and placeType")
     void mustToGetAllNearbyGivenACoordinatesRadiusPlaceType() {
+        var nearbyPlaces = fromEmptyDatabase(createNearbyPlacesMock(), 3000, "CAFE");
 
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
-
-        NearbyPlaces nearbyPlacesResponse = createNearbyPlacesMock();
-
-        doReturn(nearbyPlacesResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-
-        // validation
-        assertNotNull(nearbyPlaces);
         assertEquals(2, nearbyPlaces.getPlaces().size());
         assertNotNull(nearbyPlaces.getNextTokenPage());
-
-        // Verify that the service called the Google API
-        verify(googlePlacesPort, times(1))
-                .getNearbyPlaces(any(Coordinates.class), any(), anyString(), anyString());
-
         verify(placePersistService, times(2)).saveIfAbsent(any());
-    }
-
-    @Test
-    @DisplayName("Must not save places that already exist in database")
-    void mustNotSavePlacesThatAlreadyExist() {
-
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
-
-        NearbyPlaces nearbyPlacesResponse = createNearbyPlacesMock();
-
-        doReturn(nearbyPlacesResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-
-        // validation
-        assertNotNull(nearbyPlaces);
-        assertEquals(2, nearbyPlaces.getPlaces().size());
-
-        // Verify that async save was called (PlaceAsyncSaveService handles deduplication
-        // internally)
-        verify(placePersistService, atLeastOnce()).saveIfAbsent(any());
-    }
-
-    @Test
-    @DisplayName("Must handle error when saving place fails")
-    void mustHandleErrorWhenSavingPlaceFails() {
-
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
-
-        NearbyPlaces nearbyPlacesResponse = createNearbyPlacesMock();
-
-        doReturn(nearbyPlacesResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-
-        // validation
-        assertNotNull(nearbyPlaces);
-        assertEquals(2, nearbyPlaces.getPlaces().size());
-
-        // Verify async save was called (error handling is PlaceAsyncSaveService's responsibility)
-        verify(placePersistService, atLeastOnce()).saveIfAbsent(any());
     }
 
     @Test
     @DisplayName("Must return empty list when Google API returns no places")
     void mustReturnEmptyListWhenNoPlacesFound() {
+        var nearbyPlaces = fromEmptyDatabase(new NearbyPlaces(List.of(), null), 3000, "CAFE");
 
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
-
-        NearbyPlaces emptyResponse = new NearbyPlaces(List.of(), null);
-
-        doReturn(emptyResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, null);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, null);
-
-        // validation
-        assertNotNull(nearbyPlaces);
         assertEquals(0, nearbyPlaces.getPlaces().size());
         Assertions.assertNull(nearbyPlaces.getNextTokenPage());
-
-        // Verify no async save was performed
         verify(placePersistService, never()).saveIfAbsent(any());
     }
 
     @Test
     @DisplayName("Must handle null nextPageToken correctly")
     void mustHandleNullNextPageToken() {
+        var nearbyPlaces = fromEmptyDatabase(createNearbyPlacesMockWithoutToken(), 3000, "CAFE");
 
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
-
-        NearbyPlaces nearbyPlacesResponse = createNearbyPlacesMockWithoutToken();
-
-        doReturn(nearbyPlacesResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, null);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, null);
-
-        // validation
-        assertNotNull(nearbyPlaces);
         assertEquals(2, nearbyPlaces.getPlaces().size());
         Assertions.assertNull(nearbyPlaces.getNextTokenPage());
-
-        verify(googlePlacesPort, times(1))
-                .getNearbyPlaces(any(Coordinates.class), any(), anyString(), isNull());
-    }
-
-    @Test
-    @DisplayName("Must handle repository exception during place lookup")
-    void mustHandleRepositoryExceptionDuringLookup() {
-
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
-
-        NearbyPlaces nearbyPlacesResponse = createNearbyPlacesMock();
-
-        doReturn(nearbyPlacesResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-
-        // validation
-        assertNotNull(nearbyPlaces);
-        assertEquals(2, nearbyPlaces.getPlaces().size());
-
-        // Verify async save was called (error handling is PlaceAsyncSaveService's responsibility)
-        verify(placePersistService, atLeastOnce()).saveIfAbsent(any());
     }
 
     @Test
     @DisplayName("Must propagate exception when Google Places API fails")
     void mustPropagateExceptionWhenGoogleApiIFails() {
-
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
-
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(List.of());
         doThrow(new RuntimeException("Google API error"))
                 .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
+                .getNearbyPlaces(any(Coordinates.class), eq(3000), eq("cafe"), isNull());
 
-        // action & validation
         Assertions.assertThrows(
                 RuntimeException.class,
-                () -> {
-                    service.getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-                });
-
-        // Verify that no async save was performed
+                () ->
+                        service.getNearbyPlaces(
+                                new Coordinates(LATITUDE, LONGITUDE), 3000, "CAFE", null));
         verify(placePersistService, never()).saveIfAbsent(any());
     }
 
     @Test
-    @DisplayName("Must handle empty places list in async save")
-    void mustHandleEmptyPlacesListInAsyncSave() {
+    @DisplayName("Must keep a next token when Google returns an empty page with a next token")
+    void mustKeepNextTokenWhenGooglePageIsEmpty() {
+        var nearbyPlaces =
+                fromEmptyDatabase(new NearbyPlaces(List.of(), NEXT_PAGE_TOKEN), 3000, "RESTAURANT");
 
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "RESTAURANT";
-
-        NearbyPlaces emptyResponse = new NearbyPlaces(List.of(), NEXT_PAGE_TOKEN);
-
-        doReturn(emptyResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-
-        // validation
-        assertNotNull(nearbyPlaces);
         assertEquals(0, nearbyPlaces.getPlaces().size());
         assertNotNull(nearbyPlaces.getNextTokenPage());
-
-        // Verify no async save was performed (empty list)
         verify(placePersistService, never()).saveIfAbsent(any());
-    }
-
-    @Test
-    @DisplayName("Must call savePlacesAsync and continue execution without waiting")
-    void mustCallSavePlacesAsyncAndContinue() {
-
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 5000;
-        var placeType = "MUSEUM";
-
-        NearbyPlaces nearbyPlacesResponse = createNearbyPlacesMock();
-
-        doReturn(nearbyPlacesResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, null);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, null);
-
-        // validation
-        assertNotNull(nearbyPlaces);
-        assertEquals(2, nearbyPlaces.getPlaces().size());
-
-        // The method should return immediately without waiting for async save
-        verify(googlePlacesPort, times(1)).getNearbyPlaces(coordinates, radius, placeType, null);
-        verify(placePersistService, atLeastOnce()).saveIfAbsent(any());
-    }
-
-    @Test
-    @DisplayName("Must handle all places already existing in database")
-    void mustHandleAllPlacesAlreadyExisting() {
-
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
-
-        NearbyPlaces nearbyPlacesResponse = createNearbyPlacesMock();
-
-        doReturn(nearbyPlacesResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-
-        // validation
-        assertNotNull(nearbyPlaces);
-        assertEquals(2, nearbyPlaces.getPlaces().size());
-
-        // Verify that async save was called (PlaceAsyncSaveService handles deduplication
-        // internally)
-        verify(placePersistService, atLeastOnce()).saveIfAbsent(any());
-    }
-
-    @Test
-    @DisplayName("Must handle mixed exceptions in async save gracefully")
-    void mustHandleMixedExceptionsInAsyncSave() {
-
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
-
-        NearbyPlaces nearbyPlacesResponse = createNearbyPlacesMock();
-
-        doReturn(nearbyPlacesResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, NEXT_PAGE_TOKEN);
-
-        // validation
-        assertNotNull(nearbyPlaces);
-        assertEquals(2, nearbyPlaces.getPlaces().size());
-
-        // Verify async save was called (error handling is PlaceAsyncSaveService's responsibility)
-        verify(placePersistService, atLeastOnce()).saveIfAbsent(any());
     }
 
     @Test
     @DisplayName("Must handle zero radius parameter")
     void mustHandleZeroRadius() {
+        var nearbyPlaces = fromEmptyDatabase(new NearbyPlaces(List.of(), null), 0, "CAFE");
 
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 0;
-        var placeType = "CAFE";
-
-        NearbyPlaces nearbyPlacesResponse = new NearbyPlaces(List.of(), null);
-
-        doReturn(nearbyPlacesResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, null);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, null);
-
-        // validation
-        assertNotNull(nearbyPlaces);
         assertEquals(0, nearbyPlaces.getPlaces().size());
-
-        verify(googlePlacesPort, times(1)).getNearbyPlaces(coordinates, radius, placeType, null);
     }
 
     @Test
     @DisplayName("Must handle large number of places")
     void mustHandleLargeNumberOfPlaces() {
-
-        // scenario
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 5000;
-        var placeType = "RESTAURANT";
-
-        // Create a response with many places
-        PlacesSearchResponse placesSearchResponse = new PlacesSearchResponse();
-        PlacesSearchResult[] results = new PlacesSearchResult[20];
+        List<Place> places = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
-            results[i] = createPlacesSearchResultMock("Place " + i);
+            places.add(Place.toNearbyPlace(createPlacesSearchResultMock("Place " + i)));
         }
-        placesSearchResponse.results = results;
-        placesSearchResponse.nextPageToken = NEXT_PAGE_TOKEN;
 
-        var places =
-                Arrays.stream(placesSearchResponse.results)
-                        .map(Place::toNearbyPlace)
-                        .collect(Collectors.toList());
+        var nearbyPlaces =
+                fromEmptyDatabase(new NearbyPlaces(places, NEXT_PAGE_TOKEN), 5000, "RESTAURANT");
 
-        NearbyPlaces nearbyPlacesResponse =
-                new NearbyPlaces(places, placesSearchResponse.nextPageToken);
+        assertEquals(20, nearbyPlaces.getPlaces().size());
+        verify(placePersistService, atLeastOnce()).saveIfAbsent(any());
+    }
 
-        doReturn(nearbyPlacesResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(coordinates, radius, placeType, null);
+    private NearbyPlaces fromEmptyDatabase(NearbyPlaces google, int radius, String placeType) {
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(List.of());
-
-        // action
-        var nearbyPlaces = service.getNearbyPlaces(coordinates, radius, placeType, null);
-
-        // validation
-        assertNotNull(nearbyPlaces);
-        assertEquals(20, nearbyPlaces.getPlaces().size());
-
-        // Verify async save was called
-        verify(placePersistService, atLeastOnce()).saveIfAbsent(any());
+        doReturn(google)
+                .when(googlePlacesPort)
+                .getNearbyPlaces(
+                        any(Coordinates.class),
+                        eq(radius),
+                        eq(NearbyPaginationToken.normalizePlaceType(placeType)),
+                        isNull());
+        return service.getNearbyPlaces(
+                new Coordinates(LATITUDE, LONGITUDE), radius, placeType, null);
     }
 
     private NearbyPlaces createNearbyPlacesMock() {
@@ -499,6 +209,7 @@ public class GetNearbyPlacesServiceTest {
         for (int i = 0; i < count; i++) {
             places.add(
                     Place.builder()
+                            .id((long) i + 1)
                             .googlePlaceId("db-place-id-" + i)
                             .name("DB Place " + i)
                             .rating(4.0f)
@@ -574,7 +285,7 @@ public class GetNearbyPlacesServiceTest {
 
         doReturn(googleResponse)
                 .when(googlePlacesPort)
-                .getNearbyPlaces(eq(coordinates), eq(radius), eq(placeType), isNull());
+                .getNearbyPlaces(any(Coordinates.class), eq(radius), eq("cafe"), isNull());
 
         var result = service.getNearbyPlaces(coordinates, radius, placeType, null);
 
@@ -585,87 +296,260 @@ public class GetNearbyPlacesServiceTest {
     }
 
     @Test
-    @DisplayName("Should continue pagination from encoded offset token")
-    void shouldContinuePaginationFromEncodedOffset() {
+    @DisplayName("Should continue a nearby page without repeating places")
+    void shouldContinueNearbyPageWithoutRepeatingPlaces() {
         var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
-
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(createDbPlaces(42));
 
-        String token = PaginationTokenEncoder.encode(20, new HashSet<>(), null);
+        var firstPage = service.getNearbyPlaces(coordinates, 3000, "CAFE", null);
+        var secondPage =
+                service.getNearbyPlaces(coordinates, 3000, "CAFE", firstPage.getNextTokenPage());
 
-        var result = service.getNearbyPlaces(coordinates, radius, placeType, token);
-
-        assertNotNull(result);
-        assertEquals(20, result.getPlaces().size());
+        assertEquals(20, firstPage.getPlaces().size());
+        assertEquals(20, secondPage.getPlaces().size());
+        assertEquals(20L, firstPage.getPlaces().get(19).getId());
+        assertEquals(21L, secondPage.getPlaces().get(0).getId());
+        Set<String> firstIds =
+                firstPage.getPlaces().stream()
+                        .map(Place::getGooglePlaceId)
+                        .collect(Collectors.toSet());
+        secondPage
+                .getPlaces()
+                .forEach(place -> assertFalse(firstIds.contains(place.getGooglePlaceId())));
         verify(googlePlacesPort, never()).getNearbyPlaces(any(), any(), anyString(), any());
     }
 
     @Test
-    @DisplayName("Should deduplicate places already in shownPlaceIds")
-    void shouldDeduplicatePlacesAlreadyInShownPlaceIds() {
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
-
-        List<Place> dbPlaces = createDbPlaces(20);
+    @DisplayName("Should reject a token when the location changes and not call Google with it")
+    void shouldRestartWhenLocationChangesAndNotReuseGoogleToken() {
+        ReflectionTestUtils.setField(service, "pageSize", 5);
+        Place dbPlace =
+                Place.builder()
+                        .id(1L)
+                        .googlePlaceId("db-a")
+                        .name("A")
+                        .latitude(0)
+                        .longitude(0)
+                        .googleTypes("cafe")
+                        .build();
+        Place googlePlace =
+                Place.builder()
+                        .googlePlaceId("g-1")
+                        .name("G")
+                        .latitude(0.001)
+                        .longitude(0)
+                        .googleTypes("cafe")
+                        .build();
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(dbPlaces);
-        when(googlePlacesPort.getNearbyPlaces(any(), any(), anyString(), any()))
-                .thenReturn(new NearbyPlaces(List.of(), null));
+                .thenReturn(List.of(dbPlace));
+        when(googlePlacesPort.getNearbyPlaces(any(), any(), anyString(), isNull()))
+                .thenReturn(new NearbyPlaces(List.of(googlePlace), "google-next"));
 
-        Set<String> shownIds = new HashSet<>();
-        shownIds.add("db-place-id-0");
-        shownIds.add("db-place-id-1");
-        String token = PaginationTokenEncoder.encode(0, shownIds, null);
+        var firstPage = service.getNearbyPlaces(new Coordinates(0.0, 0.0), 3000, "CAFE", null);
+        InvalidPaginationTokenException rejected =
+                Assertions.assertThrows(
+                        InvalidPaginationTokenException.class,
+                        () ->
+                                service.getNearbyPlaces(
+                                        new Coordinates(1.0, 0.0),
+                                        3000,
+                                        "CAFE",
+                                        firstPage.getNextTokenPage()));
 
-        var result = service.getNearbyPlaces(coordinates, radius, placeType, token);
-
-        assertNotNull(result);
-        assertEquals(18, result.getPlaces().size());
-        result.getPlaces()
-                .forEach(
-                        p -> {
-                            assertNotEquals("db-place-id-0", p.getGooglePlaceId());
-                            assertNotEquals("db-place-id-1", p.getGooglePlaceId());
-                        });
+        assertEquals("search changed", rejected.getReason());
+        verify(googlePlacesPort, never())
+                .getNearbyPlaces(any(), any(), anyString(), eq("google-next"));
+        verify(googlePlacesPort, times(1)).getNearbyPlaces(any(), any(), eq("cafe"), isNull());
     }
 
     @Test
-    @DisplayName("Should fall back to Google when offset exceeds DB size")
-    void shouldFallBackToGoogleWhenOffsetExceedsDbSize() {
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        var radius = 3000;
-        var placeType = "CAFE";
+    @DisplayName("Should reject a token when only the radius changes and not call Google with it")
+    void shouldRejectTokenWhenOnlyRadiusChangesAndNotReuseGoogleToken() {
+        String token = firstPageTokenAfterGoogleReturnsNext(3000, "CAFE");
 
+        InvalidPaginationTokenException rejected =
+                Assertions.assertThrows(
+                        InvalidPaginationTokenException.class,
+                        () ->
+                                service.getNearbyPlaces(
+                                        new Coordinates(0.0, 0.0), 8000, "CAFE", token));
+
+        assertEquals("search changed", rejected.getReason());
+        verify(googlePlacesPort, never())
+                .getNearbyPlaces(any(), any(), anyString(), eq("google-next"));
+        verify(googlePlacesPort, times(1)).getNearbyPlaces(any(), any(), eq("cafe"), isNull());
+    }
+
+    @Test
+    @DisplayName(
+            "Should reject a token when only the place type changes and not call Google with it")
+    void shouldRejectTokenWhenOnlyPlaceTypeChangesAndNotReuseGoogleToken() {
+        String token = firstPageTokenAfterGoogleReturnsNext(3000, "CAFE");
+
+        InvalidPaginationTokenException rejected =
+                Assertions.assertThrows(
+                        InvalidPaginationTokenException.class,
+                        () ->
+                                service.getNearbyPlaces(
+                                        new Coordinates(0.0, 0.0), 3000, "RESTAURANT", token));
+
+        assertEquals("search changed", rejected.getReason());
+        verify(googlePlacesPort, never())
+                .getNearbyPlaces(any(), any(), anyString(), eq("google-next"));
+        verify(googlePlacesPort, times(1)).getNearbyPlaces(any(), any(), eq("cafe"), isNull());
+    }
+
+    private String firstPageTokenAfterGoogleReturnsNext(int radius, String placeType) {
+        ReflectionTestUtils.setField(service, "pageSize", 5);
+        Place dbPlace =
+                Place.builder()
+                        .id(1L)
+                        .googlePlaceId("db-a")
+                        .name("A")
+                        .latitude(0)
+                        .longitude(0)
+                        .googleTypes("cafe")
+                        .build();
+        Place googlePlace =
+                Place.builder()
+                        .googlePlaceId("g-1")
+                        .name("G")
+                        .latitude(0.001)
+                        .longitude(0)
+                        .googleTypes("cafe")
+                        .build();
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(createDbPlaces(5));
+                .thenReturn(List.of(dbPlace));
+        when(googlePlacesPort.getNearbyPlaces(any(), any(), anyString(), isNull()))
+                .thenReturn(new NearbyPlaces(List.of(googlePlace), "google-next"));
 
-        List<Place> googlePlaces =
-                createDbPlaces(20).stream()
-                        .map(
-                                p ->
-                                        Place.builder()
-                                                .googlePlaceId("google-" + p.getGooglePlaceId())
-                                                .name(p.getName())
-                                                .rating(p.getRating())
-                                                .latitude(p.getLatitude())
-                                                .longitude(p.getLongitude())
-                                                .build())
-                        .collect(Collectors.toList());
-        NearbyPlaces googleResponse = new NearbyPlaces(googlePlaces, null);
-        doReturn(googleResponse)
-                .when(googlePlacesPort)
-                .getNearbyPlaces(eq(coordinates), eq(radius), eq(placeType), isNull());
+        return service.getNearbyPlaces(new Coordinates(0.0, 0.0), radius, placeType, null)
+                .getNextTokenPage();
+    }
 
-        String token = PaginationTokenEncoder.encode(100, new HashSet<>(), null);
+    @Test
+    @DisplayName("Should keep the page when coordinates stay inside the rounded search")
+    void shouldKeepPageWhenCoordinatesStayInsideRoundedSearch() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(createDbPlaces(6));
 
-        var result = service.getNearbyPlaces(coordinates, radius, placeType, token);
+        var firstPage = service.getNearbyPlaces(new Coordinates(0.0, 0.0), 3000, "CAFE", null);
+        var secondPage =
+                service.getNearbyPlaces(
+                        new Coordinates(0.00001, 0.0), 3000, "CAFE", firstPage.getNextTokenPage());
 
-        assertNotNull(result);
+        assertEquals(3L, secondPage.getPlaces().get(0).getId());
+        verify(googlePlacesPort, never()).getNearbyPlaces(any(), any(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("Should not skip closer Google places saved before the next page")
+    void shouldNotSkipCloserGooglePlacesSavedBeforeTheNextPage() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        Place far =
+                Place.builder()
+                        .id(1L)
+                        .googlePlaceId("far")
+                        .name("Far")
+                        .latitude(0.05)
+                        .longitude(0)
+                        .googleTypes("cafe")
+                        .build();
+        Place closerFirst =
+                Place.builder()
+                        .googlePlaceId("c1")
+                        .name("C1")
+                        .latitude(0.001)
+                        .longitude(0)
+                        .googleTypes("cafe")
+                        .build();
+        Place closerSecond =
+                Place.builder()
+                        .googlePlaceId("c2")
+                        .name("C2")
+                        .latitude(0.002)
+                        .longitude(0)
+                        .googleTypes("cafe")
+                        .build();
+        Place closerThird =
+                Place.builder()
+                        .googlePlaceId("c3")
+                        .name("C3")
+                        .latitude(0.003)
+                        .longitude(0)
+                        .googleTypes("cafe")
+                        .build();
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(List.of(far))
+                .thenReturn(
+                        List.of(
+                                closerFirst.toBuilder().id(10L).build(),
+                                closerSecond.toBuilder().id(11L).build(),
+                                far,
+                                closerThird.toBuilder().id(12L).build()));
+        when(googlePlacesPort.getNearbyPlaces(any(), any(), anyString(), isNull()))
+                .thenReturn(
+                        new NearbyPlaces(List.of(closerThird, closerFirst, closerSecond), null));
+
+        var firstPage = service.getNearbyPlaces(new Coordinates(0.0, 0.0), 5000, "CAFE", null);
+        var secondPage =
+                service.getNearbyPlaces(
+                        new Coordinates(0.0, 0.0), 5000, "CAFE", firstPage.getNextTokenPage());
+
+        assertEquals(
+                List.of("c1", "c2"),
+                firstPage.getPlaces().stream().map(Place::getGooglePlaceId).toList());
+        assertEquals(
+                List.of("c3", "far"),
+                secondPage.getPlaces().stream().map(Place::getGooglePlaceId).toList());
         verify(googlePlacesPort, times(1)).getNearbyPlaces(any(), any(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("Should retry a Google page token that is not ready yet")
+    void shouldRetryGooglePageTokenThatIsNotReadyYet() {
+        ReflectionTestUtils.setField(service, "pageSize", 5);
+        List<Long> pauses = new ArrayList<>();
+        ReflectionTestUtils.setField(service, "retryPause", (LongConsumer) pauses::add);
+        Place dbPlace =
+                Place.builder()
+                        .id(1L)
+                        .googlePlaceId("db")
+                        .name("DB")
+                        .latitude(0)
+                        .longitude(0)
+                        .googleTypes("cafe")
+                        .build();
+        Place extra =
+                Place.builder()
+                        .googlePlaceId("extra")
+                        .name("Extra")
+                        .latitude(0.01)
+                        .longitude(0)
+                        .build();
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(List.of(dbPlace));
+        when(googlePlacesPort.getNearbyPlaces(any(), any(), anyString(), isNull()))
+                .thenReturn(new NearbyPlaces(List.of(), "google-next"));
+        when(googlePlacesPort.getNearbyPlaces(any(), any(), anyString(), eq("google-next")))
+                .thenThrow(
+                        new NearbyPlaceInvalidRequestApiClientException(
+                                new RuntimeException("early")))
+                .thenReturn(new NearbyPlaces(List.of(extra), null));
+
+        var firstPage = service.getNearbyPlaces(new Coordinates(0.0, 0.0), 3000, "CAFE", null);
+        var secondPage =
+                service.getNearbyPlaces(
+                        new Coordinates(0.0, 0.0), 3000, "CAFE", firstPage.getNextTokenPage());
+
+        assertEquals(
+                "extra",
+                secondPage.getPlaces().get(secondPage.getPlaces().size() - 1).getGooglePlaceId());
+        assertEquals(List.of(2_000L), pauses);
+        verify(googlePlacesPort, times(2))
+                .getNearbyPlaces(any(), any(), anyString(), eq("google-next"));
     }
 
     @Test
@@ -678,18 +562,21 @@ public class GetNearbyPlacesServiceTest {
         List<Place> dbPlaces =
                 List.of(
                         Place.builder()
+                                .id(1L)
                                 .googlePlaceId("hotel-1")
                                 .name("Hotel")
                                 .googleTypes("lodging")
                                 .build(),
                         Place.builder()
+                                .id(2L)
                                 .googlePlaceId("cafe-1")
                                 .name("Cafe")
                                 .googleTypes("cafe,food")
                                 .build());
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(dbPlaces);
-        when(googlePlacesPort.getNearbyPlaces(eq(coordinates), eq(radius), eq(placeType), isNull()))
+        when(googlePlacesPort.getNearbyPlaces(
+                        any(Coordinates.class), eq(radius), eq("cafe"), isNull()))
                 .thenReturn(new NearbyPlaces(List.of(), null));
 
         var result = service.getNearbyPlaces(coordinates, radius, placeType, null);
@@ -727,21 +614,22 @@ public class GetNearbyPlacesServiceTest {
                 .thenReturn(List.of());
         doReturn(googleResponse)
                 .when(googlePlacesPort)
-                .getNearbyPlaces(eq(coordinates), eq(radius), eq(placeType), isNull());
+                .getNearbyPlaces(any(Coordinates.class), eq(radius), eq("cafe"), isNull());
 
         var firstPage = service.getNearbyPlaces(coordinates, radius, placeType, null);
 
         assertEquals(5, firstPage.getPlaces().size());
         assertNotNull(firstPage.getNextTokenPage());
-        PaginationTokenEncoder.PaginationState firstState =
-                PaginationTokenEncoder.decode(firstPage.getNextTokenPage());
-        assertEquals("google-page-2", firstState.getGoogleNextPageToken());
+        NearbyPaginationToken.State firstState =
+                NearbyPaginationToken.decode(
+                        firstPage.getNextTokenPage(), System.currentTimeMillis());
+        assertEquals("google-page-2", firstState.googleNextPageToken());
         verify(placePersistService, times(8)).saveIfAbsent(any());
 
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(googlePlaces);
         when(googlePlacesPort.getNearbyPlaces(
-                        eq(coordinates), eq(radius), eq(placeType), eq("google-page-2")))
+                        any(Coordinates.class), eq(radius), eq("cafe"), eq("google-page-2")))
                 .thenReturn(new NearbyPlaces(List.of(), "google-page-2"));
 
         var secondPage =
@@ -758,23 +646,112 @@ public class GetNearbyPlacesServiceTest {
                         .collect(Collectors.toSet());
         assertTrue(secondPageIds.containsAll(leftoverIds));
         verify(googlePlacesPort, times(1))
-                .getNearbyPlaces(eq(coordinates), eq(radius), eq(placeType), isNull());
+                .getNearbyPlaces(any(Coordinates.class), eq(radius), eq("cafe"), isNull());
     }
 
     @Test
-    @DisplayName("Should not treat unsigned offset as database skip")
-    void shouldNotTreatUnsignedOffsetAsDatabaseSkip() {
-        var coordinates = new Coordinates(LATITUDE, LONGITUDE);
-        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(createDbPlaces(20));
-        String unsigned =
-                java.util.Base64.getUrlEncoder()
-                        .withoutPadding()
-                        .encodeToString("100".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-
-        var result = service.getNearbyPlaces(coordinates, 3000, "CAFE", unsigned);
-
-        assertEquals(20, result.getPlaces().size());
+    @DisplayName("Should reject an invalid pagination token before calling Google")
+    void shouldRejectInvalidPaginationToken() {
+        Assertions.assertThrows(
+                InvalidPaginationTokenException.class,
+                () ->
+                        service.getNearbyPlaces(
+                                new Coordinates(LATITUDE, LONGITUDE), 3000, "CAFE", "not-a-token"));
         verify(googlePlacesPort, never()).getNearbyPlaces(any(), any(), anyString(), any());
+        verify(placeRepository, never())
+                .findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt());
+    }
+
+    @Test
+    @DisplayName("Should reject a tampered pagination token")
+    void shouldRejectTamperedPaginationToken() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(createDbPlaces(4));
+
+        var firstPage = service.getNearbyPlaces(new Coordinates(0.0, 0.0), 3000, "CAFE", null);
+        String token = firstPage.getNextTokenPage();
+        int separator = token.lastIndexOf('.');
+        String signature = token.substring(separator + 1);
+        String flipped = (signature.charAt(0) == 'A' ? "B" : "A") + signature.substring(1);
+        String tampered = token.substring(0, separator + 1) + flipped;
+
+        Assertions.assertThrows(
+                InvalidPaginationTokenException.class,
+                () -> service.getNearbyPlaces(new Coordinates(0.0, 0.0), 3000, "CAFE", tampered));
+        verify(googlePlacesPort, never()).getNearbyPlaces(any(), any(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("Should show a pending Google place that the radius query does not return")
+    void shouldShowPendingGooglePlaceOutsideTheRadiusQuery() {
+        ReflectionTestUtils.setField(service, "pageSize", 1);
+        Place shown =
+                Place.builder()
+                        .googlePlaceId("shown")
+                        .name("Shown")
+                        .latitude(0.001)
+                        .longitude(0)
+                        .build();
+        Place outside =
+                Place.builder()
+                        .id(50L)
+                        .googlePlaceId("outside")
+                        .name("Outside")
+                        .latitude(1)
+                        .longitude(1)
+                        .googleTypes("cafe")
+                        .build();
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(List.of());
+        when(googlePlacesPort.getNearbyPlaces(any(), any(), eq("cafe"), isNull()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(shown, outside.toBuilder().id(null).build()), null));
+        when(placeRepository.findPlacesByGooglePlaceIds(any())).thenReturn(List.of(outside));
+
+        var firstPage = service.getNearbyPlaces(new Coordinates(0.0, 0.0), 3000, "CAFE", null);
+        var secondPage =
+                service.getNearbyPlaces(
+                        new Coordinates(0.0, 0.0), 3000, "CAFE", firstPage.getNextTokenPage());
+
+        assertEquals("outside", secondPage.getPlaces().get(0).getGooglePlaceId());
+        verify(placeRepository, times(1)).findPlacesByGooglePlaceIds(any());
+    }
+
+    @Test
+    @DisplayName("Should keep a pending id when the place is not in the database yet")
+    void shouldKeepPendingIdWhenThePlaceIsNotInTheDatabase() {
+        ReflectionTestUtils.setField(service, "pageSize", 1);
+        Place shown =
+                Place.builder()
+                        .googlePlaceId("shown")
+                        .name("Shown")
+                        .latitude(0.001)
+                        .longitude(0)
+                        .build();
+        Place missing =
+                Place.builder()
+                        .googlePlaceId("missing")
+                        .name("Missing")
+                        .latitude(0.02)
+                        .longitude(0)
+                        .build();
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(List.of());
+        when(googlePlacesPort.getNearbyPlaces(any(), any(), eq("cafe"), isNull()))
+                .thenReturn(new NearbyPlaces(List.of(shown, missing), null));
+        when(placeRepository.findPlacesByGooglePlaceIds(any())).thenReturn(List.of());
+
+        var firstPage = service.getNearbyPlaces(new Coordinates(0.0, 0.0), 3000, "CAFE", null);
+        var secondPage =
+                service.getNearbyPlaces(
+                        new Coordinates(0.0, 0.0), 3000, "CAFE", firstPage.getNextTokenPage());
+
+        assertEquals(
+                List.of("missing"),
+                NearbyPaginationToken.decode(
+                                secondPage.getNextTokenPage(), System.currentTimeMillis())
+                        .pendingGooglePlaceIds());
     }
 }

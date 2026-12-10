@@ -184,6 +184,10 @@ public class PlaceController {
             description = "Nearby places page returned",
             content = @Content(schema = @Schema(implementation = NearbyPlacesResponse.class)))
     @ApiResponse(
+            responseCode = "400",
+            description = "error.places.pagination.token.invalid",
+            content = @Content(schema = @Schema(implementation = DefaultResponse.class)))
+    @ApiResponse(
             responseCode = "204",
             description = "error.places.api.nearby.places.zero.results.message",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
