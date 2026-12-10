@@ -50,11 +50,33 @@ public class ApiAccessTokenFilter extends OncePerRequestFilter {
         if (!requireApiToken) {
             return true;
         }
-        String path = request.getServletPath();
-        if (path == null) {
-            path = "";
+        return !applicationPath(request).startsWith("/v1/");
+    }
+
+    /**
+     * Path inside the application, without the context path.
+     *
+     * <p>{@code getServletPath()} is empty when Spring matches with {@code PathPatternParser} (Boot
+     * 2.6+ default). {@code getRequestURI()} still has the path MockMvc and Tomcat dispatch.
+     */
+    private String applicationPath(HttpServletRequest request) {
+        String servletPath = request.getServletPath();
+        if (servletPath != null && !servletPath.isBlank()) {
+            return servletPath;
         }
-        return !path.startsWith("/v1/");
+        String uri = request.getRequestURI();
+        if (uri == null || uri.isBlank()) {
+            return "";
+        }
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+            uri = uri.substring(contextPath.length());
+        }
+        int query = uri.indexOf('?');
+        if (query >= 0) {
+            uri = uri.substring(0, query);
+        }
+        return uri;
     }
 
     @Override
