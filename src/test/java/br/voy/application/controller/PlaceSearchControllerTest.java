@@ -102,6 +102,7 @@ class PlaceSearchControllerTest {
                 .andExpect(jsonPath("$.places[0].rating").value(4.5))
                 .andExpect(jsonPath("$.places[0].userRatingsTotal").value(128))
                 .andExpect(jsonPath("$.places[0].distanceFromUserLocation").value("1.200 km"))
+                .andExpect(jsonPath("$.nextPageToken").value("next-token"))
                 .andExpect(jsonPath("$.nextTokenPage").value("next-token"));
     }
 
@@ -166,6 +167,7 @@ class PlaceSearchControllerTest {
                                 .param("nextPageToken", "some-token"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.places", hasSize(0)))
+                .andExpect(jsonPath("$.nextPageToken").doesNotExist())
                 .andExpect(jsonPath("$.nextTokenPage").doesNotExist());
     }
 

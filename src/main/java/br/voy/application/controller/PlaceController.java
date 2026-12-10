@@ -382,6 +382,7 @@ public class PlaceController {
                                 "distanceFromUserLocation": "1.224 km"
                             }
                         ],
+                        "nextPageToken": null,
                         "nextTokenPage": null
                     }
                 """)))

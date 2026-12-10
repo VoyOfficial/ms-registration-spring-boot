@@ -124,7 +124,8 @@ class PlaceControllerIntegrationTest {
         ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).contains(nextTokenPage);
+        assertThat(response.getBody()).contains("\"nextPageToken\":\"" + nextTokenPage + "\"");
+        assertThat(response.getBody()).contains("\"nextTokenPage\":\"" + nextTokenPage + "\"");
     }
 
     @Test
@@ -204,7 +205,8 @@ class PlaceControllerIntegrationTest {
         ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).contains(nextToken);
+        assertThat(response.getBody()).contains("\"nextPageToken\":\"" + nextToken + "\"");
+        assertThat(response.getBody()).contains("\"nextTokenPage\":\"" + nextToken + "\"");
     }
 
     @Test
