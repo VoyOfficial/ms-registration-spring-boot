@@ -1,6 +1,7 @@
 package br.voy.application.advice;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -38,6 +39,27 @@ class InvalidPaginationTokenAdviceTest {
                                 .param("radius", "5000")
                                 .param("placeType", "shopping_mall")
                                 .param("nextPageToken", "not-a-token"))
+                .andExpect(status().isBadRequest())
+                .andExpect(
+                        jsonPath("$.message")
+                                .value(
+                                        "The pagination token is invalid or expired. Start again without nextPageToken."));
+    }
+
+    @Test
+    @DisplayName("Should return 400 when a nearby token is reused after only the radius changes")
+    void shouldReturn400WhenNearbyTokenIsReusedAfterOnlyTheRadiusChanges() throws Exception {
+        doThrow(new InvalidPaginationTokenException("search changed"))
+                .when(getNearbyPlacesService)
+                .getNearbyPlaces(any(), eq(8000), eq("shopping_mall"), eq("page-1-token"));
+
+        mockMvc.perform(
+                        get("/v1/places")
+                                .param("latitude", "-29.366054")
+                                .param("longitude", "-50.877113")
+                                .param("radius", "8000")
+                                .param("placeType", "shopping_mall")
+                                .param("nextPageToken", "page-1-token"))
                 .andExpect(status().isBadRequest())
                 .andExpect(
                         jsonPath("$.message")

@@ -106,6 +106,40 @@ class PlaceSearchControllerTest {
     }
 
     @Test
+    @DisplayName("Should return nextPageToken and the deprecated alias from the search service")
+    void shouldReturnNextPageTokenAndDeprecatedAliasFromSearchService() throws Exception {
+        String tokenFromService = "search-page-token-from-service";
+        var places =
+                List.of(
+                        Place.builder()
+                                .id(12L)
+                                .googlePlaceId("ChIJSearchToken")
+                                .name("Hard Rock Cafe")
+                                .address("Av. Borges de Medeiros, Gramado")
+                                .city("Gramado")
+                                .rating(4.5f)
+                                .latitude(-29.37)
+                                .longitude(-50.88)
+                                .build());
+        doReturn(new NearbyPlaces(places, tokenFromService))
+                .when(searchPlacesService)
+                .searchPlaces(anyString(), any(), any(), any(), any());
+
+        mockMvc.perform(
+                        post(SEARCH_URL)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .accept(MediaType.APPLICATION_JSON)
+                                .param("place", "Hard Rock")
+                                .param("latitude", "-29.366054")
+                                .param("longitude", "-50.877113")
+                                .content(
+                                        "{\"types\":[\"Restaurantes\"],\"ordination\":\"Mais avaliados\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextPageToken").value(tokenFromService))
+                .andExpect(jsonPath("$.nextTokenPage").value(tokenFromService));
+    }
+
+    @Test
     @DisplayName("Must deserialize search body types and ordination into the use case")
     void mustDeserializeSearchBodyIntoTheUseCase() throws Exception {
         doReturn(new NearbyPlaces(List.of(), null))

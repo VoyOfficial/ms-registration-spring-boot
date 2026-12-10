@@ -364,6 +364,71 @@ public class GetNearbyPlacesServiceTest {
     }
 
     @Test
+    @DisplayName("Should reject a token when only the radius changes and not call Google with it")
+    void shouldRejectTokenWhenOnlyRadiusChangesAndNotReuseGoogleToken() {
+        String token = firstPageTokenAfterGoogleReturnsNext(3000, "CAFE");
+
+        InvalidPaginationTokenException rejected =
+                Assertions.assertThrows(
+                        InvalidPaginationTokenException.class,
+                        () ->
+                                service.getNearbyPlaces(
+                                        new Coordinates(0.0, 0.0), 8000, "CAFE", token));
+
+        assertEquals("search changed", rejected.getReason());
+        verify(googlePlacesPort, never())
+                .getNearbyPlaces(any(), any(), anyString(), eq("google-next"));
+        verify(googlePlacesPort, times(1)).getNearbyPlaces(any(), any(), eq("cafe"), isNull());
+    }
+
+    @Test
+    @DisplayName(
+            "Should reject a token when only the place type changes and not call Google with it")
+    void shouldRejectTokenWhenOnlyPlaceTypeChangesAndNotReuseGoogleToken() {
+        String token = firstPageTokenAfterGoogleReturnsNext(3000, "CAFE");
+
+        InvalidPaginationTokenException rejected =
+                Assertions.assertThrows(
+                        InvalidPaginationTokenException.class,
+                        () ->
+                                service.getNearbyPlaces(
+                                        new Coordinates(0.0, 0.0), 3000, "RESTAURANT", token));
+
+        assertEquals("search changed", rejected.getReason());
+        verify(googlePlacesPort, never())
+                .getNearbyPlaces(any(), any(), anyString(), eq("google-next"));
+        verify(googlePlacesPort, times(1)).getNearbyPlaces(any(), any(), eq("cafe"), isNull());
+    }
+
+    private String firstPageTokenAfterGoogleReturnsNext(int radius, String placeType) {
+        ReflectionTestUtils.setField(service, "pageSize", 5);
+        Place dbPlace =
+                Place.builder()
+                        .id(1L)
+                        .googlePlaceId("db-a")
+                        .name("A")
+                        .latitude(0)
+                        .longitude(0)
+                        .googleTypes("cafe")
+                        .build();
+        Place googlePlace =
+                Place.builder()
+                        .googlePlaceId("g-1")
+                        .name("G")
+                        .latitude(0.001)
+                        .longitude(0)
+                        .googleTypes("cafe")
+                        .build();
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(List.of(dbPlace));
+        when(googlePlacesPort.getNearbyPlaces(any(), any(), anyString(), isNull()))
+                .thenReturn(new NearbyPlaces(List.of(googlePlace), "google-next"));
+
+        return service.getNearbyPlaces(new Coordinates(0.0, 0.0), radius, placeType, null)
+                .getNextTokenPage();
+    }
+
+    @Test
     @DisplayName("Should keep the page when coordinates stay inside the rounded search")
     void shouldKeepPageWhenCoordinatesStayInsideRoundedSearch() {
         ReflectionTestUtils.setField(service, "pageSize", 2);
