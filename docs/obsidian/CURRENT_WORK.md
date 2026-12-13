@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-72]] — login por email e senha na branch `plan/72-login-auth`. Sessions: [[2026-12-17-issue-72-login-auth]], [[2026-12-20-issue-72-lean-checks]]. Sem pull request. Próximo passo: `/speckit.verify` numa sessão que não implementou o código.
+- [[ISSUE-67]] — V2 nearby local-first implemented on `plan/67-v2-nearby-places`. Checks C1–C15 are in `specs/67-v2-nearby-local-first/checks.md`. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-13-issue-67-nearby-local-first]].
 
 ## Blocked
 
@@ -12,6 +12,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Recently Completed
 
+- [[ISSUE-72]] — login por email e senha, JWT em `X-User-Token`, papéis e curadores. Merged into `develop` via PR #74. Sessions: [[2026-12-17-issue-72-login-auth]], [[2026-12-20-issue-72-lean-checks]].
 - [[ISSUE-68]] — Cursor de `GET /v1/places` amarrado à busca, com expiração e 400 para token inválido. Session: [[2026-12-10-issue-68-nearby-pagination-token]].
 - [[ISSUE-66]] — paginação `nextPageToken` (alias `nextTokenPage`), `isSaved` explícito sem login, e V22 estendendo só o seed V21 cujo fim ainda é início mais um ano. Session: [[2026-12-10-issue-66-nearby-listing-bugs]]. Decision: [[Decisions/011-nearby-listing-bugs]].
 - API access token em `/v1/**` (`REQUIRE_API_TOKEN` + `API_ACCESS_TOKEN`). Session: [[2026-11-17-api-access-token]].
