@@ -56,6 +56,9 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
 
     @Autowired PlacePersistService placePersistService;
 
+    @Autowired(required = false)
+    private HardExclusionPolicy hardExclusionPolicy = new HardExclusionPolicy();
+
     @Override
     public NearbyPlaces getNearbyPlaces(
             Coordinates coordinates, Integer radius, String placeType, String nextPageToken) {
@@ -266,11 +269,14 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
         return new PageWindow(page, nextCursor, stillPending);
     }
 
-    private static void addPending(
+    private void addPending(
             Map<String, Place> pendingById, Set<String> snapshotGoogleIds, Place place) {
         if (place == null
                 || place.getGooglePlaceId() == null
                 || place.getGooglePlaceId().isBlank()) {
+            return;
+        }
+        if (isHardExcluded(place)) {
             return;
         }
         if (snapshotGoogleIds.contains(place.getGooglePlaceId())) {
@@ -296,6 +302,9 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
                 continue;
             }
             if (!matchesPlaceType(place, placeType)) {
+                continue;
+            }
+            if (isHardExcluded(place)) {
                 continue;
             }
             snapshot.add(place);
@@ -455,6 +464,10 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
                 .photos(place.getPhotos())
                 .googleTypes(merged)
                 .build();
+    }
+
+    private boolean isHardExcluded(Place place) {
+        return hardExclusionPolicy != null && hardExclusionPolicy.isExcluded(place);
     }
 
     private boolean matchesPlaceType(Place place, String placeType) {

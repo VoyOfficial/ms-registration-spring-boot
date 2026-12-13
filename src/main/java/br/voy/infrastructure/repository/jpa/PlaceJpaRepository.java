@@ -1,6 +1,7 @@
 package br.voy.infrastructure.repository.jpa;
 
 import br.voy.infrastructure.model.PlaceModel;
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -19,7 +20,7 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
     List<PlaceModel> findByGooglePlaceIdIn(Collection<String> googlePlaceIds);
 
     @Query(
-            "SELECT p FROM PlaceModel p WHERE p.latitude BETWEEN :minLat AND :maxLat AND p.longitude BETWEEN :minLon AND :maxLon")
+            "SELECT p FROM PlaceModel p WHERE p.latitude BETWEEN :minLat AND :maxLat AND p.longitude BETWEEN :minLon AND :maxLon AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') AND p.mergedIntoId IS NULL AND (p.permanentlyClosed IS NULL OR p.permanentlyClosed = false)")
     List<PlaceModel> findByBoundingBox(
             @Param("minLat") double minLat,
             @Param("maxLat") double maxLat,
@@ -33,6 +34,9 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
                             + "AND (6371000 * acos(cos(radians(:latitude)) * cos(radians(p.latitude)) * "
                             + "cos(radians(p.longitude) - radians(:longitude)) + sin(radians(:latitude)) * "
                             + "sin(radians(p.latitude)))) <= :radiusInMeters "
+                            + "AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') "
+                            + "AND p.merged_into_id IS NULL "
+                            + "AND (p.permanently_closed IS NULL OR p.permanently_closed = FALSE) "
                             + "ORDER BY (6371000 * acos(cos(radians(:latitude)) * cos(radians(p.latitude)) * "
                             + "cos(radians(p.longitude) - radians(:longitude)) + sin(radians(:latitude)) * "
                             + "sin(radians(p.latitude)))), p.id",
@@ -47,4 +51,8 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
     List<PlaceModel> findPlacesWithMissingCoordinates();
 
     List<PlaceModel> findByNameContainingIgnoreCase(String name);
+
+    @Query(
+            "SELECT p FROM PlaceModel p WHERE p.localScore > :minScore AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') AND p.mergedIntoId IS NULL")
+    List<PlaceModel> findByLocalScoreGreaterThan(@Param("minScore") BigDecimal minScore);
 }

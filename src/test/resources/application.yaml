@@ -88,6 +88,26 @@ voy:
       earthRadiusKM: ${EARTH_RADIUS_KM:6371.0}
       google:
         api_key: ${PLACES_API_KEY:fake_key}
+  places:
+    v2:
+      default-radius-meters: 10000
+      destination-buffer-km: 3
+      nearby-enabled: false
+    fallback:
+      timeout-ms: 1500
+    dedup:
+      auto-merge: 0.85
+      review-min: 0.65
+    google:
+      ttl-days: 30
+    local-score:
+      active-weight: 0.65
+      hotspot-d0-meters: 800
+    recommendations:
+      seed:
+        enabled: false
+        min-score: 0.8
+        minimum-sponsored: 5
   security:
     pagination:
       secret-key: ${PAGINATION_SECRET_KEY:voy-pagination-secret-test-2024}

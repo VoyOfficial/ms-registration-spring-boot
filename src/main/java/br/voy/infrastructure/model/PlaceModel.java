@@ -1,10 +1,14 @@
 package br.voy.infrastructure.model;
 
 import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlaceOrigin;
 import br.voy.domain.entity.PlacePhoto;
+import br.voy.domain.entity.PlaceVisibility;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import javax.persistence.Column;
@@ -78,6 +82,48 @@ public class PlaceModel extends AbstractModel {
     @Column(name = "distanceoflocal")
     private Float distanceOfLocal;
 
+    private String origin;
+
+    @Column(name = "is_local")
+    private Boolean local;
+
+    @Column(name = "em_observacao")
+    private Boolean inObservation;
+
+    private String visibility;
+
+    @Column(name = "merged_into_id")
+    private Long mergedIntoId;
+
+    private String category;
+
+    @Column(name = "is_chain")
+    private Boolean chain;
+
+    @Column(name = "destination_id")
+    private Long destinationId;
+
+    @Column(name = "permanently_closed")
+    private Boolean permanentlyClosed;
+
+    @Column(name = "google_synced_at")
+    private LocalDateTime googleSyncedAt;
+
+    @Column(name = "google_expires_at")
+    private LocalDateTime googleExpiresAt;
+
+    @Column(name = "expires_at")
+    private LocalDateTime expiresAt;
+
+    @Column(name = "local_score")
+    private BigDecimal localScore;
+
+    @Column(name = "local_score_signals", length = 2000)
+    private String localScoreSignals;
+
+    @Column(name = "local_score_updated_at")
+    private LocalDateTime localScoreUpdatedAt;
+
     @ToString.Exclude
     @Builder.Default
     @OneToMany(mappedBy = "place", fetch = FetchType.LAZY)
@@ -111,7 +157,27 @@ public class PlaceModel extends AbstractModel {
         this.latitude = placeDomain.getLatitude();
         this.longitude = placeDomain.getLongitude();
         this.distanceOfLocal = placeDomain.getDistanceOfLocal();
-        // Populate placePhotoModel from domain photos (if any)
+        this.origin =
+                placeDomain.getOrigin() == null
+                        ? PlaceOrigin.GOOGLE.name()
+                        : placeDomain.getOrigin().name();
+        this.local = placeDomain.isLocal();
+        this.inObservation = placeDomain.isInObservation();
+        this.visibility =
+                placeDomain.getVisibility() == null
+                        ? PlaceVisibility.PUBLISHED.name()
+                        : placeDomain.getVisibility().name();
+        this.mergedIntoId = placeDomain.getMergedIntoId();
+        this.category = placeDomain.getCategory();
+        this.chain = placeDomain.isChain();
+        this.destinationId = placeDomain.getDestinationId();
+        this.permanentlyClosed = placeDomain.isPermanentlyClosed();
+        this.googleSyncedAt = placeDomain.getGoogleSyncedAt();
+        this.googleExpiresAt = placeDomain.getGoogleExpiresAt();
+        this.expiresAt = placeDomain.getExpiresAt();
+        this.localScore = placeDomain.getLocalScore();
+        this.localScoreSignals = placeDomain.getLocalScoreSignals();
+        this.localScoreUpdatedAt = placeDomain.getLocalScoreUpdatedAt();
         populatePhotosFromDomain(placeDomain);
     }
 
@@ -154,6 +220,21 @@ public class PlaceModel extends AbstractModel {
                 .longitude(longitude != null ? longitude : 0.0)
                 .distanceOfLocal(distanceOfLocal != null ? distanceOfLocal : 0.0f)
                 .photos(photos)
+                .origin(parseOrigin(origin))
+                .local(Boolean.TRUE.equals(local))
+                .inObservation(Boolean.TRUE.equals(inObservation))
+                .visibility(parseVisibility(visibility))
+                .mergedIntoId(mergedIntoId)
+                .category(category)
+                .chain(Boolean.TRUE.equals(chain))
+                .destinationId(destinationId)
+                .permanentlyClosed(Boolean.TRUE.equals(permanentlyClosed))
+                .googleSyncedAt(googleSyncedAt)
+                .googleExpiresAt(googleExpiresAt)
+                .expiresAt(expiresAt)
+                .localScore(localScore)
+                .localScoreSignals(localScoreSignals)
+                .localScoreUpdatedAt(localScoreUpdatedAt)
                 .build();
     }
 
@@ -167,6 +248,20 @@ public class PlaceModel extends AbstractModel {
         }
 
         return placePhotos;
+    }
+
+    private static PlaceOrigin parseOrigin(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return PlaceOrigin.valueOf(value);
+    }
+
+    private static PlaceVisibility parseVisibility(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return PlaceVisibility.valueOf(value);
     }
 
     // Helper to populate the JPA model photos from the domain photos when constructing PlaceModel

@@ -1,0 +1,70 @@
+package br.voy.domain.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import br.voy.domain.entity.DedupBand;
+import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlaceOrigin;
+import br.voy.domain.entity.PlaceSource;
+import br.voy.domain.entity.PlaceSourceLink;
+import br.voy.domain.entity.PlaceVisibility;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class EntityResolutionServiceTest {
+
+    private final EntityResolutionService service = new EntityResolutionService();
+
+    @Test
+    @DisplayName("Scores fall into merge, review, or separate bands")
+    void decidesByThreshold() {
+        assertEquals(DedupBand.AUTO_MERGE, service.decide(0.92));
+        assertEquals(DedupBand.AUTO_MERGE, service.decide(0.85));
+        assertEquals(DedupBand.PENDING_REVIEW, service.decide(0.84));
+        assertEquals(DedupBand.PENDING_REVIEW, service.decide(0.65));
+        assertEquals(DedupBand.SEPARATE, service.decide(0.64));
+    }
+
+    @Test
+    @DisplayName("Automatic merge keeps every source link on the survivor")
+    void mergeKeepsLinks() {
+        Place osm = Place.builder().id(1L).name("Cafe").origin(PlaceOrigin.OSM).build();
+        Place fsq = Place.builder().id(2L).name("Cafe").origin(PlaceOrigin.FSQ_OS).build();
+        var merged =
+                service.merge(
+                        osm,
+                        fsq,
+                        List.of(
+                                PlaceSourceLink.builder()
+                                        .placeId(1L)
+                                        .source(PlaceSource.OSM)
+                                        .externalId("node/1")
+                                        .build(),
+                                PlaceSourceLink.builder()
+                                        .placeId(2L)
+                                        .source(PlaceSource.FSQ_OS)
+                                        .externalId("fsq-1")
+                                        .build()));
+
+        assertEquals(1L, merged.getSurvivor().getId());
+        assertEquals(1L, merged.getMerged().getMergedIntoId());
+        assertEquals(2, merged.getLinks().size());
+        assertTrue(merged.getLinks().stream().allMatch(link -> link.getPlaceId().equals(1L)));
+    }
+
+    @Test
+    @DisplayName("Review hides only the incoming place")
+    void reviewHidesIncomingOnly() {
+        Place published = Place.builder().id(3L).visibility(PlaceVisibility.PUBLISHED).build();
+        Place incoming = Place.builder().id(4L).visibility(PlaceVisibility.PUBLISHED).build();
+
+        Place hidden = service.hideIncoming(incoming);
+
+        assertEquals(PlaceVisibility.PENDING_REVIEW, hidden.getVisibility());
+        assertEquals(PlaceVisibility.PUBLISHED, published.getVisibility());
+        assertNull(published.getMergedIntoId());
+    }
+}

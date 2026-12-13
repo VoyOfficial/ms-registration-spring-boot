@@ -1,0 +1,76 @@
+package br.voy.infrastructure.repository.relational;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.time.LocalDate;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+class DestinationQuotaConcurrencyTest {
+
+    @Test
+    @DisplayName("Exactly one of two racers consumes the last call of the day")
+    void onlyOneRacerConsumesTheLastCall() throws Exception {
+        DataSource dataSource =
+                new DriverManagerDataSource(
+                        "jdbc:h2:mem:quota;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+                        "sa",
+                        "");
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        jdbc.execute("CREATE SCHEMA IF NOT EXISTS registration");
+        jdbc.execute(
+                "CREATE TABLE registration.google_call_usage ("
+                        + "id bigserial primary key, destination_id bigint not null, usage_date date not null, "
+                        + "calls integer not null, unique (destination_id, usage_date))");
+        jdbc.update(
+                "INSERT INTO registration.google_call_usage (destination_id, usage_date, calls) VALUES (1, ?, 149)",
+                LocalDate.of(2026, 12, 13));
+        JpaDestinationQuotaAdapter adapter = new JpaDestinationQuotaAdapter(jdbc);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger wins = new AtomicInteger();
+        try {
+            Future<?> first = pool.submit(() -> run(adapter, start, wins));
+            Future<?> second = pool.submit(() -> run(adapter, start, wins));
+            start.countDown();
+            first.get();
+            second.get();
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertEquals(1, wins.get());
+        assertEquals(
+                150,
+                jdbc.queryForObject(
+                        "SELECT calls FROM registration.google_call_usage WHERE destination_id = 1",
+                        Integer.class));
+    }
+
+    private static void run(
+            JpaDestinationQuotaAdapter adapter, CountDownLatch start, AtomicInteger wins) {
+        try {
+            consume(adapter, start, wins);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static void consume(
+            JpaDestinationQuotaAdapter adapter, CountDownLatch start, AtomicInteger wins)
+            throws InterruptedException {
+        start.await();
+        if (adapter.tryConsume(1L, LocalDate.of(2026, 12, 13), 150)) {
+            wins.incrementAndGet();
+        }
+    }
+}

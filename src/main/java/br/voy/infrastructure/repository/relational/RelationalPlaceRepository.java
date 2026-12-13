@@ -9,6 +9,7 @@ import br.voy.infrastructure.model.PlacePhotoModel;
 import br.voy.infrastructure.repository.jpa.PlaceJpaRepository;
 import br.voy.infrastructure.repository.jpa.PlacePhotoJpaRepository;
 import br.voy.infrastructure.repository.jpa.PlacePhotoRef;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -314,6 +315,14 @@ public class RelationalPlaceRepository implements PlaceRepository {
                 placesDomain.size());
 
         return placesDomain;
+    }
+
+    @Override
+    public List<Place> findByLocalScoreGreaterThan(BigDecimal minScore) {
+        if (minScore == null) {
+            return List.of();
+        }
+        return toListWithPrincipalPhoto(placeJpaRepository.findByLocalScoreGreaterThan(minScore));
     }
 
     private List<Place> toListWithPrincipalPhoto(List<PlaceModel> placeModels) {

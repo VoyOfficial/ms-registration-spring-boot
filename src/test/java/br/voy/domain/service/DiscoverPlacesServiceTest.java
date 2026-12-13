@@ -1,0 +1,147 @@
+package br.voy.domain.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import br.voy.domain.entity.Coordinates;
+import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlaceOrigin;
+import br.voy.domain.entity.PlaceVisibility;
+import br.voy.domain.repository.DestinationRepository;
+import br.voy.domain.repository.PlaceRepository;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class DiscoverPlacesServiceTest {
+
+    @Mock private PlaceRepository placeRepository;
+    @Mock private DestinationRepository destinationRepository;
+    @Mock private GoogleFallbackService googleFallbackService;
+
+    private DiscoverPlacesService service;
+
+    @BeforeEach
+    void setUp() {
+        service =
+                new DiscoverPlacesService(
+                        placeRepository,
+                        destinationRepository,
+                        new DestinationResolver(),
+                        googleFallbackService,
+                        new HardExclusionPolicy(),
+                        new LocalRelevanceComparator(),
+                        10000,
+                        20,
+                        50d,
+                        6371d);
+    }
+
+    @Test
+    @DisplayName("A full local page uses the 10km default and does not call Google")
+    void fullPageSkipsGoogle() {
+        when(placeRepository.findNearbyPlacesByCoordinates(-29.37, -50.87, 10000))
+                .thenReturn(places(25));
+
+        var page = service.discover(new Coordinates(-29.37, -50.87), null, null, null);
+
+        assertEquals(20, page.getPlaces().size());
+        assertNotNull(page.getNextTokenPage());
+        verify(googleFallbackService, never()).supplement(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("A place outside the real radius is dropped")
+    void distanceIsAHardFilter() {
+        Place far =
+                Place.builder()
+                        .id(1L)
+                        .name("Far")
+                        .latitude(-29.27)
+                        .longitude(-50.87)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(List.of(far));
+        when(destinationRepository.findAll()).thenReturn(List.of());
+        when(googleFallbackService.supplement(any(), any(), anyInt(), any())).thenReturn(List.of());
+
+        var page = service.discover(new Coordinates(-29.37, -50.87), 10000, null, null);
+
+        assertTrue(page.getPlaces().isEmpty());
+    }
+
+    @Test
+    @DisplayName("An expired Google row is still served and marked stale")
+    void expiredGoogleRowStays() {
+        Place stale =
+                Place.builder()
+                        .id(3L)
+                        .name("Stale")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .origin(PlaceOrigin.GOOGLE)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .googleExpiresAt(LocalDateTime.now().minusDays(1))
+                        .build();
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(places(19));
+        when(destinationRepository.findAll()).thenReturn(List.of());
+        when(googleFallbackService.supplement(any(), any(), anyInt(), any()))
+                .thenReturn(List.of(stale));
+
+        var page = service.discover(new Coordinates(-29.37, -50.87), 10000, null, null);
+
+        assertTrue(
+                page.getPlaces().stream()
+                        .anyMatch(place -> place.getId().equals(3L) && place.isGoogleStale()));
+        assertFalse(page.getPlaces().isEmpty());
+    }
+
+    @Test
+    @DisplayName("No configured destination means the fallback is asked with a null destination")
+    void missingDestinationDoesNotInventQuota() {
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(List.of());
+        when(destinationRepository.findAll()).thenReturn(List.of());
+        when(googleFallbackService.supplement(any(), any(), anyInt(), any())).thenReturn(List.of());
+
+        var page = service.discover(new Coordinates(0d, 0d), 10000, null, null);
+
+        assertNull(page.getNextTokenPage());
+        verify(googleFallbackService)
+                .supplement(org.mockito.ArgumentMatchers.isNull(), any(), anyInt(), any());
+    }
+
+    private static List<Place> places(int count) {
+        List<Place> places = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            places.add(
+                    Place.builder()
+                            .id((long) index + 1)
+                            .name("Place " + index)
+                            .latitude(-29.37)
+                            .longitude(-50.87)
+                            .visibility(PlaceVisibility.PUBLISHED)
+                            .origin(PlaceOrigin.OSM)
+                            .build());
+        }
+        return places;
+    }
+}
