@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first implemented on `plan/67-v2-nearby-places`. Checks C1–C15 are in `specs/67-v2-nearby-local-first/checks.md`. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-13-issue-67-nearby-local-first]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. The independent verify failures (C3, C5, C8, C9, C10, C11, C14, plus transactional jobs) are fixed in the working tree. Checks C1–C15 stay in `specs/67-v2-nearby-local-first/checks.md`. Next step is a new `/speckit.verify` in a session that did not write this code. Session: [[2026-12-13-issue-67-nearby-local-first]].
 
 ## Blocked
 
