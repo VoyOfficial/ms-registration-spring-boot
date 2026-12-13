@@ -2,6 +2,7 @@ package br.voy.infrastructure.repository.jpa;
 
 import br.voy.infrastructure.model.PlaceModel;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -55,4 +56,12 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
     @Query(
             "SELECT p FROM PlaceModel p WHERE p.localScore > :minScore AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') AND p.mergedIntoId IS NULL")
     List<PlaceModel> findByLocalScoreGreaterThan(@Param("minScore") BigDecimal minScore);
+
+    @Query(
+            "SELECT p FROM PlaceModel p WHERE p.mergedIntoId IS NULL AND (p.visibility IS NULL OR p.visibility <> 'PENDING_REVIEW')")
+    List<PlaceModel> findResolvable();
+
+    @Query(
+            "SELECT p FROM PlaceModel p WHERE p.googlePlaceId IS NOT NULL AND (p.googleExpiresAt IS NULL OR p.googleExpiresAt < :now)")
+    List<PlaceModel> findExpiredGoogle(@Param("now") LocalDateTime now);
 }

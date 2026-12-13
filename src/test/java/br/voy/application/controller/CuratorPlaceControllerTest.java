@@ -95,13 +95,14 @@ class CuratorPlaceControllerTest {
     }
 
     @Test
-    @DisplayName("A curator lists curated places")
+    @DisplayName("GET returns the curator's places")
     void listMine() throws Exception {
         when(curationUseCase.listMine())
-                .thenReturn(List.of(Place.builder().id(4L).name("Cafe do Largo").build()));
+                .thenReturn(List.of(Place.builder().id(11L).name("Cafe").local(true).build()));
 
         mockMvc.perform(get("/v1/curators/places"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].name").value("Cafe do Largo"));
+                .andExpect(jsonPath("$[0].name").value("Cafe"))
+                .andExpect(jsonPath("$[0].isLocal").value(true));
     }
 }

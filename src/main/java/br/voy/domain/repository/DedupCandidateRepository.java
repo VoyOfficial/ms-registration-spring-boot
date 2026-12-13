@@ -8,4 +8,6 @@ public interface DedupCandidateRepository {
     DedupCandidate save(DedupCandidate candidate);
 
     Optional<DedupCandidate> findById(Long id);
+
+    Optional<DedupCandidate> findByPair(long placeLowId, long placeHighId);
 }

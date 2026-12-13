@@ -11,6 +11,7 @@ import br.voy.domain.ports.TripadvisorPort;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -100,6 +101,10 @@ public class GoogleFallbackService {
             Place saved = placePersistService.upsertPreservingOrigin(marked);
             kept.add(saved.toBuilder().lastResort(true).tripadvisorScore(score).build());
         }
+        kept.sort(
+                Comparator.comparing(
+                        Place::getTripadvisorScore,
+                        Comparator.nullsLast(Comparator.reverseOrder())));
         return kept;
     }
 

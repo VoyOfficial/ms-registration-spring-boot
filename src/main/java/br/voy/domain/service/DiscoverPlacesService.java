@@ -13,7 +13,9 @@ import br.voy.domain.utils.GeoCalculator;
 import br.voy.domain.utils.PaginationTokenEncoder;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -93,7 +95,16 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                             destinationRepository.findAll());
             List<Place> fallback =
                     googleFallbackService.supplement(destination, coordinates, radius, placeType);
+            Set<Long> seenIds = new HashSet<>();
+            for (Place place : eligible) {
+                if (place.getId() != null) {
+                    seenIds.add(place.getId());
+                }
+            }
             for (Place place : fallback) {
+                if (place.getId() != null && !seenIds.add(place.getId())) {
+                    continue;
+                }
                 if (!hardExclusionPolicy.isExcluded(place)) {
                     eligible.add(present(place));
                 }

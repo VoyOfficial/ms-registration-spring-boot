@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@Transactional
 public class RelationalCuratorRepository implements CuratorRepository {
 
     @Autowired private JdbcTemplate jdbcTemplate;

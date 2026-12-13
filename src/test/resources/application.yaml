@@ -107,6 +107,8 @@ voy:
         enabled: false
         min-score: 0.8
         minimum-sponsored: 5
+    curators:
+      seed-enabled: false
   security:
     pagination:
       secret-key: ${PAGINATION_SECRET_KEY:voy-pagination-secret-test-2024}

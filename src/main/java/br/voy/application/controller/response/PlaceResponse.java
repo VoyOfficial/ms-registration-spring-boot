@@ -101,6 +101,12 @@ public class PlaceResponse {
     @Schema(description = "SPONSORED or VOY_RECOMMENDED", example = "SPONSORED")
     private String recommendationType;
 
+    @Schema(
+            description =
+                    "Tripadvisor rating shown for ordering only and never stored on the place",
+            example = "4.5")
+    private Double tripadvisorScore;
+
     public PlaceResponse() {}
 
     public PlaceResponse(Place place) {
@@ -133,6 +139,7 @@ public class PlaceResponse {
         this.lastResort = place.isLastResort();
         this.inObservation = place.isInObservation();
         this.recommendationType = place.getRecommendationType();
+        this.tripadvisorScore = place.getTripadvisorScore();
     }
 
     public static PlaceResponse fromDomain(Place place) {
@@ -162,6 +169,7 @@ public class PlaceResponse {
                 .lastResort(place.isLastResort())
                 .inObservation(place.isInObservation())
                 .recommendationType(place.getRecommendationType())
+                .tripadvisorScore(place.getTripadvisorScore())
                 .build();
     }
 
@@ -188,6 +196,7 @@ public class PlaceResponse {
                 .lastResort(place.isLastResort())
                 .inObservation(place.isInObservation())
                 .recommendationType(place.getRecommendationType())
+                .tripadvisorScore(place.getTripadvisorScore())
                 .build();
     }
 

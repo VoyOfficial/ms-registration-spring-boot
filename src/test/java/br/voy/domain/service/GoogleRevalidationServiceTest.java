@@ -35,10 +35,19 @@ class GoogleRevalidationServiceTest {
         Place place =
                 Place.builder()
                         .id(4L)
+                        .destinationId(9L)
                         .origin(PlaceOrigin.OSM)
                         .googlePlaceId("ChIJ-1")
                         .googleExpiresAt(LocalDateTime.now().minusDays(1))
                         .build();
+        when(destinationRepository.findById(9L))
+                .thenReturn(
+                        Optional.of(Destination.builder().id(9L).dailyGoogleCalls(150).build()));
+        when(destinationQuotaPort.tryConsume(
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
         when(googlePlacesPort.getPlaceDetails("ChIJ-1"))
                 .thenReturn(
                         PlaceDetails.builder()
@@ -62,7 +71,20 @@ class GoogleRevalidationServiceTest {
     @DisplayName("A failed revalidation leaves the row unchanged")
     void failureKeepsTheRow() {
         Place place =
-                Place.builder().id(4L).origin(PlaceOrigin.GOOGLE).googlePlaceId("ChIJ-1").build();
+                Place.builder()
+                        .id(4L)
+                        .destinationId(9L)
+                        .origin(PlaceOrigin.GOOGLE)
+                        .googlePlaceId("ChIJ-1")
+                        .build();
+        when(destinationRepository.findById(9L))
+                .thenReturn(
+                        Optional.of(Destination.builder().id(9L).dailyGoogleCalls(150).build()));
+        when(destinationQuotaPort.tryConsume(
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
         when(googlePlacesPort.getPlaceDetails("ChIJ-1"))
                 .thenThrow(new IllegalStateException("down"));
         GoogleRevalidationService service = service();
@@ -92,6 +114,17 @@ class GoogleRevalidationServiceTest {
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(false);
+        GoogleRevalidationService service = service();
+
+        assertSame(place, service.revalidate(place));
+        verify(googlePlacesPort, never()).getPlaceDetails(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    @DisplayName("A place without a destination does not call Google")
+    void nullDestinationSkipsGoogle() {
+        Place place =
+                Place.builder().id(4L).origin(PlaceOrigin.GOOGLE).googlePlaceId("ChIJ-1").build();
         GoogleRevalidationService service = service();
 
         assertSame(place, service.revalidate(place));

@@ -4,6 +4,7 @@ import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlacePhoto;
 import br.voy.domain.utils.BoundingBox;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -39,4 +40,8 @@ public interface PlaceRepository {
     List<Place> findPlacesWithMissingCoordinates();
 
     List<Place> findByLocalScoreGreaterThan(BigDecimal minScore);
+
+    List<Place> findResolvablePlaces();
+
+    List<Place> findExpiredGooglePlaces(LocalDateTime now);
 }
