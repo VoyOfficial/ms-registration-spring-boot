@@ -92,7 +92,7 @@ class DiscoverPlacesServiceTest {
     void expiredGoogleRowStays() {
         Place stale =
                 Place.builder()
-                        .id(3L)
+                        .id(40L)
                         .name("Stale")
                         .latitude(-29.37)
                         .longitude(-50.87)
@@ -103,14 +103,27 @@ class DiscoverPlacesServiceTest {
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(places(19));
         when(destinationRepository.findAll()).thenReturn(List.of());
+        Place duplicate =
+                Place.builder()
+                        .id(1L)
+                        .name("Already listed")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
         when(googleFallbackService.supplement(any(), any(), anyInt(), any()))
-                .thenReturn(List.of(stale));
+                .thenReturn(List.of(duplicate, stale));
 
         var page = service.discover(new Coordinates(-29.37, -50.87), 10000, null, null);
 
         assertTrue(
                 page.getPlaces().stream()
-                        .anyMatch(place -> place.getId().equals(3L) && place.isGoogleStale()));
+                        .anyMatch(place -> place.getId().equals(40L) && place.isGoogleStale()));
+        assertEquals(
+                (long) page.getPlaces().size(),
+                page.getPlaces().stream().map(Place::getId).distinct().count());
+        assertEquals(
+                1L, page.getPlaces().stream().filter(place -> place.getId().equals(1L)).count());
         assertFalse(page.getPlaces().isEmpty());
     }
 

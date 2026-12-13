@@ -98,10 +98,15 @@ public class CurationService implements CurationUseCase {
         if (userId == null) {
             throw new CuratorUnauthenticatedException();
         }
-        curatorRepository
-                .findActiveByUserId(userId)
-                .orElseThrow(CuratorNotAuthorizedException::new);
-        return List.of();
+        Curator curator =
+                curatorRepository
+                        .findActiveByUserId(userId)
+                        .orElseThrow(CuratorNotAuthorizedException::new);
+        List<Place> places = new ArrayList<>();
+        for (PlaceCuration curation : curationRepository.findByCuratorId(curator.getId())) {
+            placeRepository.findPlaceById(curation.getPlaceId()).ifPresent(places::add);
+        }
+        return places;
     }
 
     private Place linkOrCreate(Place incoming, String externalId) {

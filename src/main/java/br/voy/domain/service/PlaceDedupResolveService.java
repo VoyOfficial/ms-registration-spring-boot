@@ -16,6 +16,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PlaceDedupResolveService implements PlaceDedupResolveUseCase {
@@ -38,6 +39,7 @@ public class PlaceDedupResolveService implements PlaceDedupResolveUseCase {
     }
 
     @Override
+    @Transactional
     public DedupCandidate resolve(Long candidateId, String decision, Long adminUserId) {
         DedupCandidate candidate =
                 dedupCandidateRepository

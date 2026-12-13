@@ -7,8 +7,10 @@ import br.voy.infrastructure.repository.jpa.CuratorJpaRepository;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@Transactional
 public class RelationalCuratorRepository implements CuratorRepository {
 
     @Autowired private CuratorJpaRepository curatorJpaRepository;
@@ -16,6 +18,11 @@ public class RelationalCuratorRepository implements CuratorRepository {
     @Override
     public Optional<Curator> findActiveByUserId(Long userId) {
         return curatorJpaRepository.findByUserIdAndActiveTrue(userId).map(CuratorModel::toDomain);
+    }
+
+    @Override
+    public Optional<Curator> findByUserId(Long userId) {
+        return curatorJpaRepository.findByUserId(userId).map(CuratorModel::toDomain);
     }
 
     @Override

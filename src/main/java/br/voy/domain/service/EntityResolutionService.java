@@ -7,7 +7,11 @@ import br.voy.domain.entity.MergeResult;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.entity.PlaceVisibility;
+import br.voy.domain.repository.DedupCandidateRepository;
+import br.voy.domain.repository.PlaceRepository;
+import br.voy.domain.repository.PlaceSourceLinkRepository;
 import br.voy.domain.utils.GeoCalculator;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +19,7 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class EntityResolutionService {
@@ -24,18 +29,27 @@ public class EntityResolutionService {
     private final double nameWeight;
     private final double distanceWeight;
     private final double categoryWeight;
+    private final PlaceRepository placeRepository;
+    private final PlaceSourceLinkRepository linkRepository;
+    private final DedupCandidateRepository dedupCandidateRepository;
 
     public EntityResolutionService() {
-        this(0.85d, 0.65d, 0.50d, 0.35d, 0.15d);
+        this(null, null, null, 0.85d, 0.65d, 0.50d, 0.35d, 0.15d);
     }
 
     @Autowired
     public EntityResolutionService(
+            PlaceRepository placeRepository,
+            PlaceSourceLinkRepository linkRepository,
+            DedupCandidateRepository dedupCandidateRepository,
             @Value("${voy.places.dedup.auto-merge:0.85}") double autoMerge,
             @Value("${voy.places.dedup.review-min:0.65}") double reviewMin,
             @Value("${voy.places.dedup.name-weight:0.50}") double nameWeight,
             @Value("${voy.places.dedup.distance-weight:0.35}") double distanceWeight,
             @Value("${voy.places.dedup.category-weight:0.15}") double categoryWeight) {
+        this.placeRepository = placeRepository;
+        this.linkRepository = linkRepository;
+        this.dedupCandidateRepository = dedupCandidateRepository;
         this.autoMerge = autoMerge;
         this.reviewMin = reviewMin;
         this.nameWeight = nameWeight;
@@ -110,10 +124,98 @@ public class EntityResolutionService {
                 .placeLowId(low)
                 .placeHighId(high)
                 .score(score)
-                .state(
-                        band == DedupBand.PENDING_REVIEW
-                                ? DedupState.PENDING_REVIEW
-                                : DedupState.KEPT_SEPARATE)
+                .state(stateFor(band))
+                .createdAt(LocalDateTime.now())
                 .build();
+    }
+
+    @Transactional
+    public int resolveOutstanding() {
+        List<Place> places = placeRepository.findResolvablePlaces();
+        int applied = 0;
+        for (int left = 0; left < places.size(); left++) {
+            for (int right = left + 1; right < places.size(); right++) {
+                if (persistPair(places.get(left), places.get(right))) {
+                    applied++;
+                }
+            }
+        }
+        return applied;
+    }
+
+    @Transactional
+    public DedupBand resolveIncoming(Place incoming) {
+        if (incoming == null || incoming.getId() == null || placeRepository == null) {
+            return DedupBand.SEPARATE;
+        }
+        Place best = null;
+        double bestScore = -1d;
+        for (Place other : placeRepository.findResolvablePlaces()) {
+            if (other.getId() == null || other.getId().equals(incoming.getId())) {
+                continue;
+            }
+            double scored = score(incoming, other);
+            if (scored > bestScore) {
+                bestScore = scored;
+                best = other;
+            }
+        }
+        if (best == null) {
+            return DedupBand.SEPARATE;
+        }
+        DedupBand band = decide(bestScore);
+        persistPair(best, incoming);
+        return band;
+    }
+
+    private boolean persistPair(Place left, Place right) {
+        if (left.getId() == null || right.getId() == null || left.getId().equals(right.getId())) {
+            return false;
+        }
+        long low = DedupCandidate.low(left.getId(), right.getId());
+        long high = DedupCandidate.high(left.getId(), right.getId());
+        if (dedupCandidateRepository.findByPair(low, high).isPresent()) {
+            return false;
+        }
+        Place older = left.getId() < right.getId() ? reload(left) : reload(right);
+        Place newer = left.getId() < right.getId() ? reload(right) : reload(left);
+        if (older.getMergedIntoId() != null || newer.getMergedIntoId() != null) {
+            return false;
+        }
+        double scored = score(older, newer);
+        DedupBand band = decide(scored);
+        if (band == DedupBand.AUTO_MERGE) {
+            List<PlaceSourceLink> links = new ArrayList<>();
+            links.addAll(linkRepository.findByPlaceId(older.getId()));
+            links.addAll(linkRepository.findByPlaceId(newer.getId()));
+            MergeResult merged = merge(older, newer, links);
+            Place survivor =
+                    merged.getSurvivor().toBuilder()
+                            .local(older.isLocal() || newer.isLocal())
+                            .build();
+            placeRepository.savePlace(survivor);
+            placeRepository.savePlace(merged.getMerged());
+            for (PlaceSourceLink link : merged.getLinks()) {
+                linkRepository.save(link);
+            }
+        } else if (band == DedupBand.PENDING_REVIEW) {
+            placeRepository.savePlace(hideIncoming(newer));
+        }
+        dedupCandidateRepository.save(candidate(older, newer, scored, band));
+        return true;
+    }
+
+    private Place reload(Place place) {
+        return placeRepository.findPlaceById(place.getId()).orElse(place);
+    }
+
+    private static DedupState stateFor(DedupBand band) {
+        if (band == DedupBand.AUTO_MERGE) {
+            return DedupState.MERGED;
+        }
+        if (band == DedupBand.PENDING_REVIEW) {
+            return DedupState.PENDING_REVIEW;
+        }
+        return DedupState.KEPT_SEPARATE;
     }
 }

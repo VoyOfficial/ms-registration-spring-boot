@@ -325,6 +325,16 @@ public class RelationalPlaceRepository implements PlaceRepository {
         return toListWithPrincipalPhoto(placeJpaRepository.findByLocalScoreGreaterThan(minScore));
     }
 
+    @Override
+    public List<Place> findResolvablePlaces() {
+        return toListWithPrincipalPhoto(placeJpaRepository.findResolvable());
+    }
+
+    @Override
+    public List<Place> findExpiredGooglePlaces(java.time.LocalDateTime now) {
+        return toListWithPrincipalPhoto(placeJpaRepository.findExpiredGoogle(now));
+    }
+
     private List<Place> toListWithPrincipalPhoto(List<PlaceModel> placeModels) {
         Map<Long, PlacePhoto> principalPhotos = loadPrincipalPhotos(placeModels);
         List<Place> places = new ArrayList<>();

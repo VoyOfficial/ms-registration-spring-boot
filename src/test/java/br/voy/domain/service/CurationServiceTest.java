@@ -164,4 +164,28 @@ class CurationServiceTest {
                                 null,
                                 null));
     }
+
+    @Test
+    @DisplayName("listMine returns the places this curator recorded")
+    void listMineReturnsRecordedPlaces() {
+        when(currentUserPort.getCurrentUserId()).thenReturn(7L);
+        when(curatorRepository.findActiveByUserId(7L))
+                .thenReturn(Optional.of(Curator.builder().id(3L).userId(7L).active(true).build()));
+        when(curationRepository.findByCuratorId(3L))
+                .thenReturn(
+                        java.util.List.of(
+                                br.voy.domain.entity.PlaceCuration.builder()
+                                        .placeId(11L)
+                                        .curatorId(3L)
+                                        .verdict("LOCAL")
+                                        .build()));
+        when(placeRepository.findPlaceById(11L))
+                .thenReturn(Optional.of(Place.builder().id(11L).name("Cafe").local(true).build()));
+
+        java.util.List<Place> mine = service.listMine();
+
+        assertEquals(1, mine.size());
+        assertEquals("Cafe", mine.get(0).getName());
+        assertTrue(mine.get(0).isLocal());
+    }
 }

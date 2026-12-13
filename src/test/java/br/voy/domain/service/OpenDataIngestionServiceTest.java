@@ -68,6 +68,32 @@ class OpenDataIngestionServiceTest {
     }
 
     @Test
+    @DisplayName("Re-ingestion keeps a curator proof of is_local")
+    void reingestKeepsCuratorLocalFlag() {
+        MemoryPlaces memory = new MemoryPlaces();
+        OpenDataIngestionService service = new OpenDataIngestionService(memory, memory.links());
+        GeoPolygon polygon = GeoPolygon.parse(SQUARE);
+        OpenPlaceRecord osm =
+                OpenPlaceRecord.builder()
+                        .externalId("node/local")
+                        .name("Cafe")
+                        .latitude(-28.5)
+                        .longitude(-49.5)
+                        .category("cafe")
+                        .source(PlaceSource.OSM)
+                        .build();
+        service.ingest(List.of(osm), polygon, 3);
+        Place curated = memory.places.get(1L).toBuilder().local(true).build();
+        memory.places.put(1L, curated);
+
+        service.ingest(List.of(osm.toBuilder().name("Cafe do Largo").build()), polygon, 3);
+
+        assertTrue(memory.places.get(1L).isLocal());
+        assertEquals("Cafe do Largo", memory.places.get(1L).getName());
+        assertEquals(PlaceOrigin.OSM, memory.places.get(1L).getOrigin());
+    }
+
+    @Test
     @DisplayName("A record 40km outside the polygon is not stored")
     void ignoresRecordsOutsideTheDestination() {
         OpenDataIngestionService service =
@@ -224,6 +250,24 @@ class OpenDataIngestionServiceTest {
 
         @Override
         public List<Place> findByLocalScoreGreaterThan(java.math.BigDecimal minScore) {
+            return List.of();
+        }
+
+        @Override
+        public List<Place> findResolvablePlaces() {
+            List<Place> resolvable = new ArrayList<>();
+            for (Place place : places.values()) {
+                if (place.getMergedIntoId() == null
+                        && place.getVisibility()
+                                != br.voy.domain.entity.PlaceVisibility.PENDING_REVIEW) {
+                    resolvable.add(place);
+                }
+            }
+            return resolvable;
+        }
+
+        @Override
+        public List<Place> findExpiredGooglePlaces(java.time.LocalDateTime now) {
             return List.of();
         }
     }

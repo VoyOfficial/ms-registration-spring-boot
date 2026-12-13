@@ -2,7 +2,9 @@ package br.voy.application.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.voy.domain.entity.Place;
@@ -10,6 +12,7 @@ import br.voy.domain.exception.CuratorNotAuthorizedException;
 import br.voy.domain.exception.CuratorPlaceDuplicateException;
 import br.voy.domain.exception.CuratorUnauthenticatedException;
 import br.voy.domain.usecase.CurationUseCase;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,5 +90,17 @@ class CuratorPlaceControllerTest {
                                 .content(
                                         "{\"name\":\"Cafe\",\"latitude\":-29.37,\"longitude\":-50.87,\"verdict\":\"LOCAL\"}"))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("GET returns the curator's places")
+    void listMine() throws Exception {
+        when(curationUseCase.listMine())
+                .thenReturn(List.of(Place.builder().id(11L).name("Cafe").local(true).build()));
+
+        mockMvc.perform(get("/v1/curators/places"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Cafe"))
+                .andExpect(jsonPath("$[0].isLocal").value(true));
     }
 }

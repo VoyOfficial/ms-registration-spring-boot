@@ -7,8 +7,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class TripadvisorScoreAdapter implements TripadvisorPort {
 
+    private final TripadvisorApiClient tripadvisorApiClient;
+
+    public TripadvisorScoreAdapter(TripadvisorApiClient tripadvisorApiClient) {
+        this.tripadvisorApiClient = tripadvisorApiClient;
+    }
+
     @Override
     public Optional<Double> scoreOnly(String locationId) {
-        return Optional.empty();
+        return tripadvisorApiClient.scoreOnly(locationId);
     }
 }

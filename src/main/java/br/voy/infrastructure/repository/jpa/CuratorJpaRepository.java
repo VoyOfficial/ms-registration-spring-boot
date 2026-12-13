@@ -8,5 +8,7 @@ public interface CuratorJpaRepository extends JpaRepository<CuratorModel, Long> 
 
     Optional<CuratorModel> findByUserIdAndActiveTrue(Long userId);
 
+    Optional<CuratorModel> findByUserId(Long userId);
+
     long countByActiveTrue();
 }

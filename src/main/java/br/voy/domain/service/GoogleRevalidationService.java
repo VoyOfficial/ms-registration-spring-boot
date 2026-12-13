@@ -81,7 +81,7 @@ public class GoogleRevalidationService {
 
     private boolean consumeQuota(Place place) {
         if (place.getDestinationId() == null) {
-            return true;
+            return false;
         }
         Optional<Destination> destination =
                 destinationRepository.findById(place.getDestinationId());

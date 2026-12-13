@@ -7,8 +7,10 @@ import br.voy.infrastructure.repository.jpa.DedupCandidateJpaRepository;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@Transactional
 public class RelationalDedupCandidateRepository implements DedupCandidateRepository {
 
     @Autowired private DedupCandidateJpaRepository dedupCandidateJpaRepository;
@@ -23,5 +25,12 @@ public class RelationalDedupCandidateRepository implements DedupCandidateReposit
     @Override
     public Optional<DedupCandidate> findById(Long id) {
         return dedupCandidateJpaRepository.findById(id).map(DedupCandidateModel::toDomain);
+    }
+
+    @Override
+    public Optional<DedupCandidate> findByPair(long placeLowId, long placeHighId) {
+        return dedupCandidateJpaRepository
+                .findByPlaceLowIdAndPlaceHighId(placeLowId, placeHighId)
+                .map(DedupCandidateModel::toDomain);
     }
 }

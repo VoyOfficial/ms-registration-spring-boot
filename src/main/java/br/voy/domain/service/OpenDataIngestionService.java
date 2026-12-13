@@ -23,10 +23,11 @@ public class OpenDataIngestionService {
     private final PlaceSourceLinkRepository linkRepository;
     private final DestinationRepository destinationRepository;
     private final List<OpenDataSourcePort> sources;
+    private final EntityResolutionService entityResolutionService;
 
     public OpenDataIngestionService(
             PlaceRepository placeRepository, PlaceSourceLinkRepository linkRepository) {
-        this(placeRepository, linkRepository, null, List.of());
+        this(placeRepository, linkRepository, null, List.of(), null);
     }
 
     @Autowired
@@ -34,11 +35,13 @@ public class OpenDataIngestionService {
             PlaceRepository placeRepository,
             PlaceSourceLinkRepository linkRepository,
             DestinationRepository destinationRepository,
-            List<OpenDataSourcePort> sources) {
+            List<OpenDataSourcePort> sources,
+            EntityResolutionService entityResolutionService) {
         this.placeRepository = placeRepository;
         this.linkRepository = linkRepository;
         this.destinationRepository = destinationRepository;
         this.sources = sources == null ? List.of() : sources;
+        this.entityResolutionService = entityResolutionService;
     }
 
     public int sync(String destinationSlug) {
@@ -103,6 +106,9 @@ public class OpenDataIngestionService {
                             .externalId(record.getExternalId())
                             .linkedAt(LocalDateTime.now())
                             .build());
+            if (entityResolutionService != null) {
+                entityResolutionService.resolveIncoming(saved);
+            }
             created++;
         }
         return created;
@@ -115,7 +121,8 @@ public class OpenDataIngestionService {
                 .longitude(record.getLongitude())
                 .category(record.getCategory())
                 .origin(current.getOrigin())
-                .local(false)
+                .local(current.isLocal())
+                .visibility(current.getVisibility())
                 .build();
     }
 }
