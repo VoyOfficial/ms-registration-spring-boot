@@ -1,0 +1,33 @@
+---
+type: session
+date: 2026-12-13
+workitems: [ISSUE-67]
+tags: [session, place, nearby, v2, lean-checks]
+status: open
+parent_workitem: [[ISSUE-67]]
+parent_session: none
+---
+
+# Session: Issue 67 — lean-checks nearby local-first
+
+## Objetivo
+
+Derivar `checks.md` do plano aceito e implementar o bloco V2 (migrations V23–V29, camadas hexagonais, testes). Sem Gate 2 E2E e sem `/speckit.verify` nesta sessão.
+
+## Completado
+
+- [x] `specs/67-v2-nearby-local-first/checks.md` (C1–C15)
+- [x] Migrations V23–V29 (proveniência, vínculos, destino/quota, dedup, curador, LocalScore, seed gramado-canela)
+- [x] Domain/application/infrastructure do discover, fallback, curadoria, dedup, seed e cobertura
+- [x] `./mvnw clean test` — 326 testes, 0 falhas
+
+## Próximo passo
+
+`/speckit.verify` numa sessão que **não** implementou este código.
+
+## Arquivos principais
+
+- `specs/67-v2-nearby-local-first/checks.md`
+- `src/main/resources/db/migration/V23__v2_place_provenance.sql` até `V29__seed_destination_quota_gramado_canela.sql`
+- `src/main/java/br/voy/domain/service/DiscoverPlacesService.java`
+- `src/main/java/br/voy/application/controller/PlaceController.java`
