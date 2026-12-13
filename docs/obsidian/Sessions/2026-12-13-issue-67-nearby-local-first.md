@@ -20,6 +20,8 @@ Derivar `checks.md` do plano aceito e implementar o bloco V2 (migrations V23–V
 - [x] Migrations V23–V29 (proveniência, vínculos, destino/quota, dedup, curador, LocalScore, seed gramado-canela)
 - [x] Domain/application/infrastructure do discover, fallback, curadoria, dedup, seed e cobertura
 - [x] `./mvnw clean test` — 326 testes, 0 falhas
+- [x] Correção do verify independente (HEAD `c256317`): `is_local` preservado no re-ingest; dedup persiste na ingestão e no job; revalidação seleciona linhas Google expiradas e bloqueia destino nulo; discover deduplica por id; nota Tripadvisor só na resposta; `listMine` e seed de curadores; `coverage_verified_at` persistido; repositórios e `resolve` transacionais
+- [x] `./mvnw clean test` — 338 testes, 0 falhas
 
 ## Próximo passo
 
