@@ -1,5 +1,6 @@
 package br.voy.application.controller.request;
 
+import br.voy.domain.entity.Place;
 import io.swagger.v3.oas.annotations.media.Schema;
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;
@@ -27,11 +28,26 @@ public class CuratorPlaceRequest {
     @Schema(description = "Place longitude", example = "-50.87")
     private Double longitude;
 
+    @Schema(description = "Open-data category", example = "cafe")
+    private String category;
+
     @Size(max = 32)
     @Schema(description = "Curator verdict", example = "LOCAL")
     private String verdict;
 
     @Size(max = 500)
-    @Schema(description = "Why the place is local")
+    @Schema(description = "Why the place is local", example = "Family run for forty years")
     private String note;
+
+    @Schema(description = "Existing source link, source:externalId", example = "OSM:node/1")
+    private String externalId;
+
+    public Place toDomain() {
+        return Place.builder()
+                .name(name)
+                .latitude(latitude)
+                .longitude(longitude)
+                .category(category)
+                .build();
+    }
 }

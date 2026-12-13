@@ -1,0 +1,171 @@
+package br.voy.domain.service;
+
+import br.voy.domain.entity.Curator;
+import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlaceCuration;
+import br.voy.domain.entity.PlaceOrigin;
+import br.voy.domain.entity.PlaceSource;
+import br.voy.domain.entity.PlaceSourceLink;
+import br.voy.domain.entity.PlaceVisibility;
+import br.voy.domain.exception.CuratorNotAuthorizedException;
+import br.voy.domain.exception.CuratorPlaceDuplicateException;
+import br.voy.domain.exception.CuratorUnauthenticatedException;
+import br.voy.domain.ports.CurrentUserPort;
+import br.voy.domain.repository.CuratorRepository;
+import br.voy.domain.repository.PlaceCurationRepository;
+import br.voy.domain.repository.PlaceRepository;
+import br.voy.domain.repository.PlaceSourceLinkRepository;
+import br.voy.domain.usecase.CurationUseCase;
+import br.voy.domain.utils.GeoCalculator;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+@Service
+public class CurationService implements CurationUseCase {
+
+    private static final double LINK_DISTANCE_KM = 0.05d;
+
+    @Autowired private CurrentUserPort currentUserPort;
+    @Autowired private CuratorRepository curatorRepository;
+    @Autowired private PlaceRepository placeRepository;
+    @Autowired private PlaceSourceLinkRepository linkRepository;
+    @Autowired private PlaceCurationRepository curationRepository;
+    @Autowired private LocalScoreCalculator localScoreCalculator;
+
+    @Autowired
+    public CurationService() {}
+
+    CurationService(
+            CurrentUserPort currentUserPort,
+            CuratorRepository curatorRepository,
+            PlaceRepository placeRepository,
+            PlaceSourceLinkRepository linkRepository,
+            PlaceCurationRepository curationRepository,
+            LocalScoreCalculator localScoreCalculator) {
+        this.currentUserPort = currentUserPort;
+        this.curatorRepository = curatorRepository;
+        this.placeRepository = placeRepository;
+        this.linkRepository = linkRepository;
+        this.curationRepository = curationRepository;
+        this.localScoreCalculator = localScoreCalculator;
+    }
+
+    @Override
+    public Place curate(Place incoming, String verdict, String note, String externalId) {
+        Long userId = currentUserPort.getCurrentUserId();
+        if (userId == null) {
+            throw new CuratorUnauthenticatedException();
+        }
+        Curator curator =
+                curatorRepository
+                        .findActiveByUserId(userId)
+                        .orElseThrow(CuratorNotAuthorizedException::new);
+        Place place = linkOrCreate(incoming, externalId);
+        if (curationRepository
+                .findByPlaceIdAndCuratorId(place.getId(), curator.getId())
+                .isPresent()) {
+            throw new CuratorPlaceDuplicateException();
+        }
+        var score =
+                localScoreCalculator.calculate(LocalScoreCalculator.Signals.of("1", "0", "0", "0"));
+        Place saved =
+                placeRepository.savePlace(
+                        place.toBuilder()
+                                .local(true)
+                                .origin(place.getOrigin())
+                                .localScore(score.getNormalized())
+                                .localScoreSignals(score.getSignalsJson())
+                                .localScoreUpdatedAt(LocalDateTime.now())
+                                .build());
+        curationRepository.save(
+                PlaceCuration.builder()
+                        .placeId(saved.getId())
+                        .curatorId(curator.getId())
+                        .verdict(verdict)
+                        .note(note)
+                        .createdAt(LocalDateTime.now())
+                        .build());
+        return saved;
+    }
+
+    @Override
+    public List<Place> listMine() {
+        Long userId = currentUserPort.getCurrentUserId();
+        if (userId == null) {
+            throw new CuratorUnauthenticatedException();
+        }
+        curatorRepository
+                .findActiveByUserId(userId)
+                .orElseThrow(CuratorNotAuthorizedException::new);
+        return List.of();
+    }
+
+    private Place linkOrCreate(Place incoming, String externalId) {
+        Optional<Place> existing = findExisting(incoming, externalId);
+        if (existing.isPresent()) {
+            Place current = existing.get();
+            return current.toBuilder()
+                    .origin(
+                            current.getOrigin() == null
+                                    ? incoming.getOrigin()
+                                    : current.getOrigin())
+                    .build();
+        }
+        return placeRepository.savePlace(
+                incoming.toBuilder()
+                        .origin(PlaceOrigin.CURATOR)
+                        .local(false)
+                        .visibility(
+                                incoming.getVisibility() == null
+                                        ? PlaceVisibility.PUBLISHED
+                                        : incoming.getVisibility())
+                        .build());
+    }
+
+    private Optional<Place> findExisting(Place incoming, String externalId) {
+        if (externalId != null && externalId.contains(":")) {
+            String[] parts = externalId.split(":", 2);
+            PlaceSource source = PlaceSource.valueOf(parts[0]);
+            Optional<PlaceSourceLink> link =
+                    linkRepository.findBySourceAndExternalId(source, parts[1]);
+            if (link.isPresent()) {
+                return placeRepository.findPlaceById(link.get().getPlaceId());
+            }
+        }
+        List<Place> named = placeRepository.findPlacesByNameContaining(incoming.getName());
+        if (named == null) {
+            named = List.of();
+        }
+        for (Place candidate : named) {
+            double kilometers =
+                    GeoCalculator.haversineKm(
+                            incoming.getLatitude(),
+                            incoming.getLongitude(),
+                            candidate.getLatitude(),
+                            candidate.getLongitude(),
+                            6371d);
+            if (kilometers <= LINK_DISTANCE_KM
+                    && PlaceNameNormalizer.normalize(candidate.getName())
+                            .equals(PlaceNameNormalizer.normalize(incoming.getName()))) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public List<Long> launchCuratorUserIds(List<String> lines) {
+        List<Long> ids = new ArrayList<>();
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            ids.add(Long.valueOf(trimmed));
+        }
+        return ids;
+    }
+}

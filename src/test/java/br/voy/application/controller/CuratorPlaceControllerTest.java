@@ -1,14 +1,18 @@
 package br.voy.application.controller;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.voy.domain.entity.Place;
+import br.voy.domain.exception.CuratorPlaceDuplicateException;
 import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.UnauthenticatedException;
-import br.voy.domain.usecase.CuratePlaceUseCase;
+import br.voy.domain.usecase.CurationUseCase;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,15 +26,21 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class CuratorPlaceControllerTest {
 
-    @Autowired MockMvc mockMvc;
+    @Autowired private MockMvc mockMvc;
 
-    @MockBean CuratePlaceUseCase curatePlaceUseCase;
+    @MockBean private CurationUseCase curationUseCase;
 
     @Test
     @DisplayName("Active curator receives 201")
     void activeCuratorReceives201() throws Exception {
-        when(curatePlaceUseCase.curate("Cafe do Largo", -29.37, -50.87, null, null))
-                .thenReturn(Place.builder().id(4L).name("Cafe do Largo").build());
+        when(curationUseCase.curate(any(), any(), any(), any()))
+                .thenReturn(
+                        Place.builder()
+                                .id(4L)
+                                .name("Cafe do Largo")
+                                .latitude(-29.37)
+                                .longitude(-50.87)
+                                .build());
 
         mockMvc.perform(
                         post("/v1/curators/places")
@@ -45,7 +55,7 @@ class CuratorPlaceControllerTest {
     @Test
     @DisplayName("Missing token returns 401")
     void missingTokenReturns401() throws Exception {
-        when(curatePlaceUseCase.curate("Cafe do Largo", -29.37, -50.87, null, null))
+        when(curationUseCase.curate(any(), any(), any(), any()))
                 .thenThrow(new UnauthenticatedException());
 
         mockMvc.perform(
@@ -59,7 +69,7 @@ class CuratorPlaceControllerTest {
     @Test
     @DisplayName("Inactive curator returns 403")
     void inactiveCuratorReturns403() throws Exception {
-        when(curatePlaceUseCase.curate("Cafe do Largo", -29.37, -50.87, null, null))
+        when(curationUseCase.curate(any(), any(), any(), any()))
                 .thenThrow(new ForbiddenException());
 
         mockMvc.perform(
@@ -68,5 +78,30 @@ class CuratorPlaceControllerTest {
                                 .content(
                                         "{\"name\":\"Cafe do Largo\",\"latitude\":-29.37,\"longitude\":-50.87}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("A repeated curation is 409")
+    void conflict() throws Exception {
+        when(curationUseCase.curate(any(), any(), any(), any()))
+                .thenThrow(new CuratorPlaceDuplicateException());
+
+        mockMvc.perform(
+                        post("/v1/curators/places")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Cafe\",\"latitude\":-29.37,\"longitude\":-50.87,\"verdict\":\"LOCAL\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("A curator lists curated places")
+    void listMine() throws Exception {
+        when(curationUseCase.listMine())
+                .thenReturn(List.of(Place.builder().id(4L).name("Cafe do Largo").build()));
+
+        mockMvc.perform(get("/v1/curators/places"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Cafe do Largo"));
     }
 }

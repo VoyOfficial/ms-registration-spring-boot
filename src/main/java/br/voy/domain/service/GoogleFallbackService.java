@@ -1,0 +1,130 @@
+package br.voy.domain.service;
+
+import br.voy.domain.entity.Coordinates;
+import br.voy.domain.entity.Destination;
+import br.voy.domain.entity.NearbyPlaces;
+import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlaceOrigin;
+import br.voy.domain.ports.DestinationQuotaPort;
+import br.voy.domain.ports.GooglePlacesPort;
+import br.voy.domain.ports.TripadvisorPort;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+@Service
+public class GoogleFallbackService {
+
+    private final Logger logger = LoggerFactory.getLogger(this.getClass());
+
+    private final GooglePlacesPort googlePlacesPort;
+    private final TripadvisorPort tripadvisorPort;
+    private final DestinationQuotaPort destinationQuotaPort;
+    private final PlacePersistService placePersistService;
+    private final HardExclusionPolicy hardExclusionPolicy;
+    private final DestinationQuotaCalculator quotaCalculator;
+    private final long timeoutMs;
+    private final int ttlDays;
+
+    @Autowired
+    public GoogleFallbackService(
+            GooglePlacesPort googlePlacesPort,
+            TripadvisorPort tripadvisorPort,
+            DestinationQuotaPort destinationQuotaPort,
+            PlacePersistService placePersistService,
+            HardExclusionPolicy hardExclusionPolicy,
+            DestinationQuotaCalculator quotaCalculator,
+            @Value("${voy.places.fallback.timeout-ms:1500}") long timeoutMs,
+            @Value("${voy.places.google.ttl-days:30}") int ttlDays) {
+        this.googlePlacesPort = googlePlacesPort;
+        this.tripadvisorPort = tripadvisorPort;
+        this.destinationQuotaPort = destinationQuotaPort;
+        this.placePersistService = placePersistService;
+        this.hardExclusionPolicy = hardExclusionPolicy;
+        this.quotaCalculator = quotaCalculator;
+        this.timeoutMs = timeoutMs;
+        this.ttlDays = ttlDays;
+    }
+
+    public List<Place> supplement(
+            Destination destination, Coordinates center, int radiusMeters, String placeType) {
+        if (destination == null || !destination.coverageVerified() || !destination.hasQuota()) {
+            return List.of();
+        }
+        LocalDate today = LocalDate.now();
+        int limit = quotaCalculator.effectiveDailyLimit(destination, today);
+        if (limit <= 0 || !destinationQuotaPort.tryConsume(destination.getId(), today, limit)) {
+            logger.info("GOOGLE FALLBACK SERVICE - quota exhausted or missing, skipping Google");
+            return List.of();
+        }
+        NearbyPlaces google;
+        try {
+            google = callGoogle(center, radiusMeters, placeType);
+        } catch (RuntimeException ex) {
+            logger.warn(
+                    "GOOGLE FALLBACK SERVICE - Google failed, keeping the local page: {}",
+                    ex.getMessage());
+            return List.of();
+        }
+        if (google == null || google.getPlaces() == null) {
+            return List.of();
+        }
+        LocalDateTime now = LocalDateTime.now();
+        List<Place> kept = new ArrayList<>();
+        for (Place place : google.getPlaces()) {
+            if (hardExclusionPolicy.isExcluded(place)) {
+                continue;
+            }
+            Double score = tripadvisorPort.scoreOnly(place.getTripadvisorLocationId()).orElse(null);
+            Place marked =
+                    place.toBuilder()
+                            .origin(PlaceOrigin.GOOGLE)
+                            .lastResort(true)
+                            .googleSyncedAt(now)
+                            .googleExpiresAt(now.plusDays(ttlDays))
+                            .expiresAt(now.plusDays(ttlDays))
+                            .tripadvisorScore(null)
+                            .build();
+            Place saved = placePersistService.upsertPreservingOrigin(marked);
+            kept.add(saved.toBuilder().lastResort(true).tripadvisorScore(score).build());
+        }
+        return kept;
+    }
+
+    private NearbyPlaces callGoogle(Coordinates center, int radiusMeters, String placeType) {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<NearbyPlaces> future =
+                    executor.submit(
+                            () ->
+                                    googlePlacesPort.getNearbyPlaces(
+                                            center, radiusMeters, placeType, null));
+            return future.get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ex) {
+            logger.warn("GOOGLE FALLBACK SERVICE - timeout after {} ms", timeoutMs);
+            return null;
+        } catch (ExecutionException ex) {
+            if (ex.getCause() instanceof RuntimeException) {
+                throw (RuntimeException) ex.getCause();
+            }
+            throw new IllegalStateException(ex.getCause());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return null;
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+}

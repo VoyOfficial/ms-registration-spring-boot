@@ -3,6 +3,7 @@ package br.voy.domain.repository;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlacePhoto;
 import br.voy.domain.utils.BoundingBox;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,4 +37,6 @@ public interface PlaceRepository {
     List<Place> findPlacesByNameContaining(String placeName);
 
     List<Place> findPlacesWithMissingCoordinates();
+
+    List<Place> findByLocalScoreGreaterThan(BigDecimal minScore);
 }
