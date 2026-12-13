@@ -1,0 +1,9 @@
+# Launch curator user ids. Emails stay out of versioned migrations.
+101
+102
+103
+104
+105
+106
+107
+108
