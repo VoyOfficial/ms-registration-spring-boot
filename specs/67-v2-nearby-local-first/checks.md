@@ -1,0 +1,43 @@
+# Checks — V2 lugares próximos, base própria primeiro
+
+## Coverage
+
+Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui sem estar no Criteria.
+
+- [ ] C1: V23–V29 aplicam sobre V22 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
+  - Prova: `./mvnw test -Dtest=V2SchemaMigrationTest,PlaceModelTest`
+- [ ] C2: `place_source_link` é única por (source, external_id); IDs do Google existentes viram vínculos; Tripadvisor guarda só o Location ID.
+  - Prova: `./mvnw test -Dtest=PlaceSourceLinkMigrationTest`
+- [ ] C3: `is_local` é campo dedicado em `place`; só vira `true` por prova de curador (first-party fora do MVP).
+  - Prova: `./mvnw test -Dtest=CurationServiceTest,IsLocalProvenanceTest`
+- [ ] C4: OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.
+  - Prova: `./mvnw test -Dtest=OpenDataIngestionServiceTest,OpenDataIngestionBoundaryTest`
+- [ ] C5: Dedup: score ≥ 0,85 funde; 0,65 ≤ score < 0,85 entra na fila e fica oculto da API pública; < 0,65 mantém separado; enriquecimento do Google nunca cria linha duplicada e preserva a origem.
+  - Prova: `./mvnw test -Dtest=EntityResolutionServiceTest,PlaceUpsertOriginTest`
+- [ ] C6: LocalScore usa os seis sinais com pesos 0,30/0,25/0,15/0,10/0,10/0,10; `localShare` e `saves` valem 0 no MVP; nenhum sinal persistido deriva de dado do Google/Tripadvisor.
+  - Prova: `./mvnw test -Dtest=LocalScoreCalculatorTest`
+- [ ] C7: Distância é filtro duro (raio real rechecado); ordem: locais por LocalScore → demais → "em observação" por hotspot/distância; exclusões duras valem em `/v1/places`, `/discover` e `/recommendations`.
+  - Prova: `./mvnw test -Dtest=HardExclusionPolicyTest,LocalRelevanceComparatorTest,HardExclusionListsTest`
+- [ ] C8: TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar.
+  - Prova: `./mvnw test -Dtest=GoogleRevalidationServiceTest,DiscoverPlacesServiceTest`
+- [ ] C9: Página incompleta dispara o Google (primeiro) e o Tripadvisor (só nota); falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras e é persistido com expiração.
+  - Prova: `./mvnw test -Dtest=GoogleFallbackServiceTest`
+- [ ] C10: Quota por destino em tabela: Gramado/Canela 150/dia, pico 2,5×–3× (375–450), consumo atômico; destino sem quota não chama o Google.
+  - Prova: `./mvnw test -Dtest=DestinationQuotaCalculatorTest,DestinationQuotaConcurrencyTest,DiscoverPlacesServiceTest`
+- [ ] C11: Curador exige login (401/403); 5–10 curadores semeados; curadoria registrada em `place_curation`.
+  - Prova: `./mvnw test -Dtest=CuratorPlaceControllerTest,LaunchCuratorSeedTest,CurationServiceTest`
+- [ ] C12: Raio padrão da V2 = 10 km; buffer de 3 km no polígono do destino; a V1 mantém 5 km e sua paginação.
+  - Prova: `./mvnw test -Dtest=V1NearbyContractTest,DestinationResolverTest,DiscoverPlacesServiceTest,GetNearbyPlacesServiceTest`
+- [ ] C13: `/recommendations` só devolve patrocinados com a flag desligada; com a flag ligada, completa com `local_score > 0,8` rotulado `VOY_RECOMMENDED`; orgânicos ficam em `/discover`.
+  - Prova: `./mvnw test -Dtest=RecommendationSeedPolicyTest,SponsoredOnlyRecommendationTest`
+- [ ] C14: Amostra de cobertura registrada (`coverage_verified_at`) antes de habilitar fallback/seed em cada destino; nenhum código de produção de `domain` referencia Gramado/Canela.
+  - Prova: `./mvnw test -Dtest=CoverageReportServiceTest,DomainLaunchAreaNamingTest`
+- [ ] C15: `./mvnw test -Dtest=ArchitectureFitnessTest` e `ApiDocumentationValidatorTest` verdes; OpenAPI documenta os endpoints novos.
+  - Prova: `./mvnw test -Dtest=ArchitectureFitnessTest,ApiDocumentationValidatorTest,DiscoverPlacesControllerTest`
+
+## Handoff
+
+- Plano: specs/67-v2-nearby-local-first/plan.md
+- Landing: migrations V23–V29; `Place` e modelos JPA; portas e repositórios novos; `DiscoverPlacesService`, `GoogleFallbackService`, `GoogleRevalidationService`, `LocalScoreCalculator`, `HardExclusionPolicy`, `LocalRelevanceComparator`, `EntityResolutionService`, `OpenDataIngestionService`, `CurationService`, `RecommendationSeedPolicy`, `CoverageReportService`; controllers `PlaceController` (`/discover`), `CuratorPlaceController`, `PlaceDedupAdminController`; jobs de lote no profile `job`
+- Fora de escopo: dados first-party (saves, check-ins, avaliações próprias), sinais `localShare`/`saves` ativos, mudança do contrato V1 em produção (raio 5 km e paginação), app mobile, UI de curadoria, patrocínio dentro de `/discover`, Gate 2 E2E, revisão jurídica dos termos do Google
+- Verificador: `/speckit.verify` numa sessão que não implementou este código
