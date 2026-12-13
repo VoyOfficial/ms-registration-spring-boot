@@ -13,10 +13,9 @@ import br.voy.domain.entity.PlaceSource;
 import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.entity.PlaceVisibility;
 import br.voy.domain.repository.DedupCandidateRepository;
-import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.PlaceSourceLinkRepository;
 import br.voy.infrastructure.job.EntityResolutionJob;
-import java.time.LocalDateTime;
+import br.voy.testsupport.MapPlaceRepository;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -142,12 +141,15 @@ class EntityResolutionFlowTest {
                 .build();
     }
 
-    private static final class PlaceStore
-            implements PlaceRepository, PlaceSourceLinkRepository, DedupCandidateRepository {
-        private final Map<Long, Place> places = new LinkedHashMap<>();
+    private static final class PlaceStore extends MapPlaceRepository
+            implements PlaceSourceLinkRepository, DedupCandidateRepository {
         private final LinkStore links = new LinkStore();
         private final Map<String, DedupCandidate> candidates = new HashMap<>();
         private final AtomicLong sequence = new AtomicLong(100);
+
+        private PlaceStore() {
+            super(new LinkedHashMap<>());
+        }
 
         private Place get(long id) {
             return places.get(id);
@@ -189,97 +191,6 @@ class EntityResolutionFlowTest {
         @Override
         public Place savePlace(Place placeDomain) {
             return save(placeDomain);
-        }
-
-        @Override
-        public Optional<Place> findPlaceById(Long placeId) {
-            return Optional.ofNullable(places.get(placeId));
-        }
-
-        @Override
-        public List<Place> findResolvablePlaces() {
-            List<Place> resolvable = new ArrayList<>();
-            for (Place place : places.values()) {
-                if (place.getMergedIntoId() == null
-                        && place.getVisibility() != PlaceVisibility.PENDING_REVIEW) {
-                    resolvable.add(place);
-                }
-            }
-            return resolvable;
-        }
-
-        @Override
-        public List<Place> findExpiredGooglePlaces(LocalDateTime now) {
-            return List.of();
-        }
-
-        @Override
-        public List<Place> findByLocalScoreGreaterThan(java.math.BigDecimal minScore) {
-            return List.of();
-        }
-
-        @Override
-        public br.voy.domain.entity.PlacePhoto savePlacePhoto(
-                Long placeId, br.voy.domain.entity.PlacePhoto placePhoto) {
-            return placePhoto;
-        }
-
-        @Override
-        public List<br.voy.domain.entity.PlacePhoto> saveAllPlacePhoto(
-                Long placeId, List<br.voy.domain.entity.PlacePhoto> placePhoto) {
-            return List.of();
-        }
-
-        @Override
-        public List<Place> findPlacesByIds(List<Long> placeIds) {
-            return List.of();
-        }
-
-        @Override
-        public Optional<br.voy.domain.entity.PlacePhoto> findPlacePhotoById(Long photoId) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<List<br.voy.domain.entity.PlacePhoto>> findAllPlacePhotoById(Long placeId) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<List<Place>> findPlaceByCity(String city) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Place> findPlaceByGooglePlaceId(String googlePlaceId) {
-            return Optional.empty();
-        }
-
-        @Override
-        public List<Place> findPlacesByGooglePlaceIds(List<String> googlePlaceIds) {
-            return List.of();
-        }
-
-        @Override
-        public Optional<List<Place>> findPlacesWithinBoundingBox(
-                br.voy.domain.utils.BoundingBox boundingBox) {
-            return Optional.empty();
-        }
-
-        @Override
-        public List<Place> findNearbyPlacesByCoordinates(
-                double latitude, double longitude, int radiusInMeters) {
-            return List.of();
-        }
-
-        @Override
-        public List<Place> findPlacesByNameContaining(String placeName) {
-            return List.of();
-        }
-
-        @Override
-        public List<Place> findPlacesWithMissingCoordinates() {
-            return List.of();
         }
 
         @Override
