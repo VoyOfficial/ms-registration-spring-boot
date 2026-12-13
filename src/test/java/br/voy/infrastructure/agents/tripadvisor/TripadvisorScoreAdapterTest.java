@@ -15,12 +15,12 @@ import br.voy.domain.service.DestinationQuotaCalculator;
 import br.voy.domain.service.GoogleFallbackService;
 import br.voy.domain.service.HardExclusionPolicy;
 import br.voy.domain.service.PlacePersistService;
+import br.voy.testsupport.MapPlaceRepository;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -61,102 +61,11 @@ class TripadvisorScoreAdapterTest {
             org.springframework.test.util.ReflectionTestUtils.setField(
                     persist,
                     "placeRepository",
-                    new br.voy.domain.repository.PlaceRepository() {
+                    new MapPlaceRepository() {
                         @Override
                         public Place savePlace(Place placeDomain) {
                             saved.set(placeDomain);
                             return placeDomain.toBuilder().id(9L).build();
-                        }
-
-                        @Override
-                        public Optional<Place> findPlaceById(Long placeId) {
-                            return Optional.empty();
-                        }
-
-                        @Override
-                        public Optional<Place> findPlaceByGooglePlaceId(String googlePlaceId) {
-                            return Optional.empty();
-                        }
-
-                        @Override
-                        public br.voy.domain.entity.PlacePhoto savePlacePhoto(
-                                Long placeId, br.voy.domain.entity.PlacePhoto placePhoto) {
-                            return placePhoto;
-                        }
-
-                        @Override
-                        public java.util.List<br.voy.domain.entity.PlacePhoto> saveAllPlacePhoto(
-                                Long placeId,
-                                java.util.List<br.voy.domain.entity.PlacePhoto> placePhoto) {
-                            return java.util.List.of();
-                        }
-
-                        @Override
-                        public java.util.List<Place> findPlacesByIds(
-                                java.util.List<Long> placeIds) {
-                            return java.util.List.of();
-                        }
-
-                        @Override
-                        public Optional<br.voy.domain.entity.PlacePhoto> findPlacePhotoById(
-                                Long photoId) {
-                            return Optional.empty();
-                        }
-
-                        @Override
-                        public Optional<java.util.List<br.voy.domain.entity.PlacePhoto>>
-                                findAllPlacePhotoById(Long placeId) {
-                            return Optional.empty();
-                        }
-
-                        @Override
-                        public Optional<java.util.List<Place>> findPlaceByCity(String city) {
-                            return Optional.empty();
-                        }
-
-                        @Override
-                        public java.util.List<Place> findPlacesByGooglePlaceIds(
-                                java.util.List<String> googlePlaceIds) {
-                            return java.util.List.of();
-                        }
-
-                        @Override
-                        public Optional<java.util.List<Place>> findPlacesWithinBoundingBox(
-                                br.voy.domain.utils.BoundingBox boundingBox) {
-                            return Optional.empty();
-                        }
-
-                        @Override
-                        public java.util.List<Place> findNearbyPlacesByCoordinates(
-                                double latitude, double longitude, int radiusInMeters) {
-                            return java.util.List.of();
-                        }
-
-                        @Override
-                        public java.util.List<Place> findPlacesByNameContaining(String placeName) {
-                            return java.util.List.of();
-                        }
-
-                        @Override
-                        public java.util.List<Place> findPlacesWithMissingCoordinates() {
-                            return java.util.List.of();
-                        }
-
-                        @Override
-                        public java.util.List<Place> findByLocalScoreGreaterThan(
-                                java.math.BigDecimal minScore) {
-                            return java.util.List.of();
-                        }
-
-                        @Override
-                        public java.util.List<Place> findResolvablePlaces() {
-                            return java.util.List.of();
-                        }
-
-                        @Override
-                        public java.util.List<Place> findExpiredGooglePlaces(
-                                java.time.LocalDateTime now) {
-                            return java.util.List.of();
                         }
                     });
             GooglePlacesPort google =
