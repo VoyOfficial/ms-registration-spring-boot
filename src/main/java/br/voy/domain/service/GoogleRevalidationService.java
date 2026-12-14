@@ -25,6 +25,7 @@ public class GoogleRevalidationService {
     private final DestinationRepository destinationRepository;
     private final DestinationQuotaCalculator quotaCalculator;
     private final PlacePersistService placePersistService;
+    private final DestinationAssignment destinationAssignment;
     private final int ttlDays;
 
     @Autowired
@@ -34,13 +35,15 @@ public class GoogleRevalidationService {
             DestinationRepository destinationRepository,
             DestinationQuotaCalculator quotaCalculator,
             PlacePersistService placePersistService,
-            @Value("${voy.places.google.ttl-days:30}") int ttlDays) {
+            @Value("${voy.places.google.ttl-days:30}") int ttlDays,
+            DestinationAssignment destinationAssignment) {
         this.googlePlacesPort = googlePlacesPort;
         this.destinationQuotaPort = destinationQuotaPort;
         this.destinationRepository = destinationRepository;
         this.quotaCalculator = quotaCalculator;
         this.placePersistService = placePersistService;
         this.ttlDays = ttlDays;
+        this.destinationAssignment = destinationAssignment;
     }
 
     public Place revalidate(Place place) {
@@ -49,6 +52,7 @@ public class GoogleRevalidationService {
                 || place.getGooglePlaceId().isBlank()) {
             return place;
         }
+        place = rememberDestination(place);
         if (!consumeQuota(place)) {
             return place;
         }
@@ -77,6 +81,17 @@ public class GoogleRevalidationService {
                     ex.getMessage());
             return place;
         }
+    }
+
+    private Place rememberDestination(Place place) {
+        if (destinationAssignment == null || place.getDestinationId() != null) {
+            return place;
+        }
+        Place assigned = destinationAssignment.assign(place);
+        if (assigned.getDestinationId() == null) {
+            return place;
+        }
+        return placePersistService.upsertPreservingOrigin(assigned);
     }
 
     private boolean consumeQuota(Place place) {

@@ -8,6 +8,7 @@ import br.voy.domain.entity.PlaceOrigin;
 import br.voy.domain.ports.DestinationQuotaPort;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.ports.TripadvisorPort;
+import br.voy.domain.utils.GeoCalculator;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -88,9 +89,16 @@ public class GoogleFallbackService {
             if (hardExclusionPolicy.isExcluded(place)) {
                 continue;
             }
+            double distanceKm = distanceKm(center, place);
+            if (distanceKm * 1000d > radiusMeters) {
+                continue;
+            }
             Double score = tripadvisorPort.scoreOnly(place.getTripadvisorLocationId()).orElse(null);
             Place marked =
                     place.toBuilder()
+                            .name(PlaceRowDefaults.name(place.getName()))
+                            .address(PlaceRowDefaults.address(place.getAddress()))
+                            .destinationId(destination.getId())
                             .origin(PlaceOrigin.GOOGLE)
                             .lastResort(true)
                             .googleSyncedAt(now)
@@ -98,14 +106,39 @@ public class GoogleFallbackService {
                             .expiresAt(now.plusDays(ttlDays))
                             .tripadvisorScore(null)
                             .build();
-            Place saved = placePersistService.upsertPreservingOrigin(marked);
-            kept.add(saved.toBuilder().lastResort(true).tripadvisorScore(score).build());
+            Place saved;
+            try {
+                saved = placePersistService.upsertPreservingOrigin(marked);
+            } catch (RuntimeException ex) {
+                logger.warn(
+                        "GOOGLE FALLBACK SERVICE - keeping the local page after save failed: {}",
+                        ex.getMessage());
+                continue;
+            }
+            kept.add(
+                    saved.toBuilder()
+                            .lastResort(true)
+                            .tripadvisorScore(score)
+                            .distanceOfLocal((float) (distanceKm * 1000d))
+                            .build());
         }
         kept.sort(
                 Comparator.comparing(
-                        Place::getTripadvisorScore,
-                        Comparator.nullsLast(Comparator.reverseOrder())));
+                                Place::getTripadvisorScore,
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(
+                                Place::getDistanceOfLocal,
+                                Comparator.nullsLast(Comparator.naturalOrder())));
         return kept;
+    }
+
+    private static double distanceKm(Coordinates center, Place place) {
+        return GeoCalculator.haversineKm(
+                center.getLatitude(),
+                center.getLongitude(),
+                place.getLatitude(),
+                place.getLongitude(),
+                6371d);
     }
 
     private NearbyPlaces callGoogle(Coordinates center, int radiusMeters, String placeType) {

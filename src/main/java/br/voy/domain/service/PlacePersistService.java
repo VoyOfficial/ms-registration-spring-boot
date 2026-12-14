@@ -14,6 +14,9 @@ public class PlacePersistService {
 
     @Autowired private PlaceRepository placeRepository;
 
+    @Autowired(required = false)
+    private DestinationAssignment destinationAssignment;
+
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveIfAbsent(Place place) {
         var existingPlace = placeRepository.findPlaceByGooglePlaceId(place.getGooglePlaceId());
@@ -67,7 +70,10 @@ public class PlacePersistService {
                             .build();
         }
 
-        placeRepository.savePlace(place);
+        if (place.getAddress() == null) {
+            place = place.toBuilder().address("").build();
+        }
+        placeRepository.savePlace(assignDestination(place));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -96,7 +102,11 @@ public class PlacePersistService {
                                     incoming.getUserRatingsTotal() != null
                                             ? incoming.getUserRatingsTotal()
                                             : current.getUserRatingsTotal())
-                            .address(firstText(incoming.getAddress(), current.getAddress()))
+                            .address(storedAddress(incoming.getAddress(), current.getAddress()))
+                            .destinationId(
+                                    incoming.getDestinationId() != null
+                                            ? incoming.getDestinationId()
+                                            : current.getDestinationId())
                             .googlePlaceId(
                                     firstText(
                                             incoming.getGooglePlaceId(),
@@ -118,10 +128,26 @@ public class PlacePersistService {
             return placeRepository.savePlace(updated);
         }
         Place created =
-                incoming.getOrigin() == null
-                        ? incoming.toBuilder().origin(PlaceOrigin.GOOGLE).build()
-                        : incoming;
-        return placeRepository.savePlace(created);
+                incoming.toBuilder()
+                        .origin(
+                                incoming.getOrigin() == null
+                                        ? PlaceOrigin.GOOGLE
+                                        : incoming.getOrigin())
+                        .address(PlaceRowDefaults.address(incoming.getAddress()))
+                        .build();
+        return placeRepository.savePlace(assignDestination(created));
+    }
+
+    private Place assignDestination(Place place) {
+        if (destinationAssignment == null || place.getDestinationId() != null) {
+            return place;
+        }
+        return destinationAssignment.assign(place);
+    }
+
+    private static String storedAddress(String incoming, String current) {
+        String chosen = firstText(incoming, current);
+        return PlaceRowDefaults.address(chosen);
     }
 
     private static String firstText(String preferred, String fallback) {

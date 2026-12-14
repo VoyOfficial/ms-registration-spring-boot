@@ -335,6 +335,11 @@ public class RelationalPlaceRepository implements PlaceRepository {
         return toListWithPrincipalPhoto(placeJpaRepository.findExpiredGoogle(now));
     }
 
+    @Override
+    public List<Place> findPlacesMissingDestination() {
+        return toListWithPrincipalPhoto(placeJpaRepository.findMissingDestination());
+    }
+
     private List<Place> toListWithPrincipalPhoto(List<PlaceModel> placeModels) {
         Map<Long, PlacePhoto> principalPhotos = loadPrincipalPhotos(placeModels);
         List<Place> places = new ArrayList<>();

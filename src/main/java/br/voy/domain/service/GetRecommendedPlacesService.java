@@ -155,11 +155,15 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
             radius += INCREMENTAL_BOUNDING_BOX_RADIUS_KM;
         } while (places.size() < minimumPlaces && radius <= LIMIT_MAX_BOUNDING_BOX);
 
-        if (places.isEmpty()) {
+        if (places.isEmpty() && !seedEnabled()) {
             throw new RecommendedPlacesNotFoundException();
         }
 
         return places;
+    }
+
+    private boolean seedEnabled() {
+        return recommendationSeedPolicy != null && recommendationSeedPolicy.isEnabled();
     }
 
     private ScoredPlace scorePlace(
@@ -183,7 +187,7 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
     }
 
     private List<Place> finish(List<Place> places) {
-        if (recommendationSeedPolicy == null || !recommendationSeedPolicy.isEnabled()) {
+        if (!seedEnabled()) {
             return places;
         }
         List<Place> tagged = new ArrayList<>();
@@ -191,6 +195,9 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
             tagged.add(place.toBuilder().recommendationType("SPONSORED").build());
         }
         tagged.addAll(recommendationSeedPolicy.select(places));
+        if (tagged.isEmpty()) {
+            throw new RecommendedPlacesNotFoundException();
+        }
         return tagged;
     }
 

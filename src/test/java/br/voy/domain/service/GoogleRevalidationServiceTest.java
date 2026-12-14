@@ -138,6 +138,7 @@ class GoogleRevalidationServiceTest {
                 destinationRepository,
                 new DestinationQuotaCalculator(),
                 placePersistService,
-                30);
+                30,
+                null);
     }
 }

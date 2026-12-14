@@ -120,6 +120,17 @@ public class MapPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    public List<Place> findPlacesMissingDestination() {
+        List<Place> missing = new ArrayList<>();
+        for (Place place : places.values()) {
+            if (place.getDestinationId() == null) {
+                missing.add(place);
+            }
+        }
+        return missing;
+    }
+
+    @Override
     public List<Place> findExpiredGooglePlaces(LocalDateTime now) {
         List<Place> expired = new ArrayList<>();
         for (Place place : places.values()) {

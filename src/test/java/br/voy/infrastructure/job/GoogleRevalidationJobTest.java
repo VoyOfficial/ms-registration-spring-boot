@@ -118,7 +118,13 @@ class GoogleRevalidationJobTest {
         DestinationQuotaPort quota = (destinationId, usageDate, limit) -> true;
         GoogleRevalidationService service =
                 new GoogleRevalidationService(
-                        google, quota, destinations, new DestinationQuotaCalculator(), persist, 30);
+                        google,
+                        quota,
+                        destinations,
+                        new DestinationQuotaCalculator(),
+                        persist,
+                        30,
+                        null);
 
         int refreshed = new GoogleRevalidationJob(service, repository).run();
 

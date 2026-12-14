@@ -85,7 +85,8 @@ class EntityResolutionFlowTest {
                 new EntityResolutionService(
                         store, store.links(), store.candidates(), 0.85, 0.65, 0.5, 0.35, 0.15);
         OpenDataIngestionService ingestion =
-                new OpenDataIngestionService(store, store.links(), null, List.of(), resolution);
+                new OpenDataIngestionService(
+                        store, store.links(), null, List.of(), resolution, null);
         OpenPlaceRecord first =
                 OpenPlaceRecord.builder()
                         .externalId("node/1")

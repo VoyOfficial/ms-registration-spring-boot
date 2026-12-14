@@ -44,4 +44,6 @@ public interface PlaceRepository {
     List<Place> findResolvablePlaces();
 
     List<Place> findExpiredGooglePlaces(LocalDateTime now);
+
+    List<Place> findPlacesMissingDestination();
 }

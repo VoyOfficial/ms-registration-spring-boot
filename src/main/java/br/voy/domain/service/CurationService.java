@@ -23,8 +23,10 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Transactional
 public class CurationService implements CurationUseCase {
 
     private static final double LINK_DISTANCE_KM = 0.05d;
@@ -35,6 +37,7 @@ public class CurationService implements CurationUseCase {
     @Autowired private PlaceSourceLinkRepository linkRepository;
     @Autowired private PlaceCurationRepository curationRepository;
     @Autowired private LocalScoreCalculator localScoreCalculator;
+    @Autowired private DestinationAssignment destinationAssignment;
 
     @Autowired
     public CurationService() {}
@@ -113,22 +116,35 @@ public class CurationService implements CurationUseCase {
         Optional<Place> existing = findExisting(incoming, externalId);
         if (existing.isPresent()) {
             Place current = existing.get();
-            return current.toBuilder()
-                    .origin(
-                            current.getOrigin() == null
-                                    ? incoming.getOrigin()
-                                    : current.getOrigin())
-                    .build();
+            Place kept =
+                    current.toBuilder()
+                            .origin(
+                                    current.getOrigin() == null
+                                            ? incoming.getOrigin()
+                                            : current.getOrigin())
+                            .address(current.getAddress() == null ? "" : current.getAddress())
+                            .build();
+            return assignDestination(kept);
         }
-        return placeRepository.savePlace(
+        Place created =
                 incoming.toBuilder()
+                        .name(PlaceRowDefaults.name(incoming.getName()))
+                        .address(PlaceRowDefaults.address(incoming.getAddress()))
                         .origin(PlaceOrigin.CURATOR)
                         .local(false)
                         .visibility(
                                 incoming.getVisibility() == null
                                         ? PlaceVisibility.PUBLISHED
                                         : incoming.getVisibility())
-                        .build());
+                        .build();
+        return placeRepository.savePlace(assignDestination(created));
+    }
+
+    private Place assignDestination(Place place) {
+        if (destinationAssignment == null) {
+            return place;
+        }
+        return destinationAssignment.assign(place);
     }
 
     private Optional<Place> findExisting(Place incoming, String externalId) {

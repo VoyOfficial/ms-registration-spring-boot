@@ -43,6 +43,7 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
                                 .latitude(node.path("latitude").asDouble())
                                 .longitude(node.path("longitude").asDouble())
                                 .category(node.path("category").asText())
+                                .address(textOrNull(node.path("address")))
                                 .source(source)
                                 .build());
             }
@@ -50,5 +51,13 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
         } catch (IOException ex) {
             throw new IllegalStateException("open data file unreadable: " + resource, ex);
         }
+    }
+
+    private static String textOrNull(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        String text = node.asText();
+        return text == null || text.isBlank() ? null : text;
     }
 }
