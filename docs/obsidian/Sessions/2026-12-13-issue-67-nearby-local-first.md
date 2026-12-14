@@ -22,6 +22,7 @@ Derivar `checks.md` do plano aceito e implementar o bloco V2 (migrations V23–V
 - [x] `./mvnw clean test` — 326 testes, 0 falhas
 - [x] Correção do verify independente (HEAD `c256317`): `is_local` preservado no re-ingest; dedup persiste na ingestão e no job; revalidação seleciona linhas Google expiradas e bloqueia destino nulo; discover deduplica por id; nota Tripadvisor só na resposta; `listMine` e seed de curadores; `coverage_verified_at` persistido; repositórios e `resolve` transacionais
 - [x] `./mvnw clean test` — 338 testes, 0 falhas
+- [x] Segundo verify: `address` NOT NULL no ingest e na curadoria; `destination_id` gravado e backfill V30; hotspot real no `LocalScoreRecomputeJob`; fallback não escapa erro de save; seed de recomendações antes do 404. Prova em `NearbyV2MigratedSchemaTest` (Flyway V1–V30 no Postgres)
 
 ## Próximo passo
 
