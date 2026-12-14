@@ -31,7 +31,7 @@ public class DestinationModel {
     private Double centroidLatitude;
     private Double centroidLongitude;
 
-    @Column(length = 4000)
+    @Column(name = "polygon_geojson", length = 4000)
     private String polygonGeoJson;
 
     private Double bufferKm;

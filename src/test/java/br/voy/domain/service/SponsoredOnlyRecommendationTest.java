@@ -139,4 +139,44 @@ class SponsoredOnlyRecommendationTest {
                         > 0);
         assertEquals("Seed", places.get(1).getName());
     }
+
+    @Test
+    @DisplayName("With the seed flag on, an empty sponsored list is filled before it 404s")
+    void seedRunsBeforeTheEmptySponsoredListFails() {
+        Place seed =
+                Place.builder()
+                        .id(3L)
+                        .name("Seed")
+                        .local(true)
+                        .destinationId(9L)
+                        .latitude(-29.3701)
+                        .longitude(-50.87)
+                        .localScore(new BigDecimal("0.91"))
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        when(placeRepository.findPlacesWithinBoundingBox(any())).thenReturn(Optional.empty());
+        when(placeRepository.findByLocalScoreGreaterThan(any())).thenReturn(List.of(seed));
+        when(destinationRepository.findById(9L))
+                .thenReturn(
+                        Optional.of(
+                                Destination.builder()
+                                        .id(9L)
+                                        .coverageVerifiedAt(LocalDateTime.now())
+                                        .build()));
+        ReflectionTestUtils.setField(
+                service,
+                "recommendationSeedPolicy",
+                new RecommendationSeedPolicy(
+                        placeRepository,
+                        destinationRepository,
+                        new HardExclusionPolicy(),
+                        true,
+                        "0.8",
+                        5));
+
+        List<Place> places = service.getRecommendedPlaces(-29.37, -50.87, 10d);
+
+        assertEquals(1, places.size());
+        assertEquals("VOY_RECOMMENDED", places.get(0).getRecommendationType());
+    }
 }

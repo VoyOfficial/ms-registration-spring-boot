@@ -39,7 +39,10 @@ class LocalScoreRecomputeJobTest {
                         .build());
         MapPlaceRepository repository = new MapPlaceRepository(places);
 
-        int updated = new LocalScoreRecomputeJob(new LocalScoreCalculator(), repository).run();
+        int updated =
+                new LocalScoreRecomputeJob(
+                                new LocalScoreCalculator(), repository, java.util.List::of)
+                        .run();
 
         assertEquals(1, updated);
         assertTrue(places.get(1L).getLocalScore().doubleValue() > 0);

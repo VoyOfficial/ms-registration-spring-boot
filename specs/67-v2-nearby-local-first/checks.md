@@ -9,17 +9,17 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [ ] C2: `place_source_link` é única por (source, external_id); IDs do Google existentes viram vínculos; Tripadvisor guarda só o Location ID.
   - Prova: `./mvnw test -Dtest=PlaceSourceLinkMigrationTest`
 - [ ] C3: `is_local` é campo dedicado em `place`; só vira `true` por prova de curador (first-party fora do MVP).
-  - Prova: `./mvnw test -Dtest=CurationServiceTest,OpenDataIngestionServiceTest,IsLocalProvenanceTest`
+  - Prova: `./mvnw test -Dtest=CurationServiceTest,OpenDataIngestionServiceTest,IsLocalProvenanceTest,NearbyV2MigratedSchemaTest`
 - [ ] C4: OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.
-  - Prova: `./mvnw test -Dtest=OpenDataIngestionServiceTest,OpenDataIngestionBoundaryTest`
+  - Prova: `./mvnw test -Dtest=OpenDataIngestionServiceTest,OpenDataIngestionBoundaryTest,NearbyV2MigratedSchemaTest`
 - [ ] C5: Dedup: score ≥ 0,85 funde; 0,65 ≤ score < 0,85 entra na fila e fica oculto da API pública; < 0,65 mantém separado; enriquecimento do Google nunca cria linha duplicada e preserva a origem.
   - Prova: `./mvnw test -Dtest=EntityResolutionFlowTest,EntityResolutionServiceTest,PlaceUpsertOriginTest`
 - [ ] C6: LocalScore usa os seis sinais com pesos 0,30/0,25/0,15/0,10/0,10/0,10; `localShare` e `saves` valem 0 no MVP; nenhum sinal persistido deriva de dado do Google/Tripadvisor.
-  - Prova: `./mvnw test -Dtest=LocalScoreCalculatorTest`
+  - Prova: `./mvnw test -Dtest=LocalScoreCalculatorTest,LocalScoreRecomputeJobTest,NearbyV2MigratedSchemaTest`
 - [ ] C7: Distância é filtro duro (raio real rechecado); ordem: locais por LocalScore → demais → "em observação" por hotspot/distância; exclusões duras valem em `/v1/places`, `/discover` e `/recommendations`.
   - Prova: `./mvnw test -Dtest=HardExclusionPolicyTest,LocalRelevanceComparatorTest,HardExclusionListsTest`
 - [ ] C8: TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar.
-  - Prova: `./mvnw test -Dtest=GoogleRevalidationJobTest,GoogleRevalidationServiceTest,DiscoverPlacesServiceTest`
+  - Prova: `./mvnw test -Dtest=GoogleRevalidationJobTest,GoogleRevalidationServiceTest,DiscoverPlacesServiceTest,NearbyV2MigratedSchemaTest`
 - [ ] C9: Página incompleta dispara o Google (primeiro) e o Tripadvisor (só nota); falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras e é persistido com expiração.
   - Prova: `./mvnw test -Dtest=GoogleFallbackServiceTest,TripadvisorScoreAdapterTest,DiscoverPlacesServiceTest`
 - [ ] C10: Quota por destino em tabela: Gramado/Canela 150/dia, pico 2,5×–3× (375–450), consumo atômico; destino sem quota não chama o Google.

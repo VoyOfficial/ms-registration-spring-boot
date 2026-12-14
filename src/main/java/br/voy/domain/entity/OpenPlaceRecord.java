@@ -14,5 +14,6 @@ public class OpenPlaceRecord {
     private final double latitude;
     private final double longitude;
     private final String category;
+    private final String address;
     private final PlaceSource source;
 }

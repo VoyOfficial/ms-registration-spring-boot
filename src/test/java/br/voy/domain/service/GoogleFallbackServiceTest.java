@@ -193,6 +193,47 @@ class GoogleFallbackServiceTest {
                         org.mockito.ArgumentMatchers.any());
     }
 
+    @Test
+    @DisplayName("A save failure or a row outside the radius does not escape the fallback")
+    void saveFailureAndFarRowsStayOnTheDatabasePage() {
+        when(destinationQuotaPort.tryConsume(
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
+        Place near =
+                Place.builder()
+                        .name("Near")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        Place far =
+                Place.builder()
+                        .name("Far")
+                        .latitude(0d)
+                        .longitude(0d)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        when(googlePlacesPort.getNearbyPlaces(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new NearbyPlaces(List.of(far, near), null));
+        when(placePersistService.upsertPreservingOrigin(org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new IllegalStateException("address"));
+
+        assertTrue(
+                service.supplement(destination(), new Coordinates(-29.37, -50.87), 10000, null)
+                        .isEmpty());
+        ArgumentCaptor<Place> captor = ArgumentCaptor.forClass(Place.class);
+        verify(placePersistService).upsertPreservingOrigin(captor.capture());
+        assertEquals("Near", captor.getValue().getName());
+        assertEquals("", captor.getValue().getAddress());
+        assertEquals(4L, captor.getValue().getDestinationId());
+    }
+
     private static Destination destination() {
         return Destination.builder()
                 .id(4L)

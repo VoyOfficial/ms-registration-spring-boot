@@ -15,8 +15,10 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Transactional
 public class OpenDataIngestionService {
 
     private final PlaceRepository placeRepository;
@@ -24,10 +26,11 @@ public class OpenDataIngestionService {
     private final DestinationRepository destinationRepository;
     private final List<OpenDataSourcePort> sources;
     private final EntityResolutionService entityResolutionService;
+    private final DestinationAssignment destinationAssignment;
 
     public OpenDataIngestionService(
             PlaceRepository placeRepository, PlaceSourceLinkRepository linkRepository) {
-        this(placeRepository, linkRepository, null, List.of(), null);
+        this(placeRepository, linkRepository, null, List.of(), null, null);
     }
 
     @Autowired
@@ -36,12 +39,14 @@ public class OpenDataIngestionService {
             PlaceSourceLinkRepository linkRepository,
             DestinationRepository destinationRepository,
             List<OpenDataSourcePort> sources,
-            EntityResolutionService entityResolutionService) {
+            EntityResolutionService entityResolutionService,
+            DestinationAssignment destinationAssignment) {
         this.placeRepository = placeRepository;
         this.linkRepository = linkRepository;
         this.destinationRepository = destinationRepository;
         this.sources = sources == null ? List.of() : sources;
         this.entityResolutionService = entityResolutionService;
+        this.destinationAssignment = destinationAssignment;
     }
 
     public int sync(String destinationSlug) {
@@ -88,17 +93,21 @@ public class OpenDataIngestionService {
                 placeRepository.savePlace(copyRecord(current, record));
                 continue;
             }
-            Place saved =
-                    placeRepository.savePlace(
-                            Place.builder()
-                                    .name(record.getName())
-                                    .latitude(record.getLatitude())
-                                    .longitude(record.getLongitude())
-                                    .category(record.getCategory())
-                                    .origin(record.getSource().toOrigin())
-                                    .local(false)
-                                    .visibility(PlaceVisibility.PUBLISHED)
-                                    .build());
+            Place draft =
+                    Place.builder()
+                            .name(PlaceRowDefaults.name(record.getName()))
+                            .address(PlaceRowDefaults.address(record.getAddress()))
+                            .latitude(record.getLatitude())
+                            .longitude(record.getLongitude())
+                            .category(record.getCategory())
+                            .origin(record.getSource().toOrigin())
+                            .local(false)
+                            .visibility(PlaceVisibility.PUBLISHED)
+                            .build();
+            if (destinationAssignment != null) {
+                draft = destinationAssignment.assign(draft);
+            }
+            Place saved = placeRepository.savePlace(draft);
             linkRepository.save(
                     PlaceSourceLink.builder()
                             .placeId(saved.getId())
@@ -115,8 +124,16 @@ public class OpenDataIngestionService {
     }
 
     private static Place copyRecord(Place current, OpenPlaceRecord record) {
+        String address = current.getAddress();
+        if (record.getAddress() != null && !record.getAddress().isBlank()) {
+            address = PlaceRowDefaults.address(record.getAddress());
+        }
+        if (address == null) {
+            address = "";
+        }
         return current.toBuilder()
-                .name(record.getName())
+                .name(PlaceRowDefaults.name(record.getName()))
+                .address(address)
                 .latitude(record.getLatitude())
                 .longitude(record.getLongitude())
                 .category(record.getCategory())

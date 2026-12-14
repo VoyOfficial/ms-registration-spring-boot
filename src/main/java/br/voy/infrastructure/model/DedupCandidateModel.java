@@ -32,7 +32,10 @@ public class DedupCandidateModel {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "place_a_id")
     private Long placeAId;
+
+    @Column(name = "place_b_id")
     private Long placeBId;
 
     @Column(name = "place_low_id")
@@ -46,8 +49,13 @@ public class DedupCandidateModel {
     @Enumerated(EnumType.STRING)
     private DedupState state;
 
+    @Column(name = "created_at")
     private LocalDateTime createdAt;
+
+    @Column(name = "resolved_by")
     private Long resolvedBy;
+
+    @Column(name = "resolved_at")
     private LocalDateTime resolvedAt;
 
     public static DedupCandidateModel fromDomain(DedupCandidate candidate) {

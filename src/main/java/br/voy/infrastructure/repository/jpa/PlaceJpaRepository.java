@@ -64,4 +64,7 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
     @Query(
             "SELECT p FROM PlaceModel p WHERE p.googlePlaceId IS NOT NULL AND (p.googleExpiresAt IS NULL OR p.googleExpiresAt < :now)")
     List<PlaceModel> findExpiredGoogle(@Param("now") LocalDateTime now);
+
+    @Query("SELECT p FROM PlaceModel p WHERE p.destinationId IS NULL")
+    List<PlaceModel> findMissingDestination();
 }
