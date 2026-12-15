@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. The second verify failures (C3, C4, C6, C8) are fixed against the Flyway schema: address, destination id, and hotspot score are persisted. Next step is a new `/speckit.verify` in a session that did not write this code. Session: [[2026-12-13-issue-67-nearby-local-first]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. The third verify items agreed with Marlon are fixed: batch dedup no longer unpublishes a published place, discover sorts fallback before observation, coverage stamps only a real OSM/FSQ OS/Cadastur measurement, and curator create stores the source link. Next step is a new `/speckit.verify` in a session that did not write this code. Session: [[2026-12-13-issue-67-nearby-local-first]].
 
 ## Blocked
 
