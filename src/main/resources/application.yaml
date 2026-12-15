@@ -131,6 +131,9 @@ voy:
     # Shared secret for /v1/** (Authorization: Bearer). Enable on public hosts (Render).
     require-api-token: ${REQUIRE_API_TOKEN:false}
     api-access-token: ${API_ACCESS_TOKEN:}
+    # HMAC key for a user JWT. The user id is the numeric claim userId (registration.user.id).
+    jwt:
+      hmac-secret: ${JWT_HMAC_SECRET:}
 
 # Messages
 # Default Messages to Custom Annotations

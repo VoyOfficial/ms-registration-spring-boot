@@ -115,6 +115,8 @@ voy:
       secret-key: ${PAGINATION_SECRET_KEY:voy-pagination-secret-test-2024}
     require-api-token: false
     api-access-token: ""
+    jwt:
+      hmac-secret: voy-jwt-hmac-secret-test-32bytes
 
 # Messages
 # Default Messages to Custom Annotations
