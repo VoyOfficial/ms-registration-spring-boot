@@ -24,6 +24,7 @@ Derivar `checks.md` do plano aceito e implementar o bloco V2 (migrations V23–V
 - [x] `./mvnw clean test` — 338 testes, 0 falhas
 - [x] Segundo verify: `address` NOT NULL no ingest e na curadoria; `destination_id` gravado e backfill V30; hotspot real no `LocalScoreRecomputeJob`; fallback não escapa erro de save; seed de recomendações antes do 404. Prova em `NearbyV2MigratedSchemaTest` (Flyway V1–V30 no Postgres)
 - [x] Terceiro verify (itens com o Marlon): lote de dedup não despublica lugar já publicado e MERGE preserva `is_local`; fallback entra antes da ordenação; cobertura só carimba com OSM, FSQ OS e Cadastur; curadoria grava `place_source_link`
+- [x] Quarto verify: `CurrentUserHelper` lê o claim JWT `userId` (id de `registration.user`) no SecurityContext. Sem autenticação ou sem o claim, continua null (401). Curador autenticado cria; usuário autenticado sem papel recebe 403
 
 ## Próximo passo
 
