@@ -69,11 +69,14 @@ class CoverageReportServiceTest {
                 Destination.builder().id(1L).slug("launch-area").dailyGoogleCalls(150).build());
         CoverageReportService service = new CoverageReportService(repository);
 
-        new CoverageReportJob(service).run("launch-area", Map.of("OSM", 0.8));
+        new CoverageReportJob(service)
+                .run("launch-area", Map.of("OSM", 0.8, "FSQ_OS", 0.7, "CADASTUR", 0.6));
 
         Destination reloaded = repository.findBySlug("launch-area").orElseThrow();
         assertNotNull(reloaded.getCoverageVerifiedAt());
         assertTrue(reloaded.getCoverageRates().contains("OSM=0.8"));
+        assertTrue(reloaded.getCoverageRates().contains("FSQ_OS=0.7"));
+        assertTrue(reloaded.getCoverageRates().contains("CADASTUR=0.6"));
         assertTrue(service.allowsFallback(reloaded));
     }
 }

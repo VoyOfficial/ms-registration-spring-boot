@@ -84,9 +84,6 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             }
             eligible.add(present(place));
         }
-        eligible.sort(
-                localRelevanceComparator.comparator(
-                        place -> distanceKm(coordinates, place), place -> hotspotOf(place)));
         if (offset >= eligible.size() || eligible.size() - offset < pageSize) {
             Destination destination =
                     destinationResolver.resolve(
@@ -105,11 +102,18 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                 if (place.getId() != null && !seenIds.add(place.getId())) {
                     continue;
                 }
-                if (!hardExclusionPolicy.isExcluded(place)) {
-                    eligible.add(present(place));
+                if (hardExclusionPolicy.isExcluded(place)) {
+                    continue;
                 }
+                if (distanceKm(coordinates, place) > radiusKm) {
+                    continue;
+                }
+                eligible.add(present(place));
             }
         }
+        eligible.sort(
+                localRelevanceComparator.comparator(
+                        place -> distanceKm(coordinates, place), place -> hotspotOf(place)));
         if (offset > eligible.size()) {
             offset = eligible.size();
         }

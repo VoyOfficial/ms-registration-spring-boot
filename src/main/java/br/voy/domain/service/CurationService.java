@@ -137,7 +137,30 @@ public class CurationService implements CurationUseCase {
                                         ? PlaceVisibility.PUBLISHED
                                         : incoming.getVisibility())
                         .build();
-        return placeRepository.savePlace(assignDestination(created));
+        Place saved = placeRepository.savePlace(assignDestination(created));
+        saveSourceLink(saved, externalId);
+        return saved;
+    }
+
+    private void saveSourceLink(Place place, String externalId) {
+        if (linkRepository == null || externalId == null || !externalId.contains(":")) {
+            return;
+        }
+        String[] parts = externalId.split(":", 2);
+        if (parts[1].isBlank()) {
+            return;
+        }
+        PlaceSource source = PlaceSource.valueOf(parts[0]);
+        if (linkRepository.findBySourceAndExternalId(source, parts[1]).isPresent()) {
+            return;
+        }
+        linkRepository.save(
+                PlaceSourceLink.builder()
+                        .placeId(place.getId())
+                        .source(source)
+                        .externalId(parts[1])
+                        .linkedAt(LocalDateTime.now())
+                        .build());
     }
 
     private Place assignDestination(Place place) {
