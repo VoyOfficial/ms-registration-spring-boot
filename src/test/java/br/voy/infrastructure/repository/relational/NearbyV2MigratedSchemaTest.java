@@ -2,9 +2,15 @@ package br.voy.infrastructure.repository.relational;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import br.voy.domain.entity.Coordinates;
+import br.voy.domain.entity.DedupCandidate;
+import br.voy.domain.entity.DedupState;
+import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.OpenPlaceRecord;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceDetails;
@@ -13,18 +19,25 @@ import br.voy.domain.entity.PlaceSource;
 import br.voy.domain.entity.PlaceVisibility;
 import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.ports.GooglePlacesPort;
+import br.voy.domain.repository.DedupCandidateRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.TouristHotspotRepository;
+import br.voy.domain.service.CoverageReportService;
 import br.voy.domain.service.CurationService;
+import br.voy.domain.service.DiscoverPlacesService;
+import br.voy.domain.service.EntityResolutionService;
 import br.voy.domain.service.GoogleRevalidationService;
 import br.voy.domain.service.LocalScoreCalculator;
 import br.voy.domain.service.OpenDataIngestionService;
+import br.voy.domain.service.PlaceDedupResolveService;
 import br.voy.infrastructure.job.GoogleRevalidationJob;
 import br.voy.infrastructure.job.LocalScoreRecomputeJob;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.flywaydb.core.Flyway;
@@ -59,6 +72,11 @@ class NearbyV2MigratedSchemaTest {
     @Autowired private LocalScoreCalculator localScoreCalculator;
     @Autowired private GoogleRevalidationService googleRevalidationService;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private EntityResolutionService entityResolutionService;
+    @Autowired private PlaceDedupResolveService placeDedupResolveService;
+    @Autowired private DedupCandidateRepository dedupCandidateRepository;
+    @Autowired private DiscoverPlacesService discoverPlacesService;
+    @Autowired private CoverageReportService coverageReportService;
 
     @MockBean private GooglePlacesPort googlePlacesPort;
     @MockBean private CurrentUserPort currentUserPort;
@@ -202,6 +220,197 @@ class NearbyV2MigratedSchemaTest {
                     assertTrue(rs.getBoolean("fresh"));
                     return null;
                 });
+    }
+
+    @Test
+    @DisplayName("Batch review keeps both published places and a manual merge keeps is_local")
+    void batchReviewDoesNotUnpublishAndMergeKeepsLocal() {
+        Place older = placeRepository.savePlace(published("abcdef", "shop", false, -29.51, -51.01));
+        Place newer = placeRepository.savePlace(published("abxxef", "shop", false, -29.51, -51.01));
+
+        assertTrue(entityResolutionService.resolveStoredPair(older.getId(), newer.getId()));
+
+        assertEquals("PUBLISHED", visibility(older.getId()));
+        assertEquals("PUBLISHED", visibility(newer.getId()));
+        assertEquals(
+                "PENDING_REVIEW",
+                jdbcTemplate.queryForObject(
+                        "SELECT state FROM registration.place_dedup_candidate "
+                                + "WHERE place_low_id = ? AND place_high_id = ?",
+                        String.class,
+                        Math.min(older.getId(), newer.getId()),
+                        Math.max(older.getId(), newer.getId())));
+
+        Place plain =
+                placeRepository.savePlace(published("Merge Plain", "plain", false, -29.49, -50.99));
+        Place local =
+                placeRepository.savePlace(published("Merge Local", "local", true, -29.49, -50.991));
+        long low = Math.min(plain.getId(), local.getId());
+        long high = Math.max(plain.getId(), local.getId());
+        DedupCandidate candidate =
+                dedupCandidateRepository.save(
+                        DedupCandidate.builder()
+                                .placeAId(plain.getId())
+                                .placeBId(local.getId())
+                                .placeLowId(low)
+                                .placeHighId(high)
+                                .score(0.7d)
+                                .state(DedupState.PENDING_REVIEW)
+                                .createdAt(LocalDateTime.now())
+                                .build());
+
+        placeDedupResolveService.resolve(candidate.getId(), "MERGE", 1L);
+
+        assertEquals(
+                Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT is_local FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        low));
+    }
+
+    @Test
+    @DisplayName("Discover sorts a Google fallback ahead of an observation row")
+    void fallbackSortsBeforeObservation() {
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NOW() "
+                        + "WHERE slug = (SELECT slug FROM registration.destination ORDER BY id LIMIT 1)");
+        Place observation =
+                placeRepository.savePlace(
+                        published("Observation Row", "lookout", false, -29.52, -51.02).toBuilder()
+                                .inObservation(true)
+                                .build());
+        when(googlePlacesPort.getNearbyPlaces(any(), any(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Fallback Row")
+                                                .latitude(-29.52)
+                                                .longitude(-51.02)
+                                                .address("Rua Fallback")
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+
+        List<Place> page =
+                discoverPlacesService
+                        .discover(new Coordinates(-29.52, -51.02), 800, null, null)
+                        .getPlaces();
+
+        int fallbackAt = indexOf(page, "Fallback Row");
+        int observationAt = indexOf(page, observation.getName());
+        assertTrue(fallbackAt >= 0);
+        assertTrue(observationAt >= 0);
+        assertTrue(fallbackAt < observationAt);
+    }
+
+    @Test
+    @DisplayName("Coverage stamps only a measurement that includes OSM, FSQ OS and Cadastur")
+    void emptyCoverageDoesNotStamp() {
+        String slug =
+                jdbcTemplate.queryForObject(
+                        "SELECT slug FROM registration.destination ORDER BY id LIMIT 1",
+                        String.class);
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NULL, coverage_rates = NULL "
+                        + "WHERE slug = ?",
+                slug);
+
+        coverageReportService.verifyAndStore(slug, Map.of());
+        assertNull(verifiedAt(slug));
+
+        coverageReportService.verifyAndStore(slug, Map.of("OSM", 0.4d));
+        assertNull(verifiedAt(slug));
+
+        coverageReportService.verifyAndStore(
+                slug, Map.of("OSM", 0.4d, "FSQ_OS", 0.5d, "CADASTUR", 0.6d));
+        assertNotNull(verifiedAt(slug));
+        String rates =
+                jdbcTemplate.queryForObject(
+                        "SELECT coverage_rates FROM registration.destination WHERE slug = ?",
+                        String.class,
+                        slug);
+        assertTrue(rates.contains("OSM=0.4"));
+        assertTrue(rates.contains("FSQ_OS=0.5"));
+        assertTrue(rates.contains("CADASTUR=0.6"));
+    }
+
+    @Test
+    @DisplayName("A curator create stores the source link so a later ingest does not duplicate it")
+    void curatorLinkBlocksDuplicateIngest() {
+        Long userId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.\"user\" "
+                                + "(name, surname, phone, date_birth, sex, marital_status, city, state, cpf, occupation) "
+                                + "VALUES ('Lia', 'Costa', '54000000000001', TIMESTAMP '1991-02-02', "
+                                + "'FEMALE', 'SINGLE', 'City', 'RS', '10987654321', 'Guide') RETURNING id",
+                        Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        when(currentUserPort.getCurrentUserId()).thenReturn(userId);
+        curationService.curate(
+                Place.builder().name("Linked Cafe").latitude(-29.33).longitude(-50.82).build(),
+                "LOCAL",
+                "known",
+                "OSM:schema-link-node");
+
+        int created =
+                openDataIngestionService.ingest(
+                        List.of(
+                                OpenPlaceRecord.builder()
+                                        .externalId("schema-link-node")
+                                        .name("Linked Cafe")
+                                        .latitude(-29.33)
+                                        .longitude(-50.82)
+                                        .category("cafe")
+                                        .source(PlaceSource.OSM)
+                                        .build()),
+                        null,
+                        0d);
+
+        assertEquals(0, created);
+        Integer links =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place_source_link "
+                                + "WHERE source = 'OSM' AND external_id = 'schema-link-node'",
+                        Integer.class);
+        assertEquals(1, links);
+    }
+
+    private static Place published(
+            String name, String category, boolean local, double latitude, double longitude) {
+        return Place.builder()
+                .name(name)
+                .category(category)
+                .address("Rua " + name)
+                .latitude(latitude)
+                .longitude(longitude)
+                .origin(PlaceOrigin.OSM)
+                .local(local)
+                .visibility(PlaceVisibility.PUBLISHED)
+                .build();
+    }
+
+    private String visibility(Long id) {
+        return jdbcTemplate.queryForObject(
+                "SELECT visibility FROM registration.place WHERE id = ?", String.class, id);
+    }
+
+    private LocalDateTime verifiedAt(String slug) {
+        return jdbcTemplate.queryForObject(
+                "SELECT coverage_verified_at FROM registration.destination WHERE slug = ?",
+                LocalDateTime.class,
+                slug);
+    }
+
+    private static int indexOf(List<Place> places, String name) {
+        for (int index = 0; index < places.size(); index++) {
+            if (name.equals(places.get(index).getName())) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     private static void migrate() {

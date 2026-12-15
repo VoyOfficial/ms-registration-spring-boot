@@ -111,7 +111,11 @@ public class EntityResolutionService {
                         .mergedIntoId(survivor.getId())
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
-        Place visible = survivor.toBuilder().visibility(PlaceVisibility.PUBLISHED).build();
+        Place visible =
+                survivor.toBuilder()
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .local(left.isLocal() || right.isLocal())
+                        .build();
         return new MergeResult(visible, hidden, new ArrayList<>(unique.values()));
     }
 
@@ -135,7 +139,7 @@ public class EntityResolutionService {
         int applied = 0;
         for (int left = 0; left < places.size(); left++) {
             for (int right = left + 1; right < places.size(); right++) {
-                if (persistPair(places.get(left), places.get(right))) {
+                if (persistPair(places.get(left), places.get(right), null)) {
                     applied++;
                 }
             }
@@ -164,11 +168,23 @@ public class EntityResolutionService {
             return DedupBand.SEPARATE;
         }
         DedupBand band = decide(bestScore);
-        persistPair(best, incoming);
+        persistPair(best, incoming, incoming.getId());
         return band;
     }
 
-    private boolean persistPair(Place left, Place right) {
+    public boolean resolveStoredPair(Long leftId, Long rightId) {
+        Place left =
+                placeRepository
+                        .findPlaceById(leftId)
+                        .orElseThrow(() -> new IllegalArgumentException("place missing"));
+        Place right =
+                placeRepository
+                        .findPlaceById(rightId)
+                        .orElseThrow(() -> new IllegalArgumentException("place missing"));
+        return persistPair(left, right, null);
+    }
+
+    private boolean persistPair(Place left, Place right, Long incomingId) {
         if (left.getId() == null || right.getId() == null || left.getId().equals(right.getId())) {
             return false;
         }
@@ -199,10 +215,27 @@ public class EntityResolutionService {
                 linkRepository.save(link);
             }
         } else if (band == DedupBand.PENDING_REVIEW) {
-            placeRepository.savePlace(hideIncoming(newer));
+            Place incoming = reviewTarget(older, newer, incomingId);
+            if (incoming != null) {
+                placeRepository.savePlace(hideIncoming(incoming));
+            }
         }
         dedupCandidateRepository.save(candidate(older, newer, scored, band));
         return true;
+    }
+
+    private static Place reviewTarget(Place older, Place newer, Long incomingId) {
+        if (incomingId != null) {
+            return incomingId.equals(older.getId()) ? older : newer;
+        }
+        if (isPublished(older) && isPublished(newer)) {
+            return null;
+        }
+        return isPublished(newer) ? older : newer;
+    }
+
+    private static boolean isPublished(Place place) {
+        return place.getVisibility() == null || place.getVisibility() == PlaceVisibility.PUBLISHED;
     }
 
     private Place reload(Place place) {

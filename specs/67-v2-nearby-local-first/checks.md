@@ -13,11 +13,11 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [ ] C4: OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.
   - Prova: `./mvnw test -Dtest=OpenDataIngestionServiceTest,OpenDataIngestionBoundaryTest,NearbyV2MigratedSchemaTest`
 - [ ] C5: Dedup: score ≥ 0,85 funde; 0,65 ≤ score < 0,85 entra na fila e fica oculto da API pública; < 0,65 mantém separado; enriquecimento do Google nunca cria linha duplicada e preserva a origem.
-  - Prova: `./mvnw test -Dtest=EntityResolutionFlowTest,EntityResolutionServiceTest,PlaceUpsertOriginTest`
+  - Prova: `./mvnw test -Dtest=EntityResolutionFlowTest,EntityResolutionServiceTest,PlaceUpsertOriginTest,NearbyV2MigratedSchemaTest`
 - [ ] C6: LocalScore usa os seis sinais com pesos 0,30/0,25/0,15/0,10/0,10/0,10; `localShare` e `saves` valem 0 no MVP; nenhum sinal persistido deriva de dado do Google/Tripadvisor.
   - Prova: `./mvnw test -Dtest=LocalScoreCalculatorTest,LocalScoreRecomputeJobTest,NearbyV2MigratedSchemaTest`
 - [ ] C7: Distância é filtro duro (raio real rechecado); ordem: locais por LocalScore → demais → "em observação" por hotspot/distância; exclusões duras valem em `/v1/places`, `/discover` e `/recommendations`.
-  - Prova: `./mvnw test -Dtest=HardExclusionPolicyTest,LocalRelevanceComparatorTest,HardExclusionListsTest`
+  - Prova: `./mvnw test -Dtest=HardExclusionPolicyTest,LocalRelevanceComparatorTest,HardExclusionListsTest,NearbyV2MigratedSchemaTest`
 - [ ] C8: TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar.
   - Prova: `./mvnw test -Dtest=GoogleRevalidationJobTest,GoogleRevalidationServiceTest,DiscoverPlacesServiceTest,NearbyV2MigratedSchemaTest`
 - [ ] C9: Página incompleta dispara o Google (primeiro) e o Tripadvisor (só nota); falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras e é persistido com expiração.
@@ -31,7 +31,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [ ] C13: `/recommendations` só devolve patrocinados com a flag desligada; com a flag ligada, completa com `local_score > 0,8` rotulado `VOY_RECOMMENDED`; orgânicos ficam em `/discover`.
   - Prova: `./mvnw test -Dtest=RecommendationSeedPolicyTest,SponsoredOnlyRecommendationTest`
 - [ ] C14: Amostra de cobertura registrada (`coverage_verified_at`) antes de habilitar fallback/seed em cada destino; nenhum código de produção de `domain` referencia Gramado/Canela.
-  - Prova: `./mvnw test -Dtest=CoverageReportServiceTest,LocalScoreRecomputeJobTest,DomainLaunchAreaNamingTest`
+  - Prova: `./mvnw test -Dtest=CoverageReportServiceTest,LocalScoreRecomputeJobTest,DomainLaunchAreaNamingTest,NearbyV2MigratedSchemaTest`
 - [ ] C15: `./mvnw test -Dtest=ArchitectureFitnessTest` e `ApiDocumentationValidatorTest` verdes; OpenAPI documenta os endpoints novos.
   - Prova: `./mvnw test -Dtest=ArchitectureFitnessTest,ApiDocumentationValidatorTest,DiscoverPlacesControllerTest`
 
