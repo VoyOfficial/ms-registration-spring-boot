@@ -1,6 +1,8 @@
 package br.voy.application.controller;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -80,6 +82,74 @@ class CuratorPlaceJwtAuthenticationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(PLACE_JSON))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Migration seeds curator users 101 through 104")
+    void launchCuratorsExist() {
+        Integer users =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.\"user\" WHERE id BETWEEN 101 AND 104",
+                        Integer.class);
+        Integer curators =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.curator "
+                                + "WHERE user_id BETWEEN 101 AND 104 AND active",
+                        Integer.class);
+        assertEquals(4, users);
+        assertEquals(4, curators);
+        assertEquals(
+                "Marlon",
+                jdbcTemplate.queryForObject(
+                        "SELECT name FROM registration.\"user\" WHERE id = 101", String.class));
+        assertEquals(
+                "Curadora 102",
+                jdbcTemplate.queryForObject(
+                        "SELECT name FROM registration.\"user\" WHERE id = 102", String.class));
+        assertEquals(
+                "Jonatas",
+                jdbcTemplate.queryForObject(
+                        "SELECT name FROM registration.\"user\" WHERE id = 103", String.class));
+        assertEquals(
+                "Lázaro",
+                jdbcTemplate.queryForObject(
+                        "SELECT name FROM registration.\"user\" WHERE id = 104", String.class));
+    }
+
+    @Test
+    @DisplayName("JWTs for launch curators 101 and 104 can curate")
+    void launchCuratorTokensAreAccepted() throws Exception {
+        mockMvc.perform(
+                        post("/v1/curators/places")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt(101L))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Cafe 101\",\"latitude\":-29.35,\"longitude\":-50.84,\"verdict\":\"LOCAL\",\"note\":\"owner\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.isLocal").value(true));
+        mockMvc.perform(
+                        post("/v1/curators/places")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt(104L))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Cafe 104\",\"latitude\":-29.36,\"longitude\":-50.85,\"verdict\":\"LOCAL\",\"note\":\"launch\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.isLocal").value(true));
+    }
+
+    @Test
+    @DisplayName("The next normal user id is above the launch curator ids")
+    void nextUserIdDoesNotCollide() {
+        Long id =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.\"user\" "
+                                + "(name, surname, phone, date_birth, sex, marital_status, city, state, cpf, occupation) "
+                                + "VALUES ('Novo', 'Usuario', '00000000000999', TIMESTAMP '1900-01-01', "
+                                + "'DO_NOT_INFORM', 'SINGLE', 'Placeholder', 'NA', '00000000999', 'Nenhum') "
+                                + "RETURNING id",
+                        Long.class);
+        assertNotNull(id);
+        assertTrue(id > 104L);
     }
 
     @Test
