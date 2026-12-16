@@ -17,13 +17,13 @@ import org.junit.jupiter.api.Test;
 class LaunchCuratorSeedTest {
 
     @Test
-    @DisplayName("The launch loader seeds 5 to 10 curators for existing users and does not repeat")
+    @DisplayName("The launch loader seeds the four curator ids and does not repeat")
     void loaderSeedsExistingUsers() {
         Map<Long, User> users = new HashMap<>();
         Map<Long, Curator> curators = new HashMap<>();
         LaunchCuratorSeed seed = new LaunchCuratorSeed(users(users), curators(curators));
         List<Long> ids = seed.readUserIds();
-        assertTrue(ids.size() >= 5 && ids.size() <= 10);
+        assertEquals(List.of(101L, 102L, 103L, 104L), ids);
         for (Long id : ids) {
             users.put(id, User.builder().id(id).name("curator").build());
         }

@@ -236,13 +236,14 @@ Funcionalidade: Resolução de entidades (deduplicação)
 
 ---
 
-## Fase 3 — Curadores: login, semente de 5–10 e último recurso (V27)
+## Fase 3 — Curadores: login, semente de 4 e último recurso (V27, V31)
 
 ```gherkin
 # language: pt
 Funcionalidade: Curadoria como prova de "lugar local"
   Contexto:
-    Dado a tabela curator com 5 a 10 curadores ativos semeados para o lançamento
+    Dado a tabela curator com 4 curadores ativos semeados para o lançamento (ids 101 a 104)
+    E o dono do projeto disse que só pode contar com esses quatro, inclusive ele
     E cada curador é um usuário existente em registration.user
 
   Cenário: Curador autenticado indica um lugar
@@ -277,7 +278,8 @@ Funcionalidade: Curadoria como prova de "lugar local"
 ```
 
 **Landing**
-- `V27__create_curator.sql`: `curator(id, user_id FK registration.user UNIQUE, active, created_at)`, `place_curation(id, place_id, curator_id, verdict, note, created_at)` + seed controlado dos curadores iniciais (script/arquivo de config, não hardcode de e-mails em migration versionada).
+- `V27__create_curator.sql`: `curator(id, user_id FK registration.user UNIQUE, active, created_at)`, `place_curation(id, place_id, curator_id, verdict, note, created_at)`.
+- `V31__seed_launch_curators.sql`: usuários 101–104 e as linhas em `curator`. São 4, não 8, porque o dono só pode contar com esses, inclusive ele. Dados pessoais que não foram informados ficam como placeholder.
 - `domain`: `Curator`, `PlaceCuration`, `CuratorRepository`, `CurationService` / `CurationUseCase` (usa `CurrentUserPort`), exceções `CuratorNotAuthorizedException`.
 - `infrastructure`: models/JPA/Relational de curator; `application`: `CuratorPlaceController` + `CuratorPlaceRequest`; `ExceptionHandlerAdvice` (401/403/409); `messages*.properties`.
 - Testes: `CurationServiceTest`, `CuratorPlaceControllerTest` (201/401/403/409), IT de recálculo ao curar, `ArchitectureFitnessTest`.
@@ -543,7 +545,7 @@ Funcionalidade: Verificação de cobertura antes de lançar cada destino
 8. TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar.
 9. Página incompleta dispara o Google (primeiro) e o Tripadvisor (só nota); falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras e é persistido com expiração.
 10. Quota por destino em tabela: Gramado/Canela 150/dia, pico 2,5×–3× (375–450), consumo atômico; destino sem quota não chama o Google.
-11. Curador exige login (401/403); 5–10 curadores semeados; curadoria registrada em `place_curation`.
+11. Curador exige login (401/403); 4 curadores semeados (101–104; o dono só pode contar com esses, inclusive ele); curadoria registrada em `place_curation`.
 12. Raio padrão da V2 = 10 km; buffer de 3 km no polígono do destino; a V1 mantém 5 km e sua paginação.
 13. `/recommendations` só devolve patrocinados com a flag desligada; com a flag ligada, completa com `local_score > 0,8` rotulado `VOY_RECOMMENDED`; orgânicos ficam em `/discover`.
 14. Amostra de cobertura registrada (`coverage_verified_at`) antes de habilitar fallback/seed em cada destino; nenhum código de produção de `domain` referencia Gramado/Canela.
