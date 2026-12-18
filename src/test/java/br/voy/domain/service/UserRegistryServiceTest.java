@@ -6,9 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import br.voy.UserDatas;
+import br.voy.domain.entity.RoleName;
 import br.voy.domain.entity.User;
+import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.InvalidUserException;
+import br.voy.domain.ports.PasswordHasher;
+import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,25 +26,42 @@ class UserRegistryServiceTest {
 
     @Mock UserRepository repository;
 
+    @Mock RoleRepository roleRepository;
+
+    @Mock PasswordHasher passwordHasher;
+
     @InjectMocks UserRegistryService service;
 
     @Test
     @DisplayName("Must to Registry an User")
     void mustToRegistryAnUser() {
 
-        // scenario
         var expectedUserId = UserDatas.ID;
         var userDomain = UserDatas.makeAnUserDomain(expectedUserId);
+        var saved = UserDatas.makeAnUserDomain(expectedUserId);
 
-        when(repository.saveUser(userDomain)).thenReturn(userDomain);
+        when(repository.findByEmail(UserDatas.EMAIL)).thenReturn(Optional.empty());
+        when(passwordHasher.hash(UserDatas.PASSWORD)).thenReturn("$2a$12$hash");
+        when(repository.saveUser(any(User.class))).thenReturn(saved);
 
-        // action
         var userId = service.registry(userDomain);
 
-        // validation
         assertEquals(expectedUserId, userId);
 
         verify(repository, times(1)).saveUser(any(User.class));
+        verify(roleRepository).assign(expectedUserId, RoleName.USER);
+        verify(passwordHasher).hash(UserDatas.PASSWORD);
+    }
+
+    @Test
+    @DisplayName("Duplicate email is rejected before save")
+    void duplicateEmailIsRejected() {
+        var userDomain = UserDatas.makeAnUserDomain();
+        when(repository.findByEmail(UserDatas.EMAIL)).thenReturn(Optional.of(userDomain));
+
+        assertThrows(EmailAlreadyExistsException.class, () -> service.registry(userDomain));
+
+        verify(repository, never()).saveUser(any());
     }
 
     @Test

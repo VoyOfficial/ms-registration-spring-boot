@@ -10,4 +10,6 @@ public interface UserRepository {
     Optional<User> findById(Long userId);
 
     Optional<User> findByCpf(String cpf);
+
+    Optional<User> findByEmail(String email);
 }

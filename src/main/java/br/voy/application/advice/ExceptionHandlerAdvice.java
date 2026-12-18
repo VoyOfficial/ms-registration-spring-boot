@@ -2,6 +2,9 @@ package br.voy.application.advice;
 
 import br.voy.application.controller.response.DefaultResponse;
 import br.voy.domain.exception.CityDifferentPlaceRecommendationException;
+import br.voy.domain.exception.EmailAlreadyExistsException;
+import br.voy.domain.exception.ForbiddenException;
+import br.voy.domain.exception.InvalidCredentialsException;
 import br.voy.domain.exception.InvalidUserException;
 import br.voy.domain.exception.PlaceAlreadyExistsException;
 import br.voy.domain.exception.PlacePageSizeExceededException;
@@ -9,6 +12,7 @@ import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.exception.RecommendedPlacesNotFoundException;
 import br.voy.domain.exception.SponsorshipNotEligibleException;
 import br.voy.domain.exception.StandardError;
+import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.exception.UserNotFoundException;
 import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
 import br.voy.domain.exception.googlePlaces.NearbyPlacesZeroResultsApiClientException;
@@ -64,7 +68,8 @@ public class ExceptionHandlerAdvice {
                             errors.put(fieldError.getField(), message);
                         });
 
-        var httpStatus = HttpStatus.BAD_REQUEST;
+        var httpStatus =
+                unprocessable(request) ? HttpStatus.UNPROCESSABLE_ENTITY : HttpStatus.BAD_REQUEST;
 
         var standardError =
                 StandardError.builder()
@@ -530,5 +535,73 @@ public class ExceptionHandlerAdvice {
         // log.error(ex.getMessage());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new DefaultResponse<>(ex.getMessage(), null));
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<StandardError> handleInvalidCredentials(
+            InvalidCredentialsException exception, HttpServletRequest request) {
+        logger.warn("Exception Handler - Invalid credentials");
+        return authError(
+                request,
+                HttpStatus.UNAUTHORIZED,
+                "Unauthorized",
+                InvalidCredentialsException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(UnauthenticatedException.class)
+    public ResponseEntity<StandardError> handleUnauthenticated(
+            UnauthenticatedException exception, HttpServletRequest request) {
+        logger.warn("Exception Handler - Unauthenticated");
+        return authError(
+                request,
+                HttpStatus.UNAUTHORIZED,
+                "Unauthorized",
+                UnauthenticatedException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<StandardError> handleForbidden(
+            ForbiddenException exception, HttpServletRequest request) {
+        logger.warn("Exception Handler - Forbidden");
+        return authError(
+                request, HttpStatus.FORBIDDEN, "Forbidden", ForbiddenException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(EmailAlreadyExistsException.class)
+    public ResponseEntity<StandardError> handleEmailAlreadyExists(
+            EmailAlreadyExistsException exception, HttpServletRequest request) {
+        logger.warn("Exception Handler - Email already exists");
+        return authError(
+                request, HttpStatus.CONFLICT, "Conflict", EmailAlreadyExistsException.MESSAGE_KEY);
+    }
+
+    private ResponseEntity<StandardError> authError(
+            HttpServletRequest request, HttpStatus status, String error, String messageKey) {
+        String message =
+                messageSource.getMessage(
+                        messageKey, null, messageKey, LocaleContextHolder.getLocale());
+        StandardError body =
+                StandardError.builder()
+                        .timestamp(Instant.now())
+                        .status(status.value())
+                        .error(error)
+                        .message(message)
+                        .path(request.getRequestURI())
+                        .errors(new HashMap<>())
+                        .build();
+        return ResponseEntity.status(status).body(body);
+    }
+
+    private boolean unprocessable(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        if (uri == null) {
+            return false;
+        }
+        if (uri.contains("/v1/auth/login")
+                || uri.contains("/v1/admin/curators")
+                || uri.contains("/v1/curators/places")) {
+            return true;
+        }
+        return "POST".equalsIgnoreCase(request.getMethod()) && uri.endsWith("/v1/users");
     }
 }

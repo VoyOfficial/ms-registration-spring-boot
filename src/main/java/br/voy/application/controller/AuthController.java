@@ -1,0 +1,52 @@
+package br.voy.application.controller;
+
+import static org.springframework.http.HttpStatus.OK;
+
+import br.voy.application.controller.request.LoginRequest;
+import br.voy.application.controller.response.LoginResponse;
+import br.voy.domain.exception.StandardError;
+import br.voy.domain.usecase.LoginUseCase;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import javax.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@Tag(name = "Auth", description = "Email and password login")
+@RestController
+@RequestMapping("/v1/auth")
+public class AuthController {
+
+    @Autowired private LoginUseCase loginUseCase;
+
+    @Operation(summary = "Login with email and password")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Access token",
+            content = @Content(schema = @Schema(implementation = LoginResponse.class)))
+    @ApiResponse(
+            responseCode = "401",
+            description = "error.auth.invalid.credentials",
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "Invalid login payload",
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ResponseStatus(OK)
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(
+            @Parameter(description = "Email and password", required = true) @RequestBody @Valid
+                    LoginRequest request) {
+        String token = loginUseCase.login(request.getEmail(), request.getPassword());
+        return ResponseEntity.ok(new LoginResponse(token));
+    }
+}

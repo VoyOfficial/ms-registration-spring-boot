@@ -64,7 +64,7 @@ public class UserController {
                     UserRequest request,
             UriComponentsBuilder uriBuilder) {
 
-        logger.info("USER CONTROLLER - REGISTRY - User: {}", request.getName());
+        logger.info("USER CONTROLLER - REGISTRY");
 
         var userId = userRegistryService.registry(request.toDomain());
 
@@ -104,7 +104,7 @@ public class UserController {
 
         var userDomain = getUserService.getUserById(userId);
 
-        logger.info("USER CONTROLLER - USER FOUND - User: {}", userDomain);
+        logger.info("USER CONTROLLER - USER FOUND - UserId: {}", userId);
 
         var response = new UserResponse(userDomain);
 

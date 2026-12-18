@@ -2,14 +2,19 @@ package br.voy.domain.service;
 
 import static java.util.Objects.isNull;
 
+import br.voy.domain.entity.RoleName;
 import br.voy.domain.entity.User;
+import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.InvalidUserException;
+import br.voy.domain.ports.PasswordHasher;
+import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.usecase.UserRegistryUseCase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserRegistryService implements UserRegistryUseCase {
@@ -18,24 +23,56 @@ public class UserRegistryService implements UserRegistryUseCase {
 
     @Autowired private UserRepository repository;
 
+    @Autowired private RoleRepository roleRepository;
+
+    @Autowired private PasswordHasher passwordHasher;
+
     @Override
+    @Transactional
     public Long registry(User userDomain) {
 
         userIsValid(userDomain);
 
-        logger.info("USER REGISTRY SERVICE - REGISTRY - User: {}", userDomain.getName());
+        logger.info("USER REGISTRY SERVICE - REGISTRY");
 
-        var savedUser = repository.saveUser(userDomain);
+        String email = LoginService.normalize(userDomain.getEmail());
+        if (repository.findByEmail(email).isPresent()) {
+            throw new EmailAlreadyExistsException();
+        }
 
-        logger.info("USER REGISTRY SERVICE - REGISTRY - Registered User: {}", savedUser.getId());
+        User toSave =
+                User.builder()
+                        .name(userDomain.getName())
+                        .surname(userDomain.getSurname())
+                        .phone(userDomain.getPhone())
+                        .dateBirth(userDomain.getDateBirth())
+                        .maritalStatus(userDomain.getMaritalStatus())
+                        .sex(userDomain.getSex())
+                        .city(userDomain.getCity())
+                        .state(userDomain.getState())
+                        .cpf(userDomain.getCpf())
+                        .occupation(userDomain.getOccupation())
+                        .email(email)
+                        .passwordHash(passwordHasher.hash(userDomain.getPassword()))
+                        .build();
+
+        var savedUser = repository.saveUser(toSave);
+        roleRepository.assign(savedUser.getId(), RoleName.USER);
+
+        logger.info("USER REGISTRY SERVICE - REGISTRY - Registered UserId: {}", savedUser.getId());
 
         return savedUser.getId();
     }
 
     private void userIsValid(User userDomain) {
-        boolean isValid = isNull(userDomain) || isNull(userDomain.getName());
+        boolean invalid =
+                isNull(userDomain)
+                        || isNull(userDomain.getEmail())
+                        || userDomain.getEmail().isBlank()
+                        || isNull(userDomain.getPassword())
+                        || userDomain.getPassword().isBlank();
 
-        if (isValid) {
+        if (invalid) {
             throw new InvalidUserException();
         }
     }

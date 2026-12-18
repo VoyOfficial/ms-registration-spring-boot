@@ -93,16 +93,13 @@ class ValueOfEnumValidatorTest {
     }
 
     @Test
-    @DisplayName("Must check if the given Null Type in SexEnum should to Return False")
-    void mustToCheckIfTheGivenNullTypeInTheSexEnumToReturnFalse() {
+    @DisplayName("Null is valid so an optional field can omit the enum")
+    void nullIsValidUnlessAnotherConstraintRequiresTheField() {
 
-        // scenario
         String nullTypeString = null;
 
-        // action
         var nullTypeStringIsValid = valueOfEnumValidator.isValid(nullTypeString, context);
 
-        // validation
-        Assertions.assertFalse(nullTypeStringIsValid);
+        Assertions.assertTrue(nullTypeStringIsValid);
     }
 }

@@ -23,4 +23,11 @@ public class User {
     private String state;
     private String cpf;
     private String occupation;
+    private String email;
+
+    /** Raw password. Never persisted and never part of equality. */
+    @EqualsAndHashCode.Exclude private String password;
+
+    /** bcrypt hash. Never part of equality so a round-trip without the hash still matches. */
+    @EqualsAndHashCode.Exclude private String passwordHash;
 }

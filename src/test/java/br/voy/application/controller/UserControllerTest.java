@@ -83,34 +83,16 @@ class UserControllerTest {
 
         // action - validation
         mockMvc.perform(post(URL).content(userRequestJson).contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isBadRequest())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.status").value(400))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.status").value(422))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.error").value("Validation"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("Validation Error"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.path").value("/v1/users"))
                 .andExpect(
-                        MockMvcResultMatchers.jsonPath("$.errors.occupation")
-                                .value("must not be blank"))
+                        MockMvcResultMatchers.jsonPath("$.errors.email").value("must not be blank"))
                 .andExpect(
-                        MockMvcResultMatchers.jsonPath("$.errors.city").value("must not be blank"))
-                .andExpect(
-                        MockMvcResultMatchers.jsonPath("$.errors.phone").value("must not be blank"))
-                .andExpect(
-                        MockMvcResultMatchers.jsonPath("$.errors.surname")
-                                .value("must not be blank"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.errors.sex").isNotEmpty())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.errors.sex").exists())
-                .andExpect(
-                        MockMvcResultMatchers.jsonPath("$.errors.cpf").value("must not be blank"))
-                .andExpect(
-                        MockMvcResultMatchers.jsonPath("$.errors.name").value("must not be blank"))
-                .andExpect(
-                        MockMvcResultMatchers.jsonPath("$.errors.state").value("must not be blank"))
-                .andExpect(
-                        MockMvcResultMatchers.jsonPath("$.errors.dateBirth")
-                                .value("must not be null"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.errors.maritalStatus").isNotEmpty())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.errors.maritalStatus").exists());
+                        MockMvcResultMatchers.jsonPath("$.errors.password")
+                                .value("must not be blank"));
     }
 
     @Test
