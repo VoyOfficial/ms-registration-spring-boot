@@ -36,7 +36,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-/** Shared acceptance steps so the API-token run does not copy the assertions. */
 final class AuthAcceptance {
 
     static final String SECRET = "voy-jwt-hmac-secret-test-32bytes";
@@ -340,6 +339,18 @@ final class AuthAcceptance {
                                 + "JOIN registration.\"user\" u ON u.id = ur.user_id "
                                 + "WHERE u.email = ? AND r.name <> 'USER'",
                         email));
+    }
+
+    void publicSignupCannotSetRoles() throws Exception {
+        String email = uniqueEmail();
+        MvcResult rejected =
+                postJson(
+                        "/v1/users",
+                        "{\"email\":\""
+                                + email
+                                + "\",\"password\":\"secret-pass\",\"roles\":[\"ADMIN\"]}");
+        assertEquals(422, rejected.getResponse().getStatus());
+        assertEquals(0, count("SELECT COUNT(*) FROM registration.\"user\" WHERE email = ?", email));
     }
 
     void passwordsAreStoredAsBcrypt() throws Exception {
