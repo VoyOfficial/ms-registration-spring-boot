@@ -88,6 +88,10 @@ docker-compose up -d
 | DATABASE_USER        | Usuário do banco de dados. (Default: postgres)                                                     |
 | DATABASE_PASSWORD    | Senha do banco de dados. (Default: password)                                                       |
 | DATABASE_SCHEMA      | Esquema do banco de dados. (Default: registration)                                                 |
+| IT_DATASOURCE_URL    | JDBC URL do Postgres das ITs de login (`voy_login_it`). Obrigatória para `./mvnw clean verify`.     |
+| IT_DATASOURCE_NO_ADMIN_URL | JDBC URL do Postgres da IT de bootstrap sem admin (`voy_login_noadmin`). Obrigatória.        |
+| IT_DATASOURCE_USERNAME | Usuário do Postgres das ITs. Obrigatória.                                                       |
+| IT_DATASOURCE_PASSWORD | Senha do Postgres das ITs. Obrigatória.                                                         |
 
 ## 📝Fazendo requisições - Insomnia
 
