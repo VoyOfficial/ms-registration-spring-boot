@@ -70,4 +70,14 @@ abstract class AuthFlowBase {
     void passwordsAreStoredAsBcrypt() throws Exception {
         flows.passwordsAreStoredAsBcrypt();
     }
+
+    @Test
+    void personalDataStaysOutOfLogsErrorsAndToken() throws Exception {
+        flows.personalDataStaysOutOfLogsErrorsAndToken();
+    }
+
+    @Test
+    void migrationsStartAtV23WithoutSecrets() throws Exception {
+        flows.migrationsStartAtV23WithoutSecrets();
+    }
 }

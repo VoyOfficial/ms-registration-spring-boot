@@ -7,18 +7,28 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -62,12 +72,18 @@ final class AuthAcceptance {
         Long userId =
                 jdbc.queryForObject(
                         "SELECT id FROM registration.\"user\" WHERE email = ?", Long.class, email);
+        assertEquals(JWSAlgorithm.HS256, jwt.getHeader().getAlgorithm());
+        assertTrue(jwt.verify(new MACVerifier(SECRET.getBytes(StandardCharsets.UTF_8))));
         assertEquals(userId, claims.getLongClaim("userId"));
         assertEquals("voy-ms-registration", claims.getIssuer());
         assertEquals("voy-app", claims.getAudience().get(0));
         assertNotNull(claims.getIssueTime());
         assertNotNull(claims.getExpirationTime());
-        assertTrue(claims.getExpirationTime().after(claims.getIssueTime()));
+        long ttlMillis = claims.getExpirationTime().getTime() - claims.getIssueTime().getTime();
+        assertEquals(3_600_000L, ttlMillis);
+        assertFalse(claims.getClaims().containsKey("email"));
+        assertFalse(claims.getClaims().containsKey("role"));
+        assertFalse(claims.getClaims().containsKey("password"));
         assertFalse(token.contains(email));
         assertFalse(token.contains("secret-pass"));
     }
@@ -76,10 +92,12 @@ final class AuthAcceptance {
         String email = uniqueEmail();
         signup(email, "secret-pass");
         jdbc.update("INSERT INTO registration.\"user\" (email) VALUES (?)", "no-hash-" + email);
+        int usersBefore = count("SELECT COUNT(*) FROM registration.\"user\"");
 
         MvcResult wrongResult = login(email, "wrong-pass");
         MvcResult unknownResult = login("missing-" + email, "wrong-pass");
         MvcResult noHashResult = login("no-hash-" + email, "wrong-pass");
+        assertEquals(usersBefore, count("SELECT COUNT(*) FROM registration.\"user\""));
         assertEquals(401, wrongResult.getResponse().getStatus());
         assertEquals(401, unknownResult.getResponse().getStatus());
         assertEquals(401, noHashResult.getResponse().getStatus());
@@ -335,6 +353,118 @@ final class AuthAcceptance {
         assertTrue(hash.startsWith("$2a$12$"));
         assertNotEquals("secret-pass", hash);
         assertFalse(hash.contains("secret-pass"));
+    }
+
+    void personalDataStaysOutOfLogsErrorsAndToken() throws Exception {
+        String email = uniqueEmail();
+        String password = "secret-pass";
+        String phone = "5595980451966";
+        String cpf = uniqueCpf();
+        Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        root.addAppender(appender);
+        try {
+            MvcResult created =
+                    postJson(
+                            "/v1/users",
+                            "{\"email\":\""
+                                    + email
+                                    + "\",\"password\":\""
+                                    + password
+                                    + "\",\"phone\":\""
+                                    + phone
+                                    + "\",\"cpf\":\""
+                                    + cpf
+                                    + "\"}");
+            assertEquals(201, created.getResponse().getStatus());
+            MvcResult duplicate =
+                    postJson(
+                            "/v1/users",
+                            "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}");
+            assertEquals(409, duplicate.getResponse().getStatus());
+            MvcResult failedLogin = login(email, "wrong-pass");
+            assertEquals(401, failedLogin.getResponse().getStatus());
+            String token = tokenOf(login(email, password));
+            String logs =
+                    appender.list.stream()
+                            .map(ILoggingEvent::getFormattedMessage)
+                            .collect(Collectors.joining("\n"));
+            assertFalse(logs.contains(email));
+            assertFalse(logs.contains(password));
+            assertFalse(logs.contains(phone));
+            assertFalse(logs.contains(cpf));
+            assertFalse(body(duplicate).contains(email));
+            assertFalse(body(duplicate).contains(password));
+            assertFalse(body(failedLogin).contains(email));
+            assertFalse(body(failedLogin).contains(password));
+            assertFalse(token.contains(email));
+            assertFalse(token.contains(password));
+            assertFalse(token.contains(phone));
+            assertFalse(token.contains(cpf));
+        } finally {
+            root.detachAppender(appender);
+        }
+    }
+
+    void migrationsStartAtV23WithoutSecrets() throws Exception {
+        List<String> versions =
+                jdbc.query(
+                        "SELECT version FROM flyway_schema_history WHERE success = TRUE AND version IS NOT NULL ORDER BY installed_rank",
+                        (rs, row) -> rs.getString(1));
+        assertTrue(versions.contains("22"));
+        assertTrue(versions.contains("23"));
+        assertTrue(versions.contains("24"));
+        assertTrue(versions.contains("25"));
+        assertFalse(versions.contains("31"));
+        assertEquals("25", versions.get(versions.size() - 1));
+        for (String file :
+                List.of("V23__user_credentials.sql", "V24__roles.sql", "V25__curator.sql")) {
+            String sql =
+                    Files.readString(Path.of("src/main/resources/db/migration").resolve(file))
+                            .toLowerCase(Locale.ROOT)
+                            .replace("password_hash", "");
+            assertFalse(sql.contains("password"));
+            assertFalse(sql.contains("bcrypt"));
+            assertFalse(sql.contains("$2a$"));
+            assertFalse(sql.contains("admin_initial"));
+            assertFalse(sql.contains("insert into registration.\"user\""));
+        }
+    }
+
+    private String uniqueCpf() {
+        int[] digits = new int[11];
+        long seed = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
+        for (int i = 0; i < 9; i++) {
+            digits[i] = (int) (seed % 10);
+            seed = seed / 10 + i + 1;
+        }
+        if (digits[0] == digits[1]
+                && digits[1] == digits[2]
+                && digits[2] == digits[3]
+                && digits[3] == digits[4]
+                && digits[4] == digits[5]
+                && digits[5] == digits[6]
+                && digits[6] == digits[7]
+                && digits[7] == digits[8]) {
+            digits[8] = (digits[8] + 1) % 10;
+        }
+        digits[9] = cpfCheckDigit(digits, 9);
+        digits[10] = cpfCheckDigit(digits, 10);
+        StringBuilder cpf = new StringBuilder();
+        for (int digit : digits) {
+            cpf.append(digit);
+        }
+        return cpf.toString();
+    }
+
+    private int cpfCheckDigit(int[] digits, int length) {
+        int sum = 0;
+        for (int i = 0; i < length; i++) {
+            sum += digits[i] * (length + 1 - i);
+        }
+        int mod = (sum * 10) % 11;
+        return mod == 10 ? 0 : mod;
     }
 
     private String adminToken() throws Exception {
