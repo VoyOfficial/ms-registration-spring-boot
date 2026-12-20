@@ -122,6 +122,11 @@ class OpenApiDocsSmokeTest {
         JsonNode usersPost = paths.path("/v1/users").path("post");
         assertThat(usersPost.path("responses").path("201").path("headers").has("Location"))
                 .isTrue();
+        assertThat(usersPost.path("responses").has("422")).isTrue();
+        assertThat(usersPost.path("responses").has("409")).isTrue();
+        JsonNode userRequest = schemas.path("UserRequest").path("properties");
+        assertThat(userRequest.has("email")).isTrue();
+        assertThat(userRequest.has("password")).isTrue();
 
         JsonNode nearbyGet = paths.path("/v1/places").path("get");
         assertThat(nearbyGet.path("responses").path("204").path("description").asText())

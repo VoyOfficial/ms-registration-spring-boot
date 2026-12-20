@@ -48,8 +48,12 @@ public class UserController {
             headers =
                     @Header(name = "Location", description = "Url to access the created resource"))
     @ApiResponse(
-            responseCode = "400",
-            description = "Bad Request",
+            responseCode = "409",
+            description = "error.auth.email.already.exists",
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "Invalid signup payload",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
             responseCode = "500",
