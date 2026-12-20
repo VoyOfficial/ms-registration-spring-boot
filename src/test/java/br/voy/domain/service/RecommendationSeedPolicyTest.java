@@ -44,6 +44,21 @@ class RecommendationSeedPolicyTest {
     }
 
     @Test
+    @DisplayName("Seed skips a local place that is already in the sponsored list")
+    void seedDoesNotRepeatSponsoredPlace() {
+        whenCovered();
+        Place sponsoredLocal = scored(1L, "0.91");
+        org.mockito.Mockito.when(placeRepository.findByLocalScoreGreaterThan(new BigDecimal("0.8")))
+                .thenReturn(List.of(sponsoredLocal, scored(4L, "0.92")));
+        RecommendationSeedPolicy policy = policy(true, 5);
+
+        List<Place> seed = policy.select(List.of(sponsoredLocal));
+
+        assertEquals(1, seed.size());
+        assertEquals(4L, seed.get(0).getId());
+    }
+
+    @Test
     @DisplayName("Enough sponsored places or a disabled flag produce no seed")
     void seedDisappearsWhenInventoryIsEnough() {
         RecommendationSeedPolicy enabled = policy(true, 1);

@@ -5,7 +5,9 @@ import br.voy.domain.repository.DestinationRepository;
 import br.voy.domain.repository.PlaceRepository;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -49,7 +51,16 @@ public class RecommendationSeedPolicy {
         if (candidates == null) {
             return List.of();
         }
+        Set<Long> sponsoredIds = new HashSet<>();
+        for (Place sponsoredPlace : sponsored) {
+            if (sponsoredPlace != null && sponsoredPlace.getId() != null) {
+                sponsoredIds.add(sponsoredPlace.getId());
+            }
+        }
         for (Place place : candidates) {
+            if (place.getId() != null && sponsoredIds.contains(place.getId())) {
+                continue;
+            }
             if (!place.isLocal() || place.getLocalScore() == null) {
                 continue;
             }
