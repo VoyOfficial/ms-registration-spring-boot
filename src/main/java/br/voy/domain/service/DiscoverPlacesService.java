@@ -4,7 +4,7 @@ import br.voy.domain.entity.Coordinates;
 import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
-import br.voy.domain.exception.InvalidPaginationTokenException;
+import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
 import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.repository.DestinationRepository;
 import br.voy.domain.repository.PlaceRepository;
@@ -132,7 +132,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         try {
             return PaginationTokenEncoder.decode(nextPageToken).getOffset();
         } catch (IllegalArgumentException ex) {
-            throw new InvalidPaginationTokenException(ex.getMessage());
+            throw new InvalidDiscoverPaginationTokenException(ex.getMessage());
         }
     }
 

@@ -499,7 +499,7 @@ public class PlaceController {
             description = "Missing latitude or longitude, or radius above the limit",
             content = @Content(schema = @Schema(implementation = DefaultResponse.class)))
     @ApiResponse(
-            responseCode = "400",
+            responseCode = "422",
             description = "error.places.pagination.token.invalid",
             content = @Content(schema = @Schema(implementation = DefaultResponse.class)))
     @GetMapping("/discover")

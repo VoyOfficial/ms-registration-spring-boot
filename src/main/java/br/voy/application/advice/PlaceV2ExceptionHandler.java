@@ -1,11 +1,10 @@
 package br.voy.application.advice;
 
-import br.voy.domain.exception.CuratorNotAuthorizedException;
 import br.voy.domain.exception.CuratorPlaceDuplicateException;
-import br.voy.domain.exception.CuratorUnauthenticatedException;
 import br.voy.domain.exception.DedupAlreadyResolvedException;
 import br.voy.domain.exception.DedupCandidateNotFoundException;
 import br.voy.domain.exception.DedupDecisionInvalidException;
+import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
 import javax.servlet.http.HttpServletRequest;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -23,16 +22,14 @@ public class PlaceV2ExceptionHandler {
         this.messageSource = messageSource;
     }
 
-    @ExceptionHandler(CuratorUnauthenticatedException.class)
-    public ResponseEntity<StandardErrorBody> unauthorized(
-            CuratorUnauthenticatedException exception, HttpServletRequest request) {
-        return error(HttpStatus.UNAUTHORIZED, "Unauthorized", exception.getMessage(), request);
-    }
-
-    @ExceptionHandler(CuratorNotAuthorizedException.class)
-    public ResponseEntity<StandardErrorBody> forbidden(
-            CuratorNotAuthorizedException exception, HttpServletRequest request) {
-        return error(HttpStatus.FORBIDDEN, "Forbidden", exception.getMessage(), request);
+    @ExceptionHandler(InvalidDiscoverPaginationTokenException.class)
+    public ResponseEntity<StandardErrorBody> invalidDiscoverToken(
+            InvalidDiscoverPaginationTokenException exception, HttpServletRequest request) {
+        return error(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "Unprocessable",
+                InvalidDiscoverPaginationTokenException.MESSAGE_KEY,
+                request);
     }
 
     @ExceptionHandler(CuratorPlaceDuplicateException.class)
