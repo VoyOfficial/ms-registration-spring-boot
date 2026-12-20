@@ -5,9 +5,12 @@ import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceOrigin;
+import br.voy.domain.entity.PlaceSource;
+import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.ports.DestinationQuotaPort;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.ports.TripadvisorPort;
+import br.voy.domain.repository.PlaceSourceLinkRepository;
 import br.voy.domain.utils.GeoCalculator;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -35,6 +38,7 @@ public class GoogleFallbackService {
     private final TripadvisorPort tripadvisorPort;
     private final DestinationQuotaPort destinationQuotaPort;
     private final PlacePersistService placePersistService;
+    private final PlaceSourceLinkRepository linkRepository;
     private final HardExclusionPolicy hardExclusionPolicy;
     private final DestinationQuotaCalculator quotaCalculator;
     private final long timeoutMs;
@@ -46,6 +50,7 @@ public class GoogleFallbackService {
             TripadvisorPort tripadvisorPort,
             DestinationQuotaPort destinationQuotaPort,
             PlacePersistService placePersistService,
+            PlaceSourceLinkRepository linkRepository,
             HardExclusionPolicy hardExclusionPolicy,
             DestinationQuotaCalculator quotaCalculator,
             @Value("${voy.places.fallback.timeout-ms:1500}") long timeoutMs,
@@ -54,10 +59,32 @@ public class GoogleFallbackService {
         this.tripadvisorPort = tripadvisorPort;
         this.destinationQuotaPort = destinationQuotaPort;
         this.placePersistService = placePersistService;
+        this.linkRepository = linkRepository;
         this.hardExclusionPolicy = hardExclusionPolicy;
         this.quotaCalculator = quotaCalculator;
         this.timeoutMs = timeoutMs;
         this.ttlDays = ttlDays;
+    }
+
+    public GoogleFallbackService(
+            GooglePlacesPort googlePlacesPort,
+            TripadvisorPort tripadvisorPort,
+            DestinationQuotaPort destinationQuotaPort,
+            PlacePersistService placePersistService,
+            HardExclusionPolicy hardExclusionPolicy,
+            DestinationQuotaCalculator quotaCalculator,
+            long timeoutMs,
+            int ttlDays) {
+        this(
+                googlePlacesPort,
+                tripadvisorPort,
+                destinationQuotaPort,
+                placePersistService,
+                null,
+                hardExclusionPolicy,
+                quotaCalculator,
+                timeoutMs,
+                ttlDays);
     }
 
     public List<Place> supplement(
@@ -94,7 +121,18 @@ public class GoogleFallbackService {
             if (distanceKm * 1000d > radiusMeters) {
                 continue;
             }
-            Double score = tripadvisorPort.scoreOnly(place.getTripadvisorLocationId()).orElse(null);
+            String tripadvisorId = tripadvisorLocationId(place);
+            Double score = null;
+            if (tripadvisorId != null && !tripadvisorId.isBlank()) {
+                try {
+                    var scored = tripadvisorPort.scoreOnly(tripadvisorId);
+                    score = scored == null ? null : scored.orElse(null);
+                } catch (RuntimeException ex) {
+                    logger.warn(
+                            "GOOGLE FALLBACK SERVICE - Tripadvisor score skipped: {}",
+                            ex.getMessage());
+                }
+            }
             Place marked =
                     place.toBuilder()
                             .name(PlaceRowDefaults.name(place.getName()))
@@ -105,6 +143,7 @@ public class GoogleFallbackService {
                             .googleSyncedAt(now)
                             .googleExpiresAt(now.plusDays(ttlDays))
                             .expiresAt(now.plusDays(ttlDays))
+                            .tripadvisorLocationId(tripadvisorId)
                             .tripadvisorScore(null)
                             .build();
             Place saved;
@@ -131,6 +170,36 @@ public class GoogleFallbackService {
                                 Place::getDistanceOfLocal,
                                 Comparator.nullsLast(Comparator.naturalOrder())));
         return kept;
+    }
+
+    private String tripadvisorLocationId(Place place) {
+        if (place.getTripadvisorLocationId() != null
+                && !place.getTripadvisorLocationId().isBlank()) {
+            return place.getTripadvisorLocationId();
+        }
+        if (linkRepository == null || place.getId() == null) {
+            if (place.getGooglePlaceId() != null && linkRepository != null) {
+                return linkRepository
+                        .findBySourceAndExternalId(PlaceSource.GOOGLE, place.getGooglePlaceId())
+                        .flatMap(
+                                google ->
+                                        linkRepository.findByPlaceId(google.getPlaceId()).stream()
+                                                .filter(
+                                                        link ->
+                                                                link.getSource()
+                                                                        == PlaceSource.TRIPADVISOR)
+                                                .map(PlaceSourceLink::getExternalId)
+                                                .findFirst())
+                        .orElse(null);
+            }
+            return null;
+        }
+        for (PlaceSourceLink link : linkRepository.findByPlaceId(place.getId())) {
+            if (link.getSource() == PlaceSource.TRIPADVISOR) {
+                return link.getExternalId();
+            }
+        }
+        return null;
     }
 
     private static double distanceKm(Coordinates center, Place place) {

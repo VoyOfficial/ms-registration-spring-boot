@@ -38,6 +38,7 @@ class GoogleFallbackServiceTest {
     @Mock private TripadvisorPort tripadvisorPort;
     @Mock private DestinationQuotaPort destinationQuotaPort;
     @Mock private PlacePersistService placePersistService;
+    @Mock private br.voy.domain.repository.PlaceSourceLinkRepository linkRepository;
 
     private GoogleFallbackService service;
 
@@ -49,6 +50,7 @@ class GoogleFallbackServiceTest {
                         tripadvisorPort,
                         destinationQuotaPort,
                         placePersistService,
+                        linkRepository,
                         new HardExclusionPolicy(),
                         new DestinationQuotaCalculator(),
                         200,

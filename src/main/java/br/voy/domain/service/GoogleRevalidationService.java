@@ -3,9 +3,12 @@ package br.voy.domain.service;
 import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceDetails;
+import br.voy.domain.entity.PlaceSource;
+import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.ports.DestinationQuotaPort;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.repository.DestinationRepository;
+import br.voy.domain.repository.PlaceSourceLinkRepository;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -26,6 +29,7 @@ public class GoogleRevalidationService {
     private final DestinationQuotaCalculator quotaCalculator;
     private final PlacePersistService placePersistService;
     private final DestinationAssignment destinationAssignment;
+    private final PlaceSourceLinkRepository linkRepository;
     private final int ttlDays;
 
     @Autowired
@@ -36,7 +40,8 @@ public class GoogleRevalidationService {
             DestinationQuotaCalculator quotaCalculator,
             PlacePersistService placePersistService,
             @Value("${voy.places.google.ttl-days:30}") int ttlDays,
-            DestinationAssignment destinationAssignment) {
+            DestinationAssignment destinationAssignment,
+            PlaceSourceLinkRepository linkRepository) {
         this.googlePlacesPort = googlePlacesPort;
         this.destinationQuotaPort = destinationQuotaPort;
         this.destinationRepository = destinationRepository;
@@ -44,12 +49,34 @@ public class GoogleRevalidationService {
         this.placePersistService = placePersistService;
         this.ttlDays = ttlDays;
         this.destinationAssignment = destinationAssignment;
+        this.linkRepository = linkRepository;
+    }
+
+    public GoogleRevalidationService(
+            GooglePlacesPort googlePlacesPort,
+            DestinationQuotaPort destinationQuotaPort,
+            DestinationRepository destinationRepository,
+            DestinationQuotaCalculator quotaCalculator,
+            PlacePersistService placePersistService,
+            int ttlDays,
+            DestinationAssignment destinationAssignment) {
+        this(
+                googlePlacesPort,
+                destinationQuotaPort,
+                destinationRepository,
+                quotaCalculator,
+                placePersistService,
+                ttlDays,
+                destinationAssignment,
+                null);
     }
 
     public Place revalidate(Place place) {
-        if (place == null
-                || place.getGooglePlaceId() == null
-                || place.getGooglePlaceId().isBlank()) {
+        if (place == null) {
+            return place;
+        }
+        String googleId = googleExternalId(place);
+        if (googleId == null || googleId.isBlank()) {
             return place;
         }
         place = rememberDestination(place);
@@ -57,7 +84,7 @@ public class GoogleRevalidationService {
             return place;
         }
         try {
-            PlaceDetails details = googlePlacesPort.getPlaceDetails(place.getGooglePlaceId());
+            PlaceDetails details = googlePlacesPort.getPlaceDetails(googleId);
             if (details == null) {
                 return place;
             }
@@ -81,6 +108,60 @@ public class GoogleRevalidationService {
                     ex.getMessage());
             return place;
         }
+    }
+
+    public Place geocodeIfMissing(Place place) {
+        if (place == null) {
+            return place;
+        }
+        boolean missing =
+                place.getLatitude() == 0d
+                        && place.getLongitude() == 0d
+                        && place.getGooglePlaceId() != null;
+        if (!missing) {
+            return place;
+        }
+        place = rememberDestination(place);
+        if (!consumeQuota(place)) {
+            return place;
+        }
+        try {
+            PlaceDetails details =
+                    googlePlacesPort.getPlaceFromText(
+                            place.getName(), place.getCity() == null ? "" : place.getCity());
+            if (details == null) {
+                return place;
+            }
+            return placePersistService.upsertPreservingOrigin(
+                    place.toBuilder()
+                            .latitude(
+                                    details.getLatitude() == null
+                                            ? place.getLatitude()
+                                            : details.getLatitude())
+                            .longitude(
+                                    details.getLongitude() == null
+                                            ? place.getLongitude()
+                                            : details.getLongitude())
+                            .origin(place.getOrigin())
+                            .build());
+        } catch (RuntimeException ex) {
+            logger.warn(
+                    "GOOGLE REVALIDATION SERVICE - geocode skipped for {}: {}",
+                    place.getId(),
+                    ex.getMessage());
+            return place;
+        }
+    }
+
+    private String googleExternalId(Place place) {
+        if (linkRepository != null && place.getId() != null) {
+            for (PlaceSourceLink link : linkRepository.findByPlaceId(place.getId())) {
+                if (link.getSource() == PlaceSource.GOOGLE) {
+                    return link.getExternalId();
+                }
+            }
+        }
+        return place.getGooglePlaceId();
     }
 
     private Place rememberDestination(Place place) {

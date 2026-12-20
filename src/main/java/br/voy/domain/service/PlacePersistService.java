@@ -2,8 +2,11 @@ package br.voy.domain.service;
 
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceOrigin;
+import br.voy.domain.entity.PlaceSource;
+import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.entity.PlaceVisibility;
 import br.voy.domain.repository.PlaceRepository;
+import br.voy.domain.repository.PlaceSourceLinkRepository;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlacePersistService {
 
     @Autowired private PlaceRepository placeRepository;
+
+    @Autowired(required = false)
+    private PlaceSourceLinkRepository linkRepository;
 
     @Autowired(required = false)
     private DestinationAssignment destinationAssignment;
@@ -36,7 +42,8 @@ public class PlacePersistService {
         if (prepared.getAddress() == null) {
             prepared = prepared.toBuilder().address("").build();
         }
-        placeRepository.savePlace(assignDestination(prepared));
+        Place saved = placeRepository.savePlace(assignDestination(prepared));
+        writeGoogleLink(saved);
     }
 
     private Place withV1Defaults(Place place) {
@@ -131,7 +138,10 @@ public class PlacePersistService {
                                             : current.getExpiresAt())
                             .origin(origin)
                             .build();
-            return placeRepository.savePlace(updated);
+            Place saved = placeRepository.savePlace(updated);
+            writeGoogleLink(saved);
+            writeTripadvisorLink(saved, incoming.getTripadvisorLocationId());
+            return saved;
         }
         Place created =
                 incoming.toBuilder()
@@ -141,7 +151,54 @@ public class PlacePersistService {
                                         : incoming.getOrigin())
                         .address(PlaceRowDefaults.address(incoming.getAddress()))
                         .build();
-        return placeRepository.savePlace(assignDestination(created));
+        Place saved = placeRepository.savePlace(assignDestination(created));
+        writeGoogleLink(saved);
+        writeTripadvisorLink(saved, incoming.getTripadvisorLocationId());
+        return saved;
+    }
+
+    private void writeGoogleLink(Place place) {
+        if (linkRepository == null
+                || place == null
+                || place.getId() == null
+                || place.getGooglePlaceId() == null
+                || place.getGooglePlaceId().isBlank()) {
+            return;
+        }
+        if (linkRepository
+                .findBySourceAndExternalId(PlaceSource.GOOGLE, place.getGooglePlaceId())
+                .isPresent()) {
+            return;
+        }
+        linkRepository.save(
+                PlaceSourceLink.builder()
+                        .placeId(place.getId())
+                        .source(PlaceSource.GOOGLE)
+                        .externalId(place.getGooglePlaceId())
+                        .linkedAt(LocalDateTime.now())
+                        .build());
+    }
+
+    private void writeTripadvisorLink(Place place, String locationId) {
+        if (linkRepository == null
+                || place == null
+                || place.getId() == null
+                || locationId == null
+                || locationId.isBlank()) {
+            return;
+        }
+        if (linkRepository
+                .findBySourceAndExternalId(PlaceSource.TRIPADVISOR, locationId)
+                .isPresent()) {
+            return;
+        }
+        linkRepository.save(
+                PlaceSourceLink.builder()
+                        .placeId(place.getId())
+                        .source(PlaceSource.TRIPADVISOR)
+                        .externalId(locationId)
+                        .linkedAt(LocalDateTime.now())
+                        .build());
     }
 
     private Place assignDestination(Place place) {

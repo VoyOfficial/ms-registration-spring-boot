@@ -284,7 +284,7 @@ public class RelationalPlaceRepository implements PlaceRepository {
         List<Place> placesDomain = new ArrayList<>();
 
         for (PlaceModel placeModel : placeModelList) {
-            placesDomain.add(placeModel.toDomain());
+            placesDomain.add(placeModel.toListDomain());
         }
 
         logger.info(

@@ -33,6 +33,9 @@ public class GoogleRevalidationJob {
                 refreshed++;
             }
         }
+        for (Place place : placeRepository.findPlacesWithMissingCoordinates()) {
+            googleRevalidationService.geocodeIfMissing(place);
+        }
         return refreshed;
     }
 
