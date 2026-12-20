@@ -87,12 +87,12 @@ class NearbyV2HttpPostgresTest {
         assertEquals(
                 1,
                 jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place WHERE origin = 'CADASTUR'",
+                        "SELECT COUNT(*) FROM registration.place WHERE name = 'Pousada Serra'",
                         Integer.class));
         assertEquals(
                 1,
                 jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place_source_link WHERE source = 'CADASTUR'",
+                        "SELECT COUNT(*) FROM registration.place_source_link WHERE source = 'CADASTUR' AND external_id = 'cad-1'",
                         Integer.class));
     }
 
@@ -136,8 +136,20 @@ class NearbyV2HttpPostgresTest {
                         + "SELECT id, 'Centro', -29.378, -50.875, 800, 1 FROM registration.destination WHERE slug = 'gramado-canela'");
         insertPlace("Local Cafe", -29.379, -50.876, true, false, 0.95);
         insertPlace("Other Shop", -29.380, -50.877, false, false, 0.40);
-        insertPlace("Hotspot Trap", -29.3781, -50.8751, false, true, 0.20);
+        long trapId = insertPlace("Hotspot Trap", -29.3781, -50.8751, false, false, 0.20);
+        assertEquals(
+                Boolean.FALSE,
+                jdbcTemplate.queryForObject(
+                        "SELECT em_observacao FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        trapId));
         localScoreRecomputeJob.run();
+        assertEquals(
+                Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT em_observacao FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        trapId));
 
         MvcResult discover =
                 mockMvc.perform(
@@ -342,6 +354,7 @@ class NearbyV2HttpPostgresTest {
     @Test
     @DisplayName("Google enrichment writes a GOOGLE source link and geocodes missing coordinates")
     void enrichmentAndGeocodeUseGoogleLink() {
+        geocodeOwnBaseRowWithoutGoogleId();
         Long id =
                 jdbcTemplate.queryForObject(
                         "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility) "
@@ -376,6 +389,42 @@ class NearbyV2HttpPostgresTest {
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place_source_link WHERE place_id = ? AND source = 'GOOGLE'",
                         Integer.class,
+                        id));
+    }
+
+    private void geocodeOwnBaseRowWithoutGoogleId() {
+        Long id =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, city, latitude, longitude, origin, visibility) "
+                                + "VALUES ('Pousada Sem Coord', 'Rua', 'Gramado', 0, 0, 'CADASTUR', 'PUBLISHED') RETURNING id",
+                        Long.class);
+        int before =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class);
+        when(googlePlacesPort.getPlaceFromText("Pousada Sem Coord", "Gramado"))
+                .thenReturn(
+                        br.voy.domain.entity.PlaceDetails.builder()
+                                .latitude(-29.379)
+                                .longitude(-50.876)
+                                .build());
+        googleRevalidationJob.run();
+        assertEquals(
+                before,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class));
+        assertEquals(
+                -29.379,
+                jdbcTemplate.queryForObject(
+                        "SELECT latitude FROM registration.place WHERE id = ?", Double.class, id));
+        assertEquals(
+                "CADASTUR",
+                jdbcTemplate.queryForObject(
+                        "SELECT origin FROM registration.place WHERE id = ?", String.class, id));
+        assertEquals(
+                null,
+                jdbcTemplate.queryForObject(
+                        "SELECT google_place_id FROM registration.place WHERE id = ?",
+                        String.class,
                         id));
     }
 
