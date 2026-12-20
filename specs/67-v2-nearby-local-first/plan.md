@@ -535,7 +535,7 @@ Funcionalidade: Verificação de cobertura antes de lançar cada destino
 
 ## Criteria (cada item vira um check em `/speckit.lean-checks`)
 
-1. V26–V34 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
+1. V26–V35 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
 2. `place_source_link` é única por (source, external_id); IDs do Google existentes viram vínculos; Tripadvisor guarda só o Location ID.
 3. `is_local` é campo dedicado em `place`; só vira `true` por prova de curador (first-party fora do MVP).
 4. OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.
@@ -554,6 +554,14 @@ Funcionalidade: Verificação de cobertura antes de lançar cada destino
 
 ## Fora do escopo
 Dados first-party (saves, check-ins, avaliações próprias), sinais `localShare`/`saves` ativos, mudança da V1 em produção, app mobile, UI de curadoria, patrocínio dentro de `/discover`, revisão jurídica dos termos do Google (apenas a regra de não derivar/persistir features).
+
+## Decisões do dono ainda pendentes
+
+- Origem do Tripadvisor Location ID no fallback Google ao vivo
+- Dados de hotspot turístico de lançamento
+- Formato e arquivos reais dos dumps OSM / FSQ OS / Cadastur
+- Se a cobertura exige as três fontes
+- Como `is_chain` é preenchido
 
 ## Pontos em aberto (decidir antes de implementar; nenhum contradiz o comentário `7654957975`)
 1. **Corte 0,8 × sinais inativos:** com `localShare` e `saves` em 0, o LocalScore bruto máximo é **0,65** e nenhum lugar passaria de 0,8. O plano assume **normalizar pelos pesos ativos** (÷ 0,65). Confirmar (ou baixar o corte do seed).
