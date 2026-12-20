@@ -20,13 +20,19 @@ public class LoginService implements LoginUseCase {
 
     @Autowired private AccessTokenIssuer accessTokenIssuer;
 
+    static final String DUMMY_PASSWORD_HASH =
+            "$2a$12$b1384iKRTGZkWYM304y2ruaWZk0.Zhg93cZNGUP.F1nnSPQh9oZxq";
+
     @Override
     public String login(String email, String password) {
         Optional<User> found = userRepository.findByEmail(EmailNormalizer.normalize(email));
         if (found.isEmpty()
                 || found.get().getPasswordHash() == null
-                || found.get().getPasswordHash().isBlank()
-                || !passwordHasher.matches(password, found.get().getPasswordHash())) {
+                || found.get().getPasswordHash().isBlank()) {
+            passwordHasher.matches(password == null ? "" : password, DUMMY_PASSWORD_HASH);
+            throw new InvalidCredentialsException();
+        }
+        if (!passwordHasher.matches(password, found.get().getPasswordHash())) {
             throw new InvalidCredentialsException();
         }
         return accessTokenIssuer.issue(found.get().getId());
