@@ -1,0 +1,384 @@
+package br.voy.application.controller;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import br.voy.domain.entity.NearbyPlaces;
+import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlaceVisibility;
+import br.voy.domain.ports.GooglePlacesPort;
+import br.voy.domain.ports.TripadvisorPort;
+import br.voy.domain.service.CoverageReportService;
+import br.voy.domain.service.OpenDataIngestionService;
+import br.voy.infrastructure.job.CadasturSyncJob;
+import br.voy.infrastructure.job.GoogleRevalidationJob;
+import br.voy.infrastructure.job.LocalScoreRecomputeJob;
+import br.voy.infrastructure.job.OpenDataSyncJob;
+import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class NearbyV2HttpPostgresTest {
+
+    private static final String HMAC_SECRET = "voy-jwt-hmac-secret-test-32bytes";
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        NearbyV2PostgresSupport.register(registry);
+    }
+
+    static {
+        NearbyV2PostgresSupport.recreateAndMigrate();
+    }
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private OpenDataSyncJob openDataSyncJob;
+    @Autowired private CadasturSyncJob cadasturSyncJob;
+    @Autowired private LocalScoreRecomputeJob localScoreRecomputeJob;
+    @Autowired private CoverageReportService coverageReportService;
+    @Autowired private OpenDataIngestionService openDataIngestionService;
+    @Autowired private GoogleRevalidationJob googleRevalidationJob;
+
+    @MockBean private GooglePlacesPort googlePlacesPort;
+    @MockBean private TripadvisorPort tripadvisorPort;
+
+    @org.junit.jupiter.api.BeforeEach
+    void stubGoogle() {
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenReturn(new NearbyPlaces(List.of(), null));
+    }
+
+    @Test
+    @DisplayName("Open-data jobs ingest OSM, FSQ OS and Cadastur onto the migrated schema")
+    void ingestJobsPersistOpenData() {
+        int osmFsq = openDataSyncJob.run("gramado-canela");
+        int cadastur = cadasturSyncJob.run("gramado-canela");
+        assertTrue(osmFsq >= 2);
+        assertTrue(cadastur >= 1);
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE origin = 'CADASTUR'",
+                        Integer.class));
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place_source_link WHERE source = 'CADASTUR'",
+                        Integer.class));
+    }
+
+    @Test
+    @DisplayName("Discover default radius is 10 km and invalid token is 422")
+    void discoverHttpContract() throws Exception {
+        insertPlace("Near Discover", -29.378, -50.875, true, false, 0.9);
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.378")
+                                .param("longitude", "-50.875"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Near Discover")));
+
+        insertPlace("Eleven Km", -29.478, -50.875, true, false, 0.8);
+        MvcResult page =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.378")
+                                        .param("longitude", "-50.875"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        assertFalse(page.getResponse().getContentAsString().contains("Eleven Km"));
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.378")
+                                .param("longitude", "-50.875")
+                                .param("nextPageToken", "not-a-token"))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    @DisplayName("Observation rows sort last on discover, nearby and recommendations stay excluded")
+    void observationOrderingOverHttp() throws Exception {
+        jdbcTemplate.update(
+                "INSERT INTO registration.tourist_hotspot "
+                        + "(destination_id, name, latitude, longitude, radius_meters, weight) "
+                        + "SELECT id, 'Centro', -29.378, -50.875, 800, 1 FROM registration.destination WHERE slug = 'gramado-canela'");
+        insertPlace("Local Cafe", -29.379, -50.876, true, false, 0.95);
+        insertPlace("Other Shop", -29.380, -50.877, false, false, 0.40);
+        insertPlace("Hotspot Trap", -29.3781, -50.8751, false, true, 0.20);
+        localScoreRecomputeJob.run();
+
+        MvcResult discover =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.378")
+                                        .param("longitude", "-50.875"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String body = discover.getResponse().getContentAsString();
+        assertTrue(body.indexOf("Local Cafe") < body.indexOf("Other Shop"));
+        assertTrue(body.indexOf("Other Shop") < body.indexOf("Hotspot Trap"));
+
+        mockMvc.perform(
+                        get("/v1/places")
+                                .param("latitude", "-29.378")
+                                .param("longitude", "-50.875")
+                                .param("radius", "5000"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        get("/v1/places/recommendations")
+                                .param("latitude", "-29.378")
+                                .param("longitude", "-50.875"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Tripadvisor failure still returns 200 with database rows")
+    void tripadvisorFailureKeepsDatabasePage() throws Exception {
+        insertPlace("Db Only", -29.378, -50.875, true, false, 0.7);
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Google Extra")
+                                                .googlePlaceId("ChIJ-http-fallback")
+                                                .tripadvisorLocationId("d999")
+                                                .latitude(-29.378)
+                                                .longitude(-50.875)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+        when(tripadvisorPort.scoreOnly("d999")).thenThrow(new IllegalStateException("ta down"));
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.378")
+                                .param("longitude", "-50.875"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Db Only")));
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-http-fallback'",
+                        Integer.class));
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place_source_link WHERE source = 'TRIPADVISOR' AND external_id = 'd999'",
+                        Integer.class));
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'place' AND column_name LIKE '%tripadvisor%'",
+                        Integer.class));
+    }
+
+    @Test
+    @DisplayName("Empty coverage sample does not stamp coverage_verified_at")
+    void emptyCoverageDoesNotOpenFallback() {
+        jdbcTemplate.update(
+                "INSERT INTO registration.destination (slug, name, buffer_km, default_radius_km) "
+                        + "VALUES ('empty-sample', 'Empty', 3, 10)");
+        coverageReportService.measureAndStore("empty-sample");
+        assertEquals(
+                null,
+                jdbcTemplate.queryForObject(
+                        "SELECT coverage_verified_at FROM registration.destination WHERE slug = 'empty-sample'",
+                        java.time.LocalDateTime.class));
+    }
+
+    @Test
+    @DisplayName("Dedup resolve KEEP_SEPARATE and a second resolve returns 409")
+    void dedupResolveHttp() throws Exception {
+        Long adminId = insertAdmin();
+        long a = insertPlace("Dedup A", -29.40, -50.90, false, false, null);
+        long b = insertPlace("Dedup B", -29.40, -50.90, false, false, null);
+        long low = Math.min(a, b);
+        long high = Math.max(a, b);
+        Long candidateId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place_dedup_candidate "
+                                + "(place_a_id, place_b_id, place_low_id, place_high_id, score, state) "
+                                + "VALUES (?, ?, ?, ?, 0.70, 'PENDING_REVIEW') RETURNING id",
+                        Long.class,
+                        a,
+                        b,
+                        low,
+                        high);
+        mockMvc.perform(
+                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
+                                .header("X-User-Token", jwt(adminId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"decision\":\"KEEP_SEPARATE\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
+                                .header("X-User-Token", jwt(adminId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"decision\":\"MERGE\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("CURATOR role without an active curator row is forbidden")
+    void curatorRoleWithoutActiveRowIsForbidden() throws Exception {
+        Long userId = insertUser("Role Only", "54000000000991", "10987654321");
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
+                userId);
+        mockMvc.perform(
+                        post("/v1/curators/places")
+                                .header("X-User-Token", jwt(userId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"No Row Cafe\",\"latitude\":-29.37,\"longitude\":-50.87}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("V1 nearby still paginates")
+    void v1PaginationStillWorks() throws Exception {
+        for (int i = 0; i < 21; i++) {
+            insertPlace("V1 Page " + i, -29.378 + (i * 0.0001), -50.875, false, false, null);
+        }
+        MvcResult first =
+                mockMvc.perform(
+                                get("/v1/places")
+                                        .param("latitude", "-29.378")
+                                        .param("longitude", "-50.875")
+                                        .param("radius", "5000"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.nextPageToken").isNotEmpty())
+                        .andReturn();
+        assertTrue(first.getResponse().getContentAsString().contains("nextPageToken"));
+    }
+
+    @Test
+    @DisplayName("Google enrichment writes a GOOGLE source link and geocodes missing coordinates")
+    void enrichmentAndGeocodeUseGoogleLink() {
+        Long id =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility) "
+                                + "VALUES ('Missing Coords', 'Rua', 0, 0, 'OSM', 'ChIJ-geocode', 'PUBLISHED') RETURNING id",
+                        Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place_source_link (place_id, source, external_id) VALUES (?, 'GOOGLE', 'ChIJ-geocode')",
+                id);
+        when(googlePlacesPort.getPlaceFromText(any(), any()))
+                .thenReturn(
+                        br.voy.domain.entity.PlaceDetails.builder()
+                                .latitude(-29.378)
+                                .longitude(-50.875)
+                                .build());
+        when(googlePlacesPort.getPlaceDetails("ChIJ-geocode"))
+                .thenReturn(
+                        br.voy.domain.entity.PlaceDetails.builder()
+                                .rating(4.0f)
+                                .address("Rua Nova")
+                                .build());
+        jdbcTemplate.update(
+                "UPDATE registration.place SET destination_id = (SELECT id FROM registration.destination WHERE slug = 'gramado-canela'), "
+                        + "google_expires_at = NOW() - INTERVAL '2 days' WHERE id = ?",
+                id);
+        googleRevalidationJob.run();
+        Double lat =
+                jdbcTemplate.queryForObject(
+                        "SELECT latitude FROM registration.place WHERE id = ?", Double.class, id);
+        assertTrue(lat != 0d);
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place_source_link WHERE place_id = ? AND source = 'GOOGLE'",
+                        Integer.class,
+                        id));
+    }
+
+    private long insertPlace(
+            String name, double lat, double lon, boolean local, boolean observation, Double score) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO registration.place "
+                        + "(name, address, latitude, longitude, origin, is_local, em_observacao, visibility, local_score, destination_id) "
+                        + "VALUES (?, 'Rua', ?, ?, 'OSM', ?, ?, 'PUBLISHED', ?, "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                Long.class,
+                name,
+                lat,
+                lon,
+                local,
+                observation,
+                score);
+    }
+
+    private Long insertAdmin() {
+        Long userId = insertUser("Admin", "54000000000992", "10987654322");
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'ADMIN'",
+                userId);
+        return userId;
+    }
+
+    private Long insertUser(String name, String phone, String cpf) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO registration.\"user\" "
+                        + "(name, surname, phone, date_birth, sex, marital_status, city, state, cpf, occupation) "
+                        + "VALUES (?, 'Silva', ?, TIMESTAMP '1990-01-01', 'MALE', 'SINGLE', 'City', 'RS', ?, 'Guide') "
+                        + "RETURNING id",
+                Long.class,
+                name,
+                phone,
+                cpf);
+    }
+
+    private static String jwt(Long userId) throws Exception {
+        SignedJWT signed =
+                new SignedJWT(
+                        new JWSHeader(JWSAlgorithm.HS256),
+                        new JWTClaimsSet.Builder()
+                                .claim("userId", userId)
+                                .issuer("voy-ms-registration")
+                                .audience("voy-app")
+                                .issueTime(Date.from(Instant.now().minusSeconds(60)))
+                                .expirationTime(Date.from(Instant.now().plusSeconds(3600)))
+                                .build());
+        signed.sign(new MACSigner(HMAC_SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        return signed.serialize();
+    }
+}

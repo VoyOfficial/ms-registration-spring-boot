@@ -77,6 +77,8 @@ class OpenApiDocsSmokeTest {
         assertThat(paths.has("/v1/auth/login")).isTrue();
         assertThat(paths.has("/v1/admin/curators")).isTrue();
         assertThat(paths.has("/v1/curators/places")).isTrue();
+        assertThat(paths.has("/v1/places/discover")).isTrue();
+        assertThat(paths.has("/v1/admin/places/dedup/{id}/resolve")).isTrue();
 
         JsonNode searchPost = paths.path("/v1/places/search").path("post");
         assertThat(searchPost.isMissingNode()).isFalse();
