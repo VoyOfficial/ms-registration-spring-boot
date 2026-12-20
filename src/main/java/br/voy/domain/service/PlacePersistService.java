@@ -2,9 +2,12 @@ package br.voy.domain.service;
 
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceOrigin;
+import br.voy.domain.entity.PlaceVisibility;
 import br.voy.domain.repository.PlaceRepository;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +20,9 @@ public class PlacePersistService {
     @Autowired(required = false)
     private DestinationAssignment destinationAssignment;
 
+    @Value("${voy.places.google.ttl-days:30}")
+    private int googleTtlDays = 30;
+
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveIfAbsent(Place place) {
         var existingPlace = placeRepository.findPlaceByGooglePlaceId(place.getGooglePlaceId());
@@ -25,55 +31,55 @@ public class PlacePersistService {
             return;
         }
 
+        Place prepared = withV1Defaults(place);
+        prepared = stampGoogleProvenance(prepared);
+        if (prepared.getAddress() == null) {
+            prepared = prepared.toBuilder().address("").build();
+        }
+        placeRepository.savePlace(assignDestination(prepared));
+    }
+
+    private Place withV1Defaults(Place place) {
         boolean needsDefaults =
                 place.getContact() == null
                         || place.getContact().isEmpty()
                         || place.getDistanceOfLocal() == null;
-
-        if (needsDefaults) {
-            place =
-                    Place.builder()
-                            .id(place.getId())
-                            .googlePlaceId(place.getGooglePlaceId())
-                            .name(place.getName())
-                            .about(place.getAbout() != null ? place.getAbout() : "")
-                            .contact(
-                                    place.getContact() != null && !place.getContact().isEmpty()
-                                            ? place.getContact()
-                                            : "")
-                            .address(place.getAddress() != null ? place.getAddress() : "")
-                            .city(place.getCity())
-                            .rating(place.getRating() != null ? place.getRating() : 0.0f)
-                            .userRatingsTotal(
-                                    place.getUserRatingsTotal() != null
-                                            ? place.getUserRatingsTotal()
-                                            : 0)
-                            .principalPhoto(
-                                    place.getPrincipalPhoto() != null
-                                            ? place.getPrincipalPhoto()
-                                            : "")
-                            .principalPhotoUrl(place.getPrincipalPhotoUrl())
-                            .googleTypes(place.getGoogleTypes())
-                            .status(place.isStatus())
-                            .ranking(place.getRanking())
-                            .startRecommendation(place.getStartRecommendation())
-                            .endRecommendation(place.getEndRecommendation())
-                            .createdAt(place.getCreatedAt())
-                            .lastCancel(place.getLastCancel())
-                            .distanceOfLocal(
-                                    place.getDistanceOfLocal() != null
-                                            ? place.getDistanceOfLocal()
-                                            : 0.0f)
-                            .latitude(place.getLatitude())
-                            .longitude(place.getLongitude())
-                            .photos(place.getPhotos())
-                            .build();
+        if (!needsDefaults) {
+            return place;
         }
+        return place.toBuilder()
+                .about(place.getAbout() != null ? place.getAbout() : "")
+                .contact(
+                        place.getContact() != null && !place.getContact().isEmpty()
+                                ? place.getContact()
+                                : "")
+                .address(place.getAddress() != null ? place.getAddress() : "")
+                .rating(place.getRating() != null ? place.getRating() : 0.0f)
+                .userRatingsTotal(
+                        place.getUserRatingsTotal() != null ? place.getUserRatingsTotal() : 0)
+                .principalPhoto(place.getPrincipalPhoto() != null ? place.getPrincipalPhoto() : "")
+                .distanceOfLocal(
+                        place.getDistanceOfLocal() != null ? place.getDistanceOfLocal() : 0.0f)
+                .build();
+    }
 
-        if (place.getAddress() == null) {
-            place = place.toBuilder().address("").build();
+    private Place stampGoogleProvenance(Place place) {
+        if (place.getGooglePlaceId() == null || place.getGooglePlaceId().isBlank()) {
+            return place;
         }
-        placeRepository.savePlace(assignDestination(place));
+        LocalDateTime now = LocalDateTime.now();
+        return place.toBuilder()
+                .origin(place.getOrigin() == null ? PlaceOrigin.GOOGLE : place.getOrigin())
+                .visibility(
+                        place.getVisibility() == null
+                                ? PlaceVisibility.PUBLISHED
+                                : place.getVisibility())
+                .googleSyncedAt(place.getGoogleSyncedAt() == null ? now : place.getGoogleSyncedAt())
+                .googleExpiresAt(
+                        place.getGoogleExpiresAt() == null
+                                ? now.plusDays(googleTtlDays)
+                                : place.getGoogleExpiresAt())
+                .build();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

@@ -1,19 +1,25 @@
 package br.voy.domain.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlaceOrigin;
 import br.voy.domain.repository.PlaceRepository;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -34,7 +40,14 @@ class PlacePersistServiceTest {
 
         persistService.saveIfAbsent(place);
 
-        verify(placeRepository).savePlace(any(Place.class));
+        ArgumentCaptor<Place> captor = ArgumentCaptor.forClass(Place.class);
+        verify(placeRepository).savePlace(captor.capture());
+        Place stored = captor.getValue();
+        assertEquals(PlaceOrigin.GOOGLE, stored.getOrigin());
+        assertNotNull(stored.getGoogleSyncedAt());
+        assertNotNull(stored.getGoogleExpiresAt());
+        assertTrue(stored.getGoogleExpiresAt().isAfter(LocalDateTime.now().plusDays(29)));
+        assertTrue(stored.getGoogleExpiresAt().isBefore(LocalDateTime.now().plusDays(31)));
     }
 
     @Test
