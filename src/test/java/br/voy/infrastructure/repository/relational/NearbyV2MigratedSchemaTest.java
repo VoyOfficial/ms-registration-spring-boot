@@ -32,37 +32,30 @@ import br.voy.domain.service.OpenDataIngestionService;
 import br.voy.domain.service.PlaceDedupResolveService;
 import br.voy.infrastructure.job.GoogleRevalidationJob;
 import br.voy.infrastructure.job.LocalScoreRecomputeJob;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
-@SpringBootTest(
-        properties = {
-            "spring.datasource.url=jdbc:postgresql://localhost:5432/voy_nearby_v2_it",
-            "spring.datasource.username=postgres",
-            "spring.datasource.password=password",
-            "spring.datasource.driver-class-name=org.postgresql.Driver",
-            "spring.jpa.hibernate.ddl-auto=none",
-            "voy.places.curators.seed-enabled=false"
-        })
+@SpringBootTest
 class NearbyV2MigratedSchemaTest {
 
-    private static final String DATABASE = "voy_nearby_v2_it";
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        NearbyV2PostgresSupport.register(registry);
+    }
 
     static {
-        migrate();
+        NearbyV2PostgresSupport.recreateAndMigrate();
     }
 
     @Autowired private OpenDataIngestionService openDataIngestionService;
@@ -125,6 +118,10 @@ class NearbyV2MigratedSchemaTest {
                         Long.class);
         jdbcTemplate.update(
                 "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
+                userId);
         when(currentUserPort.getCurrentUserId()).thenReturn(userId);
 
         Place saved =
@@ -348,6 +345,10 @@ class NearbyV2MigratedSchemaTest {
                         Long.class);
         jdbcTemplate.update(
                 "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
+                userId);
         when(currentUserPort.getCurrentUserId()).thenReturn(userId);
         curationService.curate(
                 Place.builder().name("Linked Cafe").latitude(-29.33).longitude(-50.82).build(),
@@ -411,28 +412,5 @@ class NearbyV2MigratedSchemaTest {
             }
         }
         return -1;
-    }
-
-    private static void migrate() {
-        try (Connection connection =
-                DriverManager.getConnection(
-                        "jdbc:postgresql://localhost:5432/postgres", "postgres", "password")) {
-            connection.setAutoCommit(true);
-            try (Statement statement = connection.createStatement()) {
-                statement.execute(
-                        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '"
-                                + DATABASE
-                                + "' AND pid <> pg_backend_pid()");
-                statement.execute("DROP DATABASE IF EXISTS " + DATABASE);
-                statement.execute("CREATE DATABASE " + DATABASE);
-            }
-        } catch (Exception ex) {
-            throw new IllegalStateException("nearby v2 schema database", ex);
-        }
-        Flyway.configure()
-                .dataSource("jdbc:postgresql://localhost:5432/" + DATABASE, "postgres", "password")
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
     }
 }

@@ -1,6 +1,0 @@
-# Launch curator user ids. The owner can staff only these four, including himself.
-# Personal data lives in V31, not in this file.
-101
-102
-103
-104

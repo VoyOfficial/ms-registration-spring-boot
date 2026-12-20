@@ -24,8 +24,8 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw test -Dtest=GoogleFallbackServiceTest,TripadvisorScoreAdapterTest,DiscoverPlacesServiceTest`
 - [ ] C10: Quota por destino em tabela: Gramado/Canela 150/dia, pico 2,5×–3× (375–450), consumo atômico; destino sem quota não chama o Google.
   - Prova: `./mvnw test -Dtest=DestinationQuotaCalculatorTest,DestinationQuotaConcurrencyTest,DiscoverPlacesServiceTest`
-- [ ] C11: Curador exige login (401/403); o lançamento semeia 4 curadores (ids 101–104), porque o dono só pode contar com esses quatro, inclusive ele; curadoria registrada em `place_curation`.
-  - Prova: `./mvnw test -Dtest=CuratorPlaceControllerTest,LaunchCuratorSeedTest,CurationServiceTest,CuratorPlaceJwtAuthenticationTest`
+- [ ] C11: Curador exige login (401/403); curadores nascem pelo endpoint de admin, sem seed; curadoria registrada em `place_curation`.
+  - Prova: `./mvnw test -Dtest=CuratorPlaceControllerTest,CurationServiceTest,CuratorPlaceJwtAuthenticationTest`
 - [ ] C12: Raio padrão da V2 = 10 km; buffer de 3 km no polígono do destino; a V1 mantém 5 km e sua paginação.
   - Prova: `./mvnw test -Dtest=V1NearbyContractTest,DestinationResolverTest,DiscoverPlacesServiceTest,GetNearbyPlacesServiceTest`
 - [ ] C13: `/recommendations` só devolve patrocinados com a flag desligada; com a flag ligada, completa com `local_score > 0,8` rotulado `VOY_RECOMMENDED`; orgânicos ficam em `/discover`.

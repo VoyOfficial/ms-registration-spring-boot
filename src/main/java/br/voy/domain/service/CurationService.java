@@ -7,14 +7,16 @@ import br.voy.domain.entity.PlaceOrigin;
 import br.voy.domain.entity.PlaceSource;
 import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.entity.PlaceVisibility;
-import br.voy.domain.exception.CuratorNotAuthorizedException;
+import br.voy.domain.entity.RoleName;
 import br.voy.domain.exception.CuratorPlaceDuplicateException;
-import br.voy.domain.exception.CuratorUnauthenticatedException;
+import br.voy.domain.exception.ForbiddenException;
+import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.repository.CuratorRepository;
 import br.voy.domain.repository.PlaceCurationRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.PlaceSourceLinkRepository;
+import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.usecase.CurationUseCase;
 import br.voy.domain.utils.GeoCalculator;
 import java.time.LocalDateTime;
@@ -31,42 +33,57 @@ public class CurationService implements CurationUseCase {
 
     private static final double LINK_DISTANCE_KM = 0.05d;
 
-    @Autowired private CurrentUserPort currentUserPort;
-    @Autowired private CuratorRepository curatorRepository;
-    @Autowired private PlaceRepository placeRepository;
-    @Autowired private PlaceSourceLinkRepository linkRepository;
-    @Autowired private PlaceCurationRepository curationRepository;
-    @Autowired private LocalScoreCalculator localScoreCalculator;
-    @Autowired private DestinationAssignment destinationAssignment;
+    private final CurrentUserPort currentUserPort;
+    private final RoleRepository roleRepository;
+    private final CuratorRepository curatorRepository;
+    private final PlaceRepository placeRepository;
+    private final PlaceSourceLinkRepository linkRepository;
+    private final PlaceCurationRepository curationRepository;
+    private final LocalScoreCalculator localScoreCalculator;
+    private final DestinationAssignment destinationAssignment;
 
-    @Autowired
-    public CurationService() {}
-
-    CurationService(
+    public CurationService(
             CurrentUserPort currentUserPort,
+            RoleRepository roleRepository,
             CuratorRepository curatorRepository,
             PlaceRepository placeRepository,
             PlaceSourceLinkRepository linkRepository,
             PlaceCurationRepository curationRepository,
             LocalScoreCalculator localScoreCalculator) {
+        this(
+                currentUserPort,
+                roleRepository,
+                curatorRepository,
+                placeRepository,
+                linkRepository,
+                curationRepository,
+                localScoreCalculator,
+                null);
+    }
+
+    @Autowired
+    public CurationService(
+            CurrentUserPort currentUserPort,
+            RoleRepository roleRepository,
+            CuratorRepository curatorRepository,
+            PlaceRepository placeRepository,
+            PlaceSourceLinkRepository linkRepository,
+            PlaceCurationRepository curationRepository,
+            LocalScoreCalculator localScoreCalculator,
+            DestinationAssignment destinationAssignment) {
         this.currentUserPort = currentUserPort;
+        this.roleRepository = roleRepository;
         this.curatorRepository = curatorRepository;
         this.placeRepository = placeRepository;
         this.linkRepository = linkRepository;
         this.curationRepository = curationRepository;
         this.localScoreCalculator = localScoreCalculator;
+        this.destinationAssignment = destinationAssignment;
     }
 
     @Override
     public Place curate(Place incoming, String verdict, String note, String externalId) {
-        Long userId = currentUserPort.getCurrentUserId();
-        if (userId == null) {
-            throw new CuratorUnauthenticatedException();
-        }
-        Curator curator =
-                curatorRepository
-                        .findActiveByUserId(userId)
-                        .orElseThrow(CuratorNotAuthorizedException::new);
+        Curator curator = requireActiveCurator();
         Place place = linkOrCreate(incoming, externalId);
         if (curationRepository
                 .findByPlaceIdAndCuratorId(place.getId(), curator.getId())
@@ -84,11 +101,12 @@ public class CurationService implements CurationUseCase {
                                 .localScoreSignals(score.getSignalsJson())
                                 .localScoreUpdatedAt(LocalDateTime.now())
                                 .build());
+        String storedVerdict = verdict == null || verdict.isBlank() ? "LOCAL" : verdict;
         curationRepository.save(
                 PlaceCuration.builder()
                         .placeId(saved.getId())
                         .curatorId(curator.getId())
-                        .verdict(verdict)
+                        .verdict(storedVerdict)
                         .note(note)
                         .createdAt(LocalDateTime.now())
                         .build());
@@ -97,19 +115,23 @@ public class CurationService implements CurationUseCase {
 
     @Override
     public List<Place> listMine() {
-        Long userId = currentUserPort.getCurrentUserId();
-        if (userId == null) {
-            throw new CuratorUnauthenticatedException();
-        }
-        Curator curator =
-                curatorRepository
-                        .findActiveByUserId(userId)
-                        .orElseThrow(CuratorNotAuthorizedException::new);
+        Curator curator = requireActiveCurator();
         List<Place> places = new ArrayList<>();
         for (PlaceCuration curation : curationRepository.findByCuratorId(curator.getId())) {
             placeRepository.findPlaceById(curation.getPlaceId()).ifPresent(places::add);
         }
         return places;
+    }
+
+    private Curator requireActiveCurator() {
+        Long userId = currentUserPort.getCurrentUserId();
+        if (userId == null) {
+            throw new UnauthenticatedException();
+        }
+        if (!roleRepository.hasRole(userId, RoleName.CURATOR)) {
+            throw new ForbiddenException();
+        }
+        return curatorRepository.findActiveByUserId(userId).orElseThrow(ForbiddenException::new);
     }
 
     private Place linkOrCreate(Place incoming, String externalId) {
@@ -199,17 +221,5 @@ public class CurationService implements CurationUseCase {
             }
         }
         return Optional.empty();
-    }
-
-    public List<Long> launchCuratorUserIds(List<String> lines) {
-        List<Long> ids = new ArrayList<>();
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-                continue;
-            }
-            ids.add(Long.valueOf(trimmed));
-        }
-        return ids;
     }
 }

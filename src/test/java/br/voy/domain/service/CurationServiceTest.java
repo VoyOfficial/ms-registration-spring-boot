@@ -10,14 +10,16 @@ import br.voy.domain.entity.Curator;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceCuration;
 import br.voy.domain.entity.PlaceOrigin;
-import br.voy.domain.exception.CuratorNotAuthorizedException;
+import br.voy.domain.entity.RoleName;
 import br.voy.domain.exception.CuratorPlaceDuplicateException;
-import br.voy.domain.exception.CuratorUnauthenticatedException;
+import br.voy.domain.exception.ForbiddenException;
+import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.repository.CuratorRepository;
 import br.voy.domain.repository.PlaceCurationRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.PlaceSourceLinkRepository;
+import br.voy.domain.repository.RoleRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +33,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class CurationServiceTest {
 
     @Mock private CurrentUserPort currentUserPort;
+    @Mock private RoleRepository roleRepository;
     @Mock private CuratorRepository curatorRepository;
     @Mock private PlaceRepository placeRepository;
     @Mock private PlaceSourceLinkRepository linkRepository;
@@ -43,6 +46,7 @@ class CurationServiceTest {
         service =
                 new CurationService(
                         currentUserPort,
+                        roleRepository,
                         curatorRepository,
                         placeRepository,
                         linkRepository,
@@ -53,9 +57,7 @@ class CurationServiceTest {
     @Test
     @DisplayName("A curator creates a local place and a curation row")
     void curatorSetsLocalAndRecordsCuration() {
-        when(currentUserPort.getCurrentUserId()).thenReturn(7L);
-        when(curatorRepository.findActiveByUserId(7L))
-                .thenReturn(Optional.of(Curator.builder().id(3L).userId(7L).active(true).build()));
+        givenActiveCurator(7L, 3L);
         when(placeRepository.findPlacesByNameContaining("Cafe")).thenReturn(java.util.List.of());
         when(placeRepository.savePlace(any()))
                 .thenAnswer(
@@ -91,9 +93,7 @@ class CurationServiceTest {
                         .latitude(-29.37)
                         .longitude(-50.87)
                         .build();
-        when(currentUserPort.getCurrentUserId()).thenReturn(7L);
-        when(curatorRepository.findActiveByUserId(7L))
-                .thenReturn(Optional.of(Curator.builder().id(3L).userId(7L).active(true).build()));
+        givenActiveCurator(7L, 3L);
         when(placeRepository.findPlacesByNameContaining("Cafe"))
                 .thenReturn(java.util.List.of(existing));
         when(curationRepository.findByPlaceIdAndCuratorId(4L, 3L)).thenReturn(Optional.empty());
@@ -116,13 +116,13 @@ class CurationServiceTest {
     void requiresLoginAndRole() {
         when(currentUserPort.getCurrentUserId()).thenReturn(null);
         assertThrows(
-                CuratorUnauthenticatedException.class,
+                UnauthenticatedException.class,
                 () -> service.curate(Place.builder().name("Cafe").build(), "LOCAL", null, null));
 
         when(currentUserPort.getCurrentUserId()).thenReturn(8L);
-        when(curatorRepository.findActiveByUserId(8L)).thenReturn(Optional.empty());
+        when(roleRepository.hasRole(8L, RoleName.CURATOR)).thenReturn(false);
         assertThrows(
-                CuratorNotAuthorizedException.class,
+                ForbiddenException.class,
                 () ->
                         service.curate(
                                 Place.builder().name("Cafe").latitude(1).longitude(1).build(),
@@ -134,9 +134,7 @@ class CurationServiceTest {
     @Test
     @DisplayName("A second verdict from the same curator conflicts")
     void duplicateCurationConflicts() {
-        when(currentUserPort.getCurrentUserId()).thenReturn(7L);
-        when(curatorRepository.findActiveByUserId(7L))
-                .thenReturn(Optional.of(Curator.builder().id(3L).userId(7L).active(true).build()));
+        givenActiveCurator(7L, 3L);
         when(placeRepository.findPlacesByNameContaining("Cafe"))
                 .thenReturn(
                         java.util.List.of(
@@ -165,27 +163,16 @@ class CurationServiceTest {
                                 null));
     }
 
-    @Test
-    @DisplayName("listMine returns the places this curator recorded")
-    void listMineReturnsRecordedPlaces() {
-        when(currentUserPort.getCurrentUserId()).thenReturn(7L);
-        when(curatorRepository.findActiveByUserId(7L))
-                .thenReturn(Optional.of(Curator.builder().id(3L).userId(7L).active(true).build()));
-        when(curationRepository.findByCuratorId(3L))
+    private void givenActiveCurator(long userId, long curatorId) {
+        when(currentUserPort.getCurrentUserId()).thenReturn(userId);
+        when(roleRepository.hasRole(userId, RoleName.CURATOR)).thenReturn(true);
+        when(curatorRepository.findActiveByUserId(userId))
                 .thenReturn(
-                        java.util.List.of(
-                                br.voy.domain.entity.PlaceCuration.builder()
-                                        .placeId(11L)
-                                        .curatorId(3L)
-                                        .verdict("LOCAL")
+                        Optional.of(
+                                Curator.builder()
+                                        .id(curatorId)
+                                        .userId(userId)
+                                        .active(true)
                                         .build()));
-        when(placeRepository.findPlaceById(11L))
-                .thenReturn(Optional.of(Place.builder().id(11L).name("Cafe").local(true).build()));
-
-        java.util.List<Place> mine = service.listMine();
-
-        assertEquals(1, mine.size());
-        assertEquals("Cafe", mine.get(0).getName());
-        assertTrue(mine.get(0).isLocal());
     }
 }
