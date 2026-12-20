@@ -17,6 +17,7 @@ import br.voy.domain.repository.PlaceCurationRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.PlaceSourceLinkRepository;
 import br.voy.domain.repository.RoleRepository;
+import br.voy.domain.repository.TouristHotspotRepository;
 import br.voy.domain.usecase.CurationUseCase;
 import br.voy.domain.utils.GeoCalculator;
 import java.time.LocalDateTime;
@@ -40,6 +41,8 @@ public class CurationService implements CurationUseCase {
     private final PlaceSourceLinkRepository linkRepository;
     private final PlaceCurationRepository curationRepository;
     private final LocalScoreCalculator localScoreCalculator;
+    private final LocalPlaceSignals localPlaceSignals;
+    private final TouristHotspotRepository touristHotspotRepository;
     private final DestinationAssignment destinationAssignment;
 
     public CurationService(
@@ -58,6 +61,8 @@ public class CurationService implements CurationUseCase {
                 linkRepository,
                 curationRepository,
                 localScoreCalculator,
+                new LocalPlaceSignals(localScoreCalculator),
+                List::of,
                 null);
     }
 
@@ -70,6 +75,8 @@ public class CurationService implements CurationUseCase {
             PlaceSourceLinkRepository linkRepository,
             PlaceCurationRepository curationRepository,
             LocalScoreCalculator localScoreCalculator,
+            LocalPlaceSignals localPlaceSignals,
+            TouristHotspotRepository touristHotspotRepository,
             DestinationAssignment destinationAssignment) {
         this.currentUserPort = currentUserPort;
         this.roleRepository = roleRepository;
@@ -78,6 +85,8 @@ public class CurationService implements CurationUseCase {
         this.linkRepository = linkRepository;
         this.curationRepository = curationRepository;
         this.localScoreCalculator = localScoreCalculator;
+        this.localPlaceSignals = localPlaceSignals;
+        this.touristHotspotRepository = touristHotspotRepository;
         this.destinationAssignment = destinationAssignment;
     }
 
@@ -92,13 +101,17 @@ public class CurationService implements CurationUseCase {
         }
         String storedVerdict = verdict == null || verdict.isBlank() ? "LOCAL" : verdict.trim();
         boolean localProof = "LOCAL".equalsIgnoreCase(storedVerdict);
-        var score =
-                localScoreCalculator.calculate(
-                        LocalScoreCalculator.Signals.of(localProof ? "1" : "0", "0", "0", "0"));
+        var hotspots =
+                touristHotspotRepository == null
+                        ? List.<br.voy.domain.entity.TouristHotspot>of()
+                        : touristHotspotRepository.findAll();
+        Place scored = place.toBuilder().local(place.isLocal() || localProof).build();
+        var score = localScoreCalculator.calculate(localPlaceSignals.signals(scored, hotspots));
         Place saved =
                 placeRepository.savePlace(
                         place.toBuilder()
                                 .local(place.isLocal() || localProof)
+                                .inObservation(localPlaceSignals.inObservation(scored, hotspots))
                                 .origin(place.getOrigin())
                                 .localScore(
                                         localProof ? score.getNormalized() : place.getLocalScore())

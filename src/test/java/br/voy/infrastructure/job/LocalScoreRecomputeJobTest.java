@@ -25,6 +25,7 @@ class LocalScoreRecomputeJobTest {
                         .id(1L)
                         .name("Local")
                         .local(true)
+                        .category("cafe")
                         .visibility(PlaceVisibility.PUBLISHED)
                         .rating(4.9f)
                         .build());
@@ -34,6 +35,7 @@ class LocalScoreRecomputeJobTest {
                         .id(2L)
                         .name("Google only")
                         .local(false)
+                        .chain(true)
                         .visibility(PlaceVisibility.PUBLISHED)
                         .rating(4.9f)
                         .build());
@@ -47,6 +49,9 @@ class LocalScoreRecomputeJobTest {
         assertEquals(1, updated);
         assertTrue(places.get(1L).getLocalScore().doubleValue() > 0);
         assertTrue(places.get(1L).getLocalScoreSignals().contains("\"localShare\":0"));
+        assertTrue(places.get(1L).getLocalScoreSignals().contains("\"hidden\":1"));
+        assertTrue(places.get(1L).getLocalScoreSignals().contains("\"value\":1"));
+        assertTrue(places.get(1L).getLocalScoreSignals().contains("\"saves\":0"));
         assertNull(places.get(2L).getLocalScore());
     }
 }
