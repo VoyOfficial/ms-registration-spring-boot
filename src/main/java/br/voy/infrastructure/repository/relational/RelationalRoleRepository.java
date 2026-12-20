@@ -5,6 +5,7 @@ import br.voy.domain.repository.RoleRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class RelationalRoleRepository implements RoleRepository {
@@ -12,6 +13,7 @@ public class RelationalRoleRepository implements RoleRepository {
     @Autowired private JdbcTemplate jdbcTemplate;
 
     @Override
+    @Transactional
     public void assign(Long userId, RoleName role) {
         Long roleId =
                 jdbcTemplate.queryForObject(

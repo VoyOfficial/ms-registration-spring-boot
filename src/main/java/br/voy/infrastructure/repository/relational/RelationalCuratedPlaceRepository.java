@@ -7,6 +7,7 @@ import br.voy.infrastructure.repository.jpa.PlaceJpaRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class RelationalCuratedPlaceRepository implements CuratedPlaceRepository {
@@ -16,6 +17,7 @@ public class RelationalCuratedPlaceRepository implements CuratedPlaceRepository 
     @Autowired private JdbcTemplate jdbcTemplate;
 
     @Override
+    @Transactional
     public Place save(
             String name,
             double latitude,
