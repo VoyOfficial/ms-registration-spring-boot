@@ -109,6 +109,20 @@ voy:
         minimum-sponsored: 5
   jobs:
     enabled: false
+    open-data-sync:
+      cron: ${VOY_JOBS_OPEN_DATA_SYNC_CRON:0 0 3 * * *}
+    cadastur-sync:
+      cron: ${VOY_JOBS_CADASTUR_SYNC_CRON:0 30 3 * * *}
+    entity-resolution:
+      cron: ${VOY_JOBS_ENTITY_RESOLUTION_CRON:0 0 4 * * *}
+    destination-backfill:
+      cron: ${VOY_JOBS_DESTINATION_BACKFILL_CRON:0 30 4 * * *}
+    local-score:
+      cron: ${VOY_JOBS_LOCAL_SCORE_CRON:0 0 5 * * *}
+    coverage-report:
+      cron: ${VOY_JOBS_COVERAGE_REPORT_CRON:0 30 5 * * *}
+    google-revalidation:
+      cron: ${VOY_JOBS_GOOGLE_REVALIDATION_CRON:0 0 2 1 * *}
   security:
     pagination:
       secret-key: ${PAGINATION_SECRET_KEY:voy-pagination-secret-test-2024}

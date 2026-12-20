@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.env.Environment;
 import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 
@@ -19,6 +20,8 @@ class JobsSchedulingEnabledTest {
     @Autowired private ApplicationContext context;
 
     @Autowired private ScheduledTaskHolder scheduledTaskHolder;
+
+    @Autowired private Environment environment;
 
     @Test
     @DisplayName("The seven batch jobs are registered when voy.jobs.enabled is on")
@@ -36,5 +39,17 @@ class JobsSchedulingEnabledTest {
         assertTrue(scheduled.stream().anyMatch(name -> name.contains("GoogleRevalidationJob")));
         assertTrue(scheduled.stream().anyMatch(name -> name.contains("CoverageReportJob")));
         assertTrue(scheduled.stream().anyMatch(name -> name.contains("DestinationBackfillJob")));
+    }
+
+    @Test
+    @DisplayName("Each batch job cron is configurable through voy.jobs properties")
+    void cronsAreConfigurable() {
+        assertEquals("0 0 3 * * *", environment.getProperty("voy.jobs.open-data-sync.cron"));
+        assertEquals("0 30 3 * * *", environment.getProperty("voy.jobs.cadastur-sync.cron"));
+        assertEquals("0 0 4 * * *", environment.getProperty("voy.jobs.entity-resolution.cron"));
+        assertEquals("0 30 4 * * *", environment.getProperty("voy.jobs.destination-backfill.cron"));
+        assertEquals("0 0 5 * * *", environment.getProperty("voy.jobs.local-score.cron"));
+        assertEquals("0 30 5 * * *", environment.getProperty("voy.jobs.coverage-report.cron"));
+        assertEquals("0 0 2 1 * *", environment.getProperty("voy.jobs.google-revalidation.cron"));
     }
 }
