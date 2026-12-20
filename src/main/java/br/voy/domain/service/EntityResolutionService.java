@@ -228,10 +228,7 @@ public class EntityResolutionService {
         if (incomingId != null) {
             return incomingId.equals(older.getId()) ? older : newer;
         }
-        if (isPublished(older) && isPublished(newer)) {
-            return null;
-        }
-        return isPublished(newer) ? older : newer;
+        return isPublished(newer) ? newer : older;
     }
 
     private static boolean isPublished(Place place) {

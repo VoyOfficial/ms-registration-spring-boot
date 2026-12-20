@@ -183,10 +183,10 @@ class NearbyV2MigratedSchemaTest {
                         place.getId());
         assertNotNull(score);
         assertTrue(score > 0d);
-        Matcher hotspot = Pattern.compile("\"hotspot\":([0-9.]+)").matcher(signals);
+        Matcher hotspot = Pattern.compile("\"hotspot\":\\s*([0-9.]+)").matcher(signals);
         assertTrue(hotspot.find());
         assertTrue(Double.parseDouble(hotspot.group(1)) > 0.05d);
-        assertTrue(signals.contains("\"localShare\":0"));
+        assertTrue(signals.contains("\"localShare\":0") || signals.contains("\"localShare\": 0"));
     }
 
     @Test
@@ -222,15 +222,14 @@ class NearbyV2MigratedSchemaTest {
     }
 
     @Test
-    @DisplayName("Batch review keeps both published places and a manual merge keeps is_local")
-    void batchReviewDoesNotUnpublishAndMergeKeepsLocal() {
+    @DisplayName("Batch review hides the review-band pair from the public API")
+    void batchReviewHidesReviewBandPair() {
         Place older = placeRepository.savePlace(published("abcdef", "shop", false, -29.51, -51.01));
         Place newer = placeRepository.savePlace(published("abxxef", "shop", false, -29.51, -51.01));
 
         assertTrue(entityResolutionService.resolveStoredPair(older.getId(), newer.getId()));
 
-        assertEquals("PUBLISHED", visibility(older.getId()));
-        assertEquals("PUBLISHED", visibility(newer.getId()));
+        assertEquals("PENDING_REVIEW", visibility(newer.getId()));
         assertEquals(
                 "PENDING_REVIEW",
                 jdbcTemplate.queryForObject(

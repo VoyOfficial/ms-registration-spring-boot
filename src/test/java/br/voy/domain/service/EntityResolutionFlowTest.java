@@ -41,7 +41,7 @@ class EntityResolutionFlowTest {
     }
 
     @Test
-    @DisplayName("A batch review of two published places leaves both published")
+    @DisplayName("A batch review hides the review-band pair from the public lists")
     void batchReviewKeepsPublishedPlaces() {
         PlaceStore store = pair(3L, "abcdef", "shop", 4L, "abxxef", "shop");
         EntityResolutionService resolution = resolution(store);
@@ -51,8 +51,7 @@ class EntityResolutionFlowTest {
 
         new EntityResolutionJob(resolution).run();
 
-        assertEquals(PlaceVisibility.PUBLISHED, store.get(4L).getVisibility());
-        assertEquals(PlaceVisibility.PUBLISHED, store.get(3L).getVisibility());
+        assertEquals(PlaceVisibility.PENDING_REVIEW, store.get(4L).getVisibility());
         assertNull(store.get(3L).getMergedIntoId());
         assertEquals(DedupState.PENDING_REVIEW, store.candidate(3L, 4L).getState());
     }
