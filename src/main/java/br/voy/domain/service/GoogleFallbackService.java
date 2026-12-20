@@ -67,12 +67,13 @@ public class GoogleFallbackService {
         }
         LocalDate today = LocalDate.now();
         int limit = quotaCalculator.effectiveDailyLimit(destination, today);
-        if (limit <= 0 || !destinationQuotaPort.tryConsume(destination.getId(), today, limit)) {
-            logger.info("GOOGLE FALLBACK SERVICE - quota exhausted or missing, skipping Google");
-            return List.of();
-        }
         NearbyPlaces google;
         try {
+            if (limit <= 0 || !destinationQuotaPort.tryConsume(destination.getId(), today, limit)) {
+                logger.info(
+                        "GOOGLE FALLBACK SERVICE - quota exhausted or missing, skipping Google");
+                return List.of();
+            }
             google = callGoogle(center, radiusMeters, placeType);
         } catch (RuntimeException ex) {
             logger.warn(

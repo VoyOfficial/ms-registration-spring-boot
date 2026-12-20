@@ -178,6 +178,26 @@ class GoogleFallbackServiceTest {
     }
 
     @Test
+    @DisplayName("A quota JDBC failure stays on the local page")
+    void quotaFailureDoesNotEscape() {
+        when(destinationQuotaPort.tryConsume(
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenThrow(new IllegalStateException("quota"));
+
+        assertTrue(
+                service.supplement(destination(), new Coordinates(-29.37, -50.87), 10000, null)
+                        .isEmpty());
+        verify(googlePlacesPort, never())
+                .getNearbyPlaces(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     @DisplayName("A destination without quota never calls Google")
     void noQuotaSkipsGoogle() {
         Destination bare =

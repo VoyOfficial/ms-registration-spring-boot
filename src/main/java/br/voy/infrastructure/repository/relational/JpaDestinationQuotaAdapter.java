@@ -2,20 +2,20 @@ package br.voy.infrastructure.repository.relational;
 
 import br.voy.domain.ports.DestinationQuotaPort;
 import java.time.LocalDate;
-import org.springframework.dao.DataIntegrityViolationException;
+import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class JpaDestinationQuotaAdapter implements DestinationQuotaPort {
 
-    private static final String UPDATE =
-            "UPDATE registration.google_call_usage SET calls = calls + 1 "
-                    + "WHERE destination_id = ? AND usage_date = ? AND calls < ?";
-
-    private static final String INSERT =
+    private static final String UPSERT =
             "INSERT INTO registration.google_call_usage (destination_id, usage_date, calls) "
-                    + "VALUES (?, ?, 1)";
+                    + "VALUES (?, ?, 1) "
+                    + "ON CONFLICT (destination_id, usage_date) DO UPDATE "
+                    + "SET calls = registration.google_call_usage.calls + 1 "
+                    + "WHERE registration.google_call_usage.calls < ? "
+                    + "RETURNING calls";
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -28,15 +28,9 @@ public class JpaDestinationQuotaAdapter implements DestinationQuotaPort {
         if (limit <= 0) {
             return false;
         }
-        int updated = jdbcTemplate.update(UPDATE, destinationId, usageDate, limit);
-        if (updated == 1) {
-            return true;
-        }
-        try {
-            jdbcTemplate.update(INSERT, destinationId, usageDate);
-            return true;
-        } catch (DataIntegrityViolationException ex) {
-            return jdbcTemplate.update(UPDATE, destinationId, usageDate, limit) == 1;
-        }
+        List<Integer> consumed =
+                jdbcTemplate.query(
+                        UPSERT, (rows, index) -> rows.getInt(1), destinationId, usageDate, limit);
+        return !consumed.isEmpty();
     }
 }

@@ -142,6 +142,40 @@ class DiscoverPlacesServiceTest {
                 .supplement(org.mockito.ArgumentMatchers.isNull(), any(), anyInt(), any());
     }
 
+    @Test
+    @DisplayName("Observation order reads hotspot from JSON even with spaces")
+    void hotspotJsonWithSpacesSortsObservation() {
+        Place low =
+                Place.builder()
+                        .id(1L)
+                        .name("Low")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .inObservation(true)
+                        .localScoreSignals("{\"hotspot\": 0.10}")
+                        .build();
+        Place high =
+                Place.builder()
+                        .id(2L)
+                        .name("High")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .inObservation(true)
+                        .localScoreSignals("{\"hotspot\": 0.90}")
+                        .build();
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(List.of(low, high));
+        when(destinationRepository.findAll()).thenReturn(List.of());
+        when(googleFallbackService.supplement(any(), any(), anyInt(), any())).thenReturn(List.of());
+
+        var page = service.discover(new Coordinates(-29.37, -50.87), 10000, null, null);
+
+        assertEquals("High", page.getPlaces().get(0).getName());
+        assertEquals("Low", page.getPlaces().get(1).getName());
+    }
+
     private static List<Place> places(int count) {
         List<Place> places = new ArrayList<>();
         for (int index = 0; index < count; index++) {

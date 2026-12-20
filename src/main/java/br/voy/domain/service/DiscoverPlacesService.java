@@ -11,6 +11,8 @@ import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.usecase.DiscoverPlacesUseCase;
 import br.voy.domain.utils.GeoCalculator;
 import br.voy.domain.utils.PaginationTokenEncoder;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -151,25 +153,21 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                 earthRadiusKm);
     }
 
+    private static final ObjectMapper SIGNALS = new ObjectMapper();
+
     private static double hotspotOf(Place place) {
-        if (place.getLocalScoreSignals() == null
-                || !place.getLocalScoreSignals().contains("hotspot")) {
+        if (place.getLocalScoreSignals() == null || place.getLocalScoreSignals().isBlank()) {
             return 0d;
         }
-        int marker = place.getLocalScoreSignals().indexOf("\"hotspot\":");
-        if (marker < 0) {
+        try {
+            JsonNode hotspot = SIGNALS.readTree(place.getLocalScoreSignals()).get("hotspot");
+            if (hotspot == null || !hotspot.isNumber()) {
+                return 0d;
+            }
+            return hotspot.asDouble();
+        } catch (Exception ex) {
             return 0d;
         }
-        int start = marker + "\"hotspot\":".length();
-        int end = start;
-        while (end < place.getLocalScoreSignals().length()
-                && "0123456789.".indexOf(place.getLocalScoreSignals().charAt(end)) >= 0) {
-            end++;
-        }
-        if (end == start) {
-            return 0d;
-        }
-        return Double.parseDouble(place.getLocalScoreSignals().substring(start, end));
     }
 
     private static boolean matchesType(Place place, String placeType) {
