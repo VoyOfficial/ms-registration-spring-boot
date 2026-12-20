@@ -44,9 +44,21 @@
 
 ## Decision: Postgres de verdade só na IT de aceite
 
-- **Decision**: `*IT.java` no Failsafe aplicam o Flyway num Postgres real. Os testes atuais permanecem em H2 com `ddl-auto=update` e Flyway off. Sem Docker neste ambiente, a IT usa o Postgres local (`voy_login_it` / `voy_login_noadmin`, usuário `postgres`) em vez de Testcontainers. URL, usuário e senha vêm de variáveis de ambiente; os defaults locais ficam só em placeholders `${ENV:default}`.
+- **Decision**: `*IT.java` no Failsafe aplicam o Flyway num Postgres real. Os testes atuais permanecem em H2 com `ddl-auto=update` e Flyway off. Sem Docker neste ambiente, a IT usa o Postgres local (`voy_login_it` / `voy_login_noadmin`) em vez de Testcontainers. `IT_DATASOURCE_URL`, `IT_DATASOURCE_NO_ADMIN_URL`, `IT_DATASOURCE_USERNAME` e `IT_DATASOURCE_PASSWORD` são obrigatórias. Sem elas a IT falha com mensagem clara. Não há default no código nem em `it-datasource.properties`.
 - **Rationale**: L13. Repositório em memória não pega o schema.
 - **Alternatives considered**: Apontar a suíte inteira para Postgres. Desnecessário e lento para o pre-commit.
+
+## Decision: JDBC para role, user_role, curator e place_curation
+
+- **Decision**: `RelationalRoleRepository`, `RelationalCuratorRepository` e `RelationalCuratedPlaceRepository` usam `JdbcTemplate`. Não há `RoleModel`, `UserRoleModel`, `CuratorModel` nem `PlaceCurationModel`. `User` e `Place` continuam em JPA.
+- **Rationale**: Essas tabelas só precisam de insert, exists e count. Um adapter JDBC evita quatro entidades JPA e o mapeamento de PK composta em `user_role`. O place da curadoria mínima ainda passa por `PlaceJpaRepository`, que já existe.
+- **Alternatives considered**: Model JPA para cada tabela nova. Mais código para o mesmo SQL.
+
+## Decision: Testes de controller com `@SpringBootTest`
+
+- **Decision**: `AuthControllerTest`, `AdminCuratorControllerTest` e `CuratorPlaceControllerTest` usam `@SpringBootTest` + `MockMvc`, como o restante dos testes de controller deste repositório.
+- **Rationale**: `@WebMvcTest` não sobe o contexto completo. Sem JPA, `RelationalUserRepository` falha por falta de `UserJpaRepository`. Incluir a config de segurança não resolve isso de forma trivial.
+- **Alternatives considered**: `@WebMvcTest` com mocks de todos os repositórios JPA. Mais setup do que o padrão já usado em `UserControllerTest` e `PlaceControllerTest`.
 
 ## Decision: Curadoria mínima
 

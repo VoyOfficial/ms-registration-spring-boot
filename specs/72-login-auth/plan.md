@@ -86,8 +86,8 @@ src/main/java/br/voy/
 │   └── util/CurrentUserHelper.java
 └── infrastructure/
     ├── config/security/                    # filtro JWT, checagem do segredo, bootstrap
-    ├── model/                              # User, Role, UserRole, Curator, PlaceCuration
-    └── repository/                         # jpa + relational
+    ├── model/                              # User (JPA). Role, user_role, curator and place_curation stay on JDBC.
+    └── repository/                         # jpa for User/Place; JDBC for Role, Curator, CuratedPlace
 
 src/main/resources/db/migration/V23__*.sql
 src/main/resources/db/migration/V24__*.sql
