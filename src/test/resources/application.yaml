@@ -99,6 +99,13 @@ voy:
       review-min: 0.65
     google:
       ttl-days: 30
+  opendata:
+    osm:
+      uri: classpath:opendata/osm-sample.json
+    fsq-os:
+      uri: classpath:opendata/fsq-os-sample.json
+    cadastur:
+      uri: classpath:opendata/cadastur-sample.json
     local-score:
       active-weight: 0.65
       hotspot-d0-meters: 800

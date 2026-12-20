@@ -110,6 +110,13 @@ voy:
       category-weight: 0.15
     google:
       ttl-days: 30
+  opendata:
+    osm:
+      uri: ${VOY_OPENDATA_OSM_URI:}
+    fsq-os:
+      uri: ${VOY_OPENDATA_FSQ_OS_URI:}
+    cadastur:
+      uri: ${VOY_OPENDATA_CADASTUR_URI:}
     local-score:
       curator-weight: 0.30
       local-share-weight: 0.25

@@ -7,18 +7,21 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
 
     private final PlaceSource source;
-    private final String resource;
+    private final String location;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    protected FileOpenDataAdapter(PlaceSource source, String resource) {
+    protected FileOpenDataAdapter(PlaceSource source, String location) {
         this.source = source;
-        this.resource = resource;
+        this.location = location;
     }
 
     @Override
@@ -28,11 +31,13 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
 
     @Override
     public List<OpenPlaceRecord> readAll() {
-        InputStream input = getClass().getClassLoader().getResourceAsStream(resource);
-        if (input == null) {
+        if (location == null || location.isBlank()) {
             return List.of();
         }
-        try (input) {
+        try (InputStream input = open(location.trim())) {
+            if (input == null) {
+                return List.of();
+            }
             JsonNode root = objectMapper.readTree(input);
             List<OpenPlaceRecord> records = new ArrayList<>();
             for (JsonNode node : root) {
@@ -49,8 +54,24 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
             }
             return records;
         } catch (IOException ex) {
-            throw new IllegalStateException("open data file unreadable: " + resource, ex);
+            throw new IllegalStateException("open data file unreadable: " + location, ex);
         }
+    }
+
+    private static InputStream open(String location) throws IOException {
+        if (location.startsWith("classpath:")) {
+            return FileOpenDataAdapter.class
+                    .getClassLoader()
+                    .getResourceAsStream(location.substring("classpath:".length()));
+        }
+        if (location.startsWith("http://") || location.startsWith("https://")) {
+            return URI.create(location).toURL().openStream();
+        }
+        Path path = Path.of(location);
+        if (!Files.exists(path)) {
+            return null;
+        }
+        return Files.newInputStream(path);
     }
 
     private static String textOrNull(JsonNode node) {
