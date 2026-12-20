@@ -35,7 +35,8 @@ public class OpenApiConfig {
                 "Voy registration API for mobile integration: Users, Places (nearby, details,"
                         + " recommendations) and sponsored place registry. When"
                         + " REQUIRE_API_TOKEN=true, send Authorization: Bearer"
-                        + " <API_ACCESS_TOKEN> on /v1/**.";
+                        + " <API_ACCESS_TOKEN> on /v1/**. The user JWT goes in"
+                        + " X-User-Token.";
         var version = "0.0.1";
 
         var contact = new Contact().name("VoyOfficial").url("https://github.com/VoyOfficial");
