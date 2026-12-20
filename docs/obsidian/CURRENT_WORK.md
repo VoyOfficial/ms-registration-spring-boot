@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-72]] — login por email e senha na branch `plan/72-login-auth`. Session: [[2026-12-17-issue-72-login-auth]]. Sem pull request. Próximo passo: `/speckit.verify` numa sessão que não implementou o código.
+- [[ISSUE-72]] — login por email e senha na branch `plan/72-login-auth`. Sessions: [[2026-12-17-issue-72-login-auth]], [[2026-12-20-issue-72-lean-checks]]. Sem pull request. Próximo passo: `/speckit.verify` numa sessão que não implementou o código.
 
 ## Blocked
 
