@@ -29,20 +29,41 @@ class DestinationQuotaConcurrencyTest {
                 jdbc.queryForObject(
                         "SELECT id FROM registration.destination WHERE slug = 'gramado-canela'",
                         Long.class);
+        assertEquals(
+                150,
+                jdbc.queryForObject(
+                        "SELECT daily_google_calls FROM registration.destination_quota WHERE destination_id = ?",
+                        Integer.class,
+                        destinationId));
+        assertEquals(
+                0,
+                jdbc.queryForObject(
+                                "SELECT peak_multiplier FROM registration.destination_quota WHERE destination_id = ?",
+                                java.math.BigDecimal.class,
+                                destinationId)
+                        .compareTo(new java.math.BigDecimal("2.5")));
+        int dailyLimit =
+                jdbc.queryForObject(
+                        "SELECT daily_google_calls FROM registration.destination_quota WHERE destination_id = ?",
+                        Integer.class,
+                        destinationId);
         jdbc.update(
                 "DELETE FROM registration.google_call_usage WHERE destination_id = ?",
                 destinationId);
         jdbc.update(
-                "INSERT INTO registration.google_call_usage (destination_id, usage_date, calls) VALUES (?, ?, 149)",
+                "INSERT INTO registration.google_call_usage (destination_id, usage_date, calls) VALUES (?, ?, ?)",
                 destinationId,
-                LocalDate.of(2026, 12, 13));
+                LocalDate.of(2026, 12, 13),
+                dailyLimit - 1);
         JpaDestinationQuotaAdapter adapter = new JpaDestinationQuotaAdapter(jdbc);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
         AtomicInteger wins = new AtomicInteger();
         try {
-            Future<?> first = pool.submit(() -> run(adapter, destinationId, start, wins));
-            Future<?> second = pool.submit(() -> run(adapter, destinationId, start, wins));
+            Future<?> first =
+                    pool.submit(() -> run(adapter, destinationId, dailyLimit, start, wins));
+            Future<?> second =
+                    pool.submit(() -> run(adapter, destinationId, dailyLimit, start, wins));
             start.countDown();
             first.get();
             second.get();
@@ -52,7 +73,7 @@ class DestinationQuotaConcurrencyTest {
 
         assertEquals(1, wins.get());
         assertEquals(
-                150,
+                dailyLimit,
                 jdbc.queryForObject(
                         "SELECT calls FROM registration.google_call_usage WHERE destination_id = ?",
                         Integer.class,
@@ -62,10 +83,11 @@ class DestinationQuotaConcurrencyTest {
     private static void run(
             JpaDestinationQuotaAdapter adapter,
             long destinationId,
+            int dailyLimit,
             CountDownLatch start,
             AtomicInteger wins) {
         try {
-            consume(adapter, destinationId, start, wins);
+            consume(adapter, destinationId, dailyLimit, start, wins);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(ex);
@@ -75,11 +97,12 @@ class DestinationQuotaConcurrencyTest {
     private static void consume(
             JpaDestinationQuotaAdapter adapter,
             long destinationId,
+            int dailyLimit,
             CountDownLatch start,
             AtomicInteger wins)
             throws InterruptedException {
         start.await();
-        if (adapter.tryConsume(destinationId, LocalDate.of(2026, 12, 13), 150)) {
+        if (adapter.tryConsume(destinationId, LocalDate.of(2026, 12, 13), dailyLimit)) {
             wins.incrementAndGet();
         }
     }

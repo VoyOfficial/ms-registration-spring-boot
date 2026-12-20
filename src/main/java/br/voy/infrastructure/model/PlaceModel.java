@@ -118,7 +118,8 @@ public class PlaceModel extends AbstractModel {
     @Column(name = "local_score")
     private BigDecimal localScore;
 
-    @Column(name = "local_score_signals", length = 2000)
+    @Column(name = "local_score_signals")
+    @org.hibernate.annotations.ColumnTransformer(write = "CAST(? AS json)")
     private String localScoreSignals;
 
     @Column(name = "local_score_updated_at")

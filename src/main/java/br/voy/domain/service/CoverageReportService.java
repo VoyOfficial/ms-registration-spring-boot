@@ -52,7 +52,13 @@ public class CoverageReportService {
     }
 
     public Destination measureAndStore(String slug) {
-        return verifyAndStore(slug, measure(slug));
+        Map<String, Double> rates = measure(slug);
+        if (!measured(rates)) {
+            return destinationRepository
+                    .findBySlug(slug)
+                    .orElseThrow(() -> new IllegalArgumentException("destination missing"));
+        }
+        return verifyAndStore(slug, rates);
     }
 
     public Map<String, Double> measure(String slug) {
@@ -71,7 +77,11 @@ public class CoverageReportService {
                 places.add(place);
             }
         }
-        double total = places.isEmpty() ? 1d : places.size();
+        if (places.isEmpty()) {
+            return rates;
+        }
+        double total = places.size();
+        boolean sampled = false;
         for (PlaceSource source : MEASURED_SOURCES) {
             int matched = 0;
             for (Place place : places) {
@@ -79,7 +89,13 @@ public class CoverageReportService {
                     matched++;
                 }
             }
+            if (matched > 0) {
+                sampled = true;
+            }
             rates.put(source.name(), matched / total);
+        }
+        if (!sampled) {
+            return new LinkedHashMap<>();
         }
         return rates;
     }
