@@ -206,6 +206,21 @@ final class AuthAcceptance {
                 status(postJson("/v1/curators/places", placeJson("Inactive Cafe"), curatorToken)));
     }
 
+    void invalidCuratorPlaceBodiesReturn422() throws Exception {
+        String curatorEmail = uniqueEmail();
+        String adminToken = adminToken();
+        createCurator(adminToken, "Ada", curatorEmail, "curator-secret");
+        String curatorToken = tokenOf(login(curatorEmail, "curator-secret"));
+        assertEquals(422, status(postJson("/v1/curators/places", "{}", curatorToken)));
+        assertEquals(
+                422,
+                status(
+                        postJson(
+                                "/v1/curators/places",
+                                "{\"name\":\"\",\"latitude\":-29.37,\"longitude\":-50.87}",
+                                curatorToken)));
+    }
+
     void adminCreatesCuratorAtomically() throws Exception {
         String adminToken = adminToken();
         String email = uniqueEmail();

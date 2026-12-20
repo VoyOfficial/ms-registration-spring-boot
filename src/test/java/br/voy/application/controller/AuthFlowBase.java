@@ -57,6 +57,11 @@ abstract class AuthFlowBase {
     }
 
     @Test
+    void invalidCuratorPlaceBodiesReturn422() throws Exception {
+        flows.invalidCuratorPlaceBodiesReturn422();
+    }
+
+    @Test
     void adminCreatesCuratorAtomically() throws Exception {
         flows.adminCreatesCuratorAtomically();
     }
