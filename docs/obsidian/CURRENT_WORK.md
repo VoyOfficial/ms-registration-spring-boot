@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Launch curators are 4 users (101–104), not 8: the owner can only staff these, including himself. JWT `userId` 101–104 is a curator. Next step is a new `/speckit.verify` in a session that did not write this code. Session: [[2026-12-13-issue-67-nearby-local-first]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`, rebased onto login (#72). Curators are created by the admin endpoint. Jobs schedule only when `VOY_JOBS_ENABLED=true`. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-20-issue-67-rebase-login]].
 
 ## Blocked
 
