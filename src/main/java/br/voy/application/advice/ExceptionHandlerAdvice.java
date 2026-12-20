@@ -26,6 +26,7 @@ import br.voy.domain.exception.googlePlaces.UnknownErrorApiClientException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import javax.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -45,6 +46,9 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 @ControllerAdvice
 public class ExceptionHandlerAdvice {
+
+    private static final Set<String> UNPROCESSABLE_VALIDATION_PATHS =
+            Set.of("/v1/auth/login", "/v1/users", "/v1/admin/curators", "/v1/curators/places");
 
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
 
@@ -121,10 +125,7 @@ public class ExceptionHandlerAdvice {
         if (path.startsWith("/api/registration")) {
             path = path.substring("/api/registration".length());
         }
-        return path.equals("/v1/auth/login")
-                || path.equals("/v1/users")
-                || path.equals("/v1/admin/curators")
-                || path.equals("/v1/curators/places");
+        return UNPROCESSABLE_VALIDATION_PATHS.contains(path);
     }
 
     private ResponseEntity<StandardError> keyedAuthError(
