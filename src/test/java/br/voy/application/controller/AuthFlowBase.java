@@ -67,6 +67,11 @@ abstract class AuthFlowBase {
     }
 
     @Test
+    void publicSignupCannotSetRoles() throws Exception {
+        flows.publicSignupCannotSetRoles();
+    }
+
+    @Test
     void passwordsAreStoredAsBcrypt() throws Exception {
         flows.passwordsAreStoredAsBcrypt();
     }
