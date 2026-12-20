@@ -16,9 +16,10 @@ Derivar `checks.md` do plano aceito, inclusive a decisão C4 dos jobs, e fechar 
 
 ## Completado
 
-- [x] Plano e `checks.md` alinhados ao rebase (V26–V32) e à decisão C4 (`@Scheduled` + `VOY_JOBS_ENABLED`)
-- [x] `is_local` só com veredito `LOCAL`
-- [x] Persistência V1 do Google grava TTL de 30 dias no schema migrado
+- [x] Plano e `checks.md` alinhados a V26–V34 e à decisão C4 (`@Scheduled` + `VOY_JOBS_ENABLED`)
+- [x] `voy.places.local-score` e `voy.places.recommendations.seed` passam a ligar no YAML
+- [x] Seed V2.1 não repete um patrocinado que já está na lista
+- [x] `PENDING_REVIEW` oculto nas três listas HTTP no schema migrado
 - [x] Provas V2 usam `IT_DATASOURCE_*` e o banco `voy_nearby_v2_it`
 
 ## Próximo passo
@@ -28,6 +29,7 @@ Derivar `checks.md` do plano aceito, inclusive a decisão C4 dos jobs, e fechar 
 ## Arquivos principais
 
 - `specs/67-v2-nearby-local-first/checks.md`
-- `src/main/java/br/voy/domain/service/CurationService.java`
-- `src/main/java/br/voy/domain/service/PlacePersistService.java`
-- `src/test/java/br/voy/infrastructure/repository/relational/NearbyV2MigratedSchemaTest.java`
+- `src/main/resources/application.yaml`
+- `src/main/java/br/voy/domain/service/RecommendationSeedPolicy.java`
+- `src/test/java/br/voy/application/controller/NearbyV2HttpPostgresTest.java`
+- `src/test/java/br/voy/application/controller/NearbyV2SeedHttpPostgresTest.java`
