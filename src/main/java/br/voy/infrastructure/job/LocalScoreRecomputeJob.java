@@ -10,13 +10,15 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
-import org.springframework.context.annotation.Profile;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("job")
 public class LocalScoreRecomputeJob {
 
+    private final Logger logger = LoggerFactory.getLogger(this.getClass());
     private final LocalScoreCalculator localScoreCalculator;
     private final PlaceRepository placeRepository;
     private final TouristHotspotRepository touristHotspotRepository;
@@ -52,6 +54,11 @@ public class LocalScoreRecomputeJob {
             updated++;
         }
         return updated;
+    }
+
+    @Scheduled(cron = "${voy.jobs.local-score.cron:0 0 5 * * *}")
+    public void scheduled() {
+        logger.info("LOCAL SCORE RECOMPUTE JOB - updated {}", run());
     }
 
     private String hotspotSignal(Place place, List<TouristHotspot> hotspots) {

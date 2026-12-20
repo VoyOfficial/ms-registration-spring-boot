@@ -1,9 +1,15 @@
 package br.voy.domain.service;
 
 import br.voy.domain.entity.Destination;
+import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceSource;
+import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.repository.DestinationRepository;
+import br.voy.domain.repository.PlaceRepository;
+import br.voy.domain.repository.PlaceSourceLinkRepository;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,14 +22,25 @@ public class CoverageReportService {
             List.of(PlaceSource.OSM, PlaceSource.FSQ_OS, PlaceSource.CADASTUR);
 
     private final DestinationRepository destinationRepository;
+    private final PlaceRepository placeRepository;
+    private final PlaceSourceLinkRepository linkRepository;
 
     public CoverageReportService() {
-        this(null);
+        this(null, null, null);
+    }
+
+    public CoverageReportService(DestinationRepository destinationRepository) {
+        this(destinationRepository, null, null);
     }
 
     @Autowired
-    public CoverageReportService(DestinationRepository destinationRepository) {
+    public CoverageReportService(
+            DestinationRepository destinationRepository,
+            PlaceRepository placeRepository,
+            PlaceSourceLinkRepository linkRepository) {
         this.destinationRepository = destinationRepository;
+        this.placeRepository = placeRepository;
+        this.linkRepository = linkRepository;
     }
 
     public Destination verifyAndStore(String slug, Map<String, Double> ratesBySource) {
@@ -32,6 +49,39 @@ public class CoverageReportService {
                         .findBySlug(slug)
                         .orElseThrow(() -> new IllegalArgumentException("destination missing"));
         return destinationRepository.save(verify(current, ratesBySource));
+    }
+
+    public Destination measureAndStore(String slug) {
+        return verifyAndStore(slug, measure(slug));
+    }
+
+    public Map<String, Double> measure(String slug) {
+        Destination destination =
+                destinationRepository
+                        .findBySlug(slug)
+                        .orElseThrow(() -> new IllegalArgumentException("destination missing"));
+        Map<String, Double> rates = new LinkedHashMap<>();
+        if (placeRepository == null || linkRepository == null) {
+            return rates;
+        }
+        List<Place> places = new ArrayList<>();
+        for (Place place : placeRepository.findResolvablePlaces()) {
+            if (destination.getId() != null
+                    && destination.getId().equals(place.getDestinationId())) {
+                places.add(place);
+            }
+        }
+        double total = places.isEmpty() ? 1d : places.size();
+        for (PlaceSource source : MEASURED_SOURCES) {
+            int matched = 0;
+            for (Place place : places) {
+                if (hasSource(place.getId(), source)) {
+                    matched++;
+                }
+            }
+            rates.put(source.name(), matched / total);
+        }
+        return rates;
     }
 
     public Destination verify(Destination destination, Map<String, Double> ratesBySource) {
@@ -49,6 +99,18 @@ public class CoverageReportService {
                 .coverageVerifiedAt(LocalDateTime.now())
                 .coverageRates(rates.toString())
                 .build();
+    }
+
+    private boolean hasSource(Long placeId, PlaceSource source) {
+        if (placeId == null) {
+            return false;
+        }
+        for (PlaceSourceLink link : linkRepository.findByPlaceId(placeId)) {
+            if (source == link.getSource()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean measured(Map<String, Double> ratesBySource) {

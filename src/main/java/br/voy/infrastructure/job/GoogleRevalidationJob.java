@@ -5,13 +5,15 @@ import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.service.GoogleRevalidationService;
 import java.time.LocalDateTime;
 import java.util.List;
-import org.springframework.context.annotation.Profile;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("job")
 public class GoogleRevalidationJob {
 
+    private final Logger logger = LoggerFactory.getLogger(this.getClass());
     private final GoogleRevalidationService googleRevalidationService;
     private final PlaceRepository placeRepository;
 
@@ -32,5 +34,10 @@ public class GoogleRevalidationJob {
             }
         }
         return refreshed;
+    }
+
+    @Scheduled(cron = "${voy.jobs.google-revalidation.cron:0 0 2 1 * *}")
+    public void scheduled() {
+        logger.info("GOOGLE REVALIDATION JOB - refreshed {}", run());
     }
 }
