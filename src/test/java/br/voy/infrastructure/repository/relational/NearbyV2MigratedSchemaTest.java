@@ -30,6 +30,7 @@ import br.voy.domain.service.GoogleRevalidationService;
 import br.voy.domain.service.LocalScoreCalculator;
 import br.voy.domain.service.OpenDataIngestionService;
 import br.voy.domain.service.PlaceDedupResolveService;
+import br.voy.domain.service.PlacePersistService;
 import br.voy.infrastructure.job.GoogleRevalidationJob;
 import br.voy.infrastructure.job.LocalScoreRecomputeJob;
 import java.time.LocalDateTime;
@@ -70,6 +71,7 @@ class NearbyV2MigratedSchemaTest {
     @Autowired private DedupCandidateRepository dedupCandidateRepository;
     @Autowired private DiscoverPlacesService discoverPlacesService;
     @Autowired private CoverageReportService coverageReportService;
+    @Autowired private PlacePersistService placePersistService;
 
     @MockBean private GooglePlacesPort googlePlacesPort;
     @MockBean private CurrentUserPort currentUserPort;
@@ -377,6 +379,82 @@ class NearbyV2MigratedSchemaTest {
                                 + "WHERE source = 'OSM' AND external_id = 'schema-link-node'",
                         Integer.class);
         assertEquals(1, links);
+    }
+
+    @Test
+    @DisplayName("A non-LOCAL curator verdict stays on the migrated schema without is_local")
+    void nonLocalVerdictDoesNotSetIsLocal() {
+        Long userId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.\"user\" "
+                                + "(name, surname, phone, date_birth, sex, marital_status, city, state, cpf, occupation) "
+                                + "VALUES ('Nia', 'Lopes', '54000000000002', TIMESTAMP '1992-03-03', "
+                                + "'FEMALE', 'SINGLE', 'City', 'RS', '10987654322', 'Guide') RETURNING id",
+                        Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
+                userId);
+        when(currentUserPort.getCurrentUserId()).thenReturn(userId);
+
+        Place saved =
+                curationService.curate(
+                        Place.builder()
+                                .name("Schema Not Local")
+                                .latitude(-29.31)
+                                .longitude(-50.81)
+                                .build(),
+                        "NOT_LOCAL",
+                        "chain",
+                        null);
+
+        assertEquals(
+                Boolean.FALSE,
+                jdbcTemplate.queryForObject(
+                        "SELECT is_local FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        saved.getId()));
+        assertEquals(
+                "NOT_LOCAL",
+                jdbcTemplate.queryForObject(
+                        "SELECT verdict FROM registration.place_curation WHERE place_id = ?",
+                        String.class,
+                        saved.getId()));
+    }
+
+    @Test
+    @DisplayName("V1 Google persist writes a 30-day TTL on the migrated place table")
+    void v1PersistStampsGoogleTtl() {
+        placePersistService.saveIfAbsent(
+                Place.builder()
+                        .googlePlaceId("ChIJ-schema-ttl")
+                        .name("Ttl Cafe")
+                        .address("Rua Ttl")
+                        .latitude(-29.36)
+                        .longitude(-50.86)
+                        .build());
+
+        jdbcTemplate.query(
+                "SELECT origin, google_synced_at, google_expires_at "
+                        + "FROM registration.place WHERE google_place_id = 'ChIJ-schema-ttl'",
+                rs -> {
+                    assertTrue(rs.next());
+                    assertEquals("GOOGLE", rs.getString("origin"));
+                    assertNotNull(rs.getTimestamp("google_synced_at"));
+                    assertNotNull(rs.getTimestamp("google_expires_at"));
+                    assertTrue(
+                            rs.getTimestamp("google_expires_at")
+                                    .toLocalDateTime()
+                                    .isAfter(LocalDateTime.now().plusDays(29)));
+                    return null;
+                });
+        Integer count =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-schema-ttl'",
+                        Integer.class);
+        assertEquals(1, count);
     }
 
     private static Place published(

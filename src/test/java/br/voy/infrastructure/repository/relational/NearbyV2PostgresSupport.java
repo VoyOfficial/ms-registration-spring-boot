@@ -21,7 +21,16 @@ public final class NearbyV2PostgresSupport {
     }
 
     public static String jdbcUrl() {
-        return "jdbc:postgresql://127.0.0.1:5432/" + DATABASE;
+        String loginUrl = required("IT_DATASOURCE_URL");
+        int slash = loginUrl.lastIndexOf('/');
+        if (slash < 0 || slash == loginUrl.length() - 1) {
+            throw new IllegalStateException(
+                    "IT_DATASOURCE_URL must be a JDBC URL for Postgres integration tests.");
+        }
+        String rest = loginUrl.substring(slash + 1);
+        int query = rest.indexOf('?');
+        String suffix = query >= 0 ? rest.substring(query) : "";
+        return loginUrl.substring(0, slash + 1) + DATABASE + suffix;
     }
 
     public static void register(DynamicPropertyRegistry registry) {
@@ -97,7 +106,10 @@ public final class NearbyV2PostgresSupport {
             throw new IllegalStateException(
                     name
                             + " must be set for Postgres integration tests. "
-                            + "See specs/72-login-auth/quickstart.md.");
+                            + "See README.md and specs/72-login-auth/quickstart.md. "
+                            + "Nearby V2 schema tests use database "
+                            + DATABASE
+                            + ".");
         }
         return value;
     }
