@@ -1,0 +1,80 @@
+package br.voy.application.controller;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import br.voy.domain.exception.ForbiddenException;
+import br.voy.domain.exception.UnauthenticatedException;
+import br.voy.domain.usecase.CreateCuratorUseCase;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class AdminCuratorControllerTest {
+
+    @Autowired MockMvc mockMvc;
+
+    @MockBean CreateCuratorUseCase createCuratorUseCase;
+
+    @Test
+    @DisplayName("Admin create returns 201 and the id")
+    void adminCreateReturns201AndTheId() throws Exception {
+        when(createCuratorUseCase.create("Ada", "ada@voy.test", "curator-secret")).thenReturn(12L);
+
+        mockMvc.perform(
+                        post("/v1/admin/curators")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Ada\",\"email\":\"ada@voy.test\",\"password\":\"curator-secret\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(12))
+                .andExpect(jsonPath("$.password").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("Missing token returns 401")
+    void missingTokenReturns401() throws Exception {
+        when(createCuratorUseCase.create("Ada", "ada@voy.test", "curator-secret"))
+                .thenThrow(new UnauthenticatedException());
+
+        mockMvc.perform(
+                        post("/v1/admin/curators")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Ada\",\"email\":\"ada@voy.test\",\"password\":\"curator-secret\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Non-admin returns 403")
+    void nonAdminReturns403() throws Exception {
+        when(createCuratorUseCase.create("Ada", "ada@voy.test", "curator-secret"))
+                .thenThrow(new ForbiddenException());
+
+        mockMvc.perform(
+                        post("/v1/admin/curators")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Ada\",\"email\":\"ada@voy.test\",\"password\":\"curator-secret\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Invalid curator body returns 422")
+    void invalidCuratorBodyReturns422() throws Exception {
+        mockMvc.perform(
+                        post("/v1/admin/curators")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"A\"}"))
+                .andExpect(status().isUnprocessableEntity());
+    }
+}
