@@ -38,6 +38,8 @@ public final class NearbyV2PostgresSupport {
         registry.add("spring.datasource.username", NearbyV2PostgresSupport::username);
         registry.add("spring.datasource.password", NearbyV2PostgresSupport::password);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "2");
+        registry.add("spring.datasource.hikari.minimum-idle", () -> "0");
         registry.add("spring.flyway.url", NearbyV2PostgresSupport::jdbcUrl);
         registry.add("spring.flyway.user", NearbyV2PostgresSupport::username);
         registry.add("spring.flyway.password", NearbyV2PostgresSupport::password);
