@@ -7,11 +7,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.test.context.DynamicPropertyRegistry;
 
-/**
- * Points the acceptance tests at a real PostgreSQL database so Flyway applies the migrations.
- * Connection settings come from {@code it-datasource.properties}, whose values are {@code
- * ${ENV:default}} placeholders. Database names: {@code voy_login_it} and {@code voy_login_noadmin}.
- */
 final class PostgresItSupport {
 
     private static final Pattern PLACEHOLDER =
@@ -72,11 +67,13 @@ final class PostgresItSupport {
         StringBuffer resolved = new StringBuffer();
         while (matcher.find()) {
             String fromEnv = System.getenv(matcher.group(1));
-            String value = fromEnv == null || fromEnv.isBlank() ? matcher.group(2) : fromEnv;
-            if (value == null) {
-                value = "";
+            if (fromEnv == null || fromEnv.isBlank()) {
+                throw new IllegalStateException(
+                        matcher.group(1)
+                                + " must be set for Postgres integration tests. "
+                                + "See specs/72-login-auth/quickstart.md.");
             }
-            matcher.appendReplacement(resolved, Matcher.quoteReplacement(value));
+            matcher.appendReplacement(resolved, Matcher.quoteReplacement(fromEnv));
         }
         matcher.appendTail(resolved);
         return resolved.toString();
