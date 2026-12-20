@@ -50,6 +50,21 @@ class OpenApiDocsSmokeTest {
 
         assertThat(root.path("components").path("securitySchemes").has("bearerApiAccessToken"))
                 .isTrue();
+        assertThat(root.path("components").path("securitySchemes").has("userJwt")).isTrue();
+        assertThat(
+                        root.path("components")
+                                .path("securitySchemes")
+                                .path("userJwt")
+                                .path("in")
+                                .asText())
+                .isEqualTo("header");
+        assertThat(
+                        root.path("components")
+                                .path("securitySchemes")
+                                .path("userJwt")
+                                .path("name")
+                                .asText())
+                .isEqualTo("X-User-Token");
         assertThat(root.path("security").toString()).contains("bearerApiAccessToken");
 
         JsonNode paths = root.path("paths");
@@ -140,11 +155,15 @@ class OpenApiDocsSmokeTest {
         assertThat(adminCuratorsPost.path("responses").has("401")).isTrue();
         assertThat(adminCuratorsPost.path("responses").has("403")).isTrue();
         assertThat(adminCuratorsPost.path("responses").has("422")).isTrue();
+        assertThat(adminCuratorsPost.path("security").toString()).contains("userJwt");
+        assertThat(adminCuratorsPost.path("security").toString()).contains("bearerApiAccessToken");
 
         JsonNode curatorPlacesPost = paths.path("/v1/curators/places").path("post");
         assertThat(curatorPlacesPost.path("responses").has("401")).isTrue();
         assertThat(curatorPlacesPost.path("responses").has("403")).isTrue();
         assertThat(curatorPlacesPost.path("responses").has("422")).isTrue();
+        assertThat(curatorPlacesPost.path("security").toString()).contains("userJwt");
+        assertThat(curatorPlacesPost.path("security").toString()).contains("bearerApiAccessToken");
 
         JsonNode nearbyGet = paths.path("/v1/places").path("get");
         assertThat(nearbyGet.path("responses").path("204").path("description").asText())

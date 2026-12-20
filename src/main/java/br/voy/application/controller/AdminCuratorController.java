@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import javax.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,7 +29,12 @@ public class AdminCuratorController {
 
     @Autowired private CreateCuratorUseCase createCuratorUseCase;
 
-    @Operation(summary = "Create a curator")
+    @Operation(
+            summary = "Create a curator",
+            security = {
+                @SecurityRequirement(name = "bearerApiAccessToken"),
+                @SecurityRequirement(name = "userJwt")
+            })
     @ApiResponse(
             responseCode = "201",
             description = "Curator created",
