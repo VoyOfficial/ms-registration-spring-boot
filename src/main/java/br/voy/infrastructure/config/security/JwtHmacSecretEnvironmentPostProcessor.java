@@ -5,10 +5,6 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
 import org.springframework.core.env.ConfigurableEnvironment;
 
-/**
- * Aborts startup when {@code JWT_HMAC_SECRET} is missing or shorter than 32 bytes. The value itself
- * is never written to the error or to a log.
- */
 public class JwtHmacSecretEnvironmentPostProcessor implements EnvironmentPostProcessor {
 
     static final int MIN_BYTES = 32;

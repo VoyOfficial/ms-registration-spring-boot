@@ -22,10 +22,6 @@ import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * Reads the user JWT from {@code X-User-Token}. {@code Authorization: Bearer} stays with the shared
- * API access token. An invalid token leaves the request anonymous; protected use cases answer 401.
- */
 public class JwtUserAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-User-Token";
@@ -113,11 +109,11 @@ public class JwtUserAuthenticationFilter extends OncePerRequestFilter {
         }
     }
 
-    static final class UserIdAuthentication implements Authentication {
+    public static final class UserIdAuthentication implements Authentication {
 
         private final String userId;
 
-        UserIdAuthentication(String userId) {
+        public UserIdAuthentication(String userId) {
             this.userId = userId;
         }
 
