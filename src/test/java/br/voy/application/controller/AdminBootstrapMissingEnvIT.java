@@ -20,7 +20,7 @@ class AdminBootstrapMissingEnvIT {
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
-        PostgresItSupport.register(registry, PostgresItSupport.NO_ADMIN_URL);
+        PostgresItSupport.register(registry, PostgresItSupport.noAdminUrl());
     }
 
     @Autowired JdbcTemplate jdbcTemplate;

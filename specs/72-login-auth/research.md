@@ -44,7 +44,7 @@
 
 ## Decision: Postgres de verdade só na IT de aceite
 
-- **Decision**: `*IT.java` no Failsafe aplicam o Flyway num Postgres real. Os testes atuais permanecem em H2 com `ddl-auto=update` e Flyway off. Sem Docker neste ambiente, a IT usa o Postgres local (`voy_login_it` / `voy_login_noadmin`) em vez de Testcontainers.
+- **Decision**: `*IT.java` no Failsafe aplicam o Flyway num Postgres real. Os testes atuais permanecem em H2 com `ddl-auto=update` e Flyway off. Sem Docker neste ambiente, a IT usa o Postgres local (`voy_login_it` / `voy_login_noadmin`, usuário `postgres`) em vez de Testcontainers. URL, usuário e senha vêm de variáveis de ambiente; os defaults locais ficam só em placeholders `${ENV:default}`.
 - **Rationale**: L13. Repositório em memória não pega o schema.
 - **Alternatives considered**: Apontar a suíte inteira para Postgres. Desnecessário e lento para o pre-commit.
 

@@ -13,7 +13,7 @@ abstract class AuthFlowBase {
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
-        PostgresItSupport.register(registry, PostgresItSupport.MAIN_URL);
+        PostgresItSupport.register(registry, PostgresItSupport.mainUrl());
     }
 
     @Autowired MockMvc mockMvc;

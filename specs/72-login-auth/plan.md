@@ -16,7 +16,7 @@ O serviço passa a autenticar admin, curador e usuário comum por email e senha.
 
 **Storage**: PostgreSQL, schema `registration`. Migrations novas V23–V25. Testes de aceite em Postgres real (Testcontainers) com Flyway. A suíte existente continua em H2 com Flyway desligado.
 
-**Testing**: JUnit 5, MockMvc, Postgres real com Flyway (`*IT.java`). Sem Docker neste ambiente, a IT usa o Postgres local em vez de Testcontainers. `./mvnw clean verify` (Surefire + Failsafe).
+**Testing**: JUnit 5, MockMvc, Postgres real com Flyway (`*IT.java`). Sem Docker neste ambiente, a IT usa o Postgres local (`voy_login_it` / `voy_login_noadmin`, usuário `postgres`) em vez de Testcontainers. Conexão via `IT_DATASOURCE_*`. `./mvnw clean verify` (Surefire + Failsafe).
 
 **Target Platform**: Linux, contexto HTTP `/api/registration`.
 
