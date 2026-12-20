@@ -1,6 +1,7 @@
 package br.voy.domain.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -109,6 +110,30 @@ class CurationServiceTest {
         assertEquals(PlaceOrigin.OSM, saved.getOrigin());
         assertEquals(4L, saved.getId());
         assertTrue(saved.isLocal());
+    }
+
+    @Test
+    @DisplayName("A non-LOCAL verdict is stored and does not mark the place local")
+    void nonLocalVerdictDoesNotProveLocal() {
+        givenActiveCurator(7L, 3L);
+        when(placeRepository.findPlacesByNameContaining("Cafe")).thenReturn(java.util.List.of());
+        when(placeRepository.savePlace(any()))
+                .thenAnswer(
+                        invocation ->
+                                ((Place) invocation.getArgument(0)).toBuilder().id(12L).build());
+        when(curationRepository.findByPlaceIdAndCuratorId(12L, 3L)).thenReturn(Optional.empty());
+
+        Place saved =
+                service.curate(
+                        Place.builder().name("Cafe").latitude(-29.37).longitude(-50.87).build(),
+                        "NOT_LOCAL",
+                        "tourist trap",
+                        null);
+
+        assertFalse(saved.isLocal());
+        ArgumentCaptor<PlaceCuration> curation = ArgumentCaptor.forClass(PlaceCuration.class);
+        org.mockito.Mockito.verify(curationRepository).save(curation.capture());
+        assertEquals("NOT_LOCAL", curation.getValue().getVerdict());
     }
 
     @Test

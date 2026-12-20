@@ -90,18 +90,27 @@ public class CurationService implements CurationUseCase {
                 .isPresent()) {
             throw new CuratorPlaceDuplicateException();
         }
+        String storedVerdict = verdict == null || verdict.isBlank() ? "LOCAL" : verdict.trim();
+        boolean localProof = "LOCAL".equalsIgnoreCase(storedVerdict);
         var score =
-                localScoreCalculator.calculate(LocalScoreCalculator.Signals.of("1", "0", "0", "0"));
+                localScoreCalculator.calculate(
+                        LocalScoreCalculator.Signals.of(localProof ? "1" : "0", "0", "0", "0"));
         Place saved =
                 placeRepository.savePlace(
                         place.toBuilder()
-                                .local(true)
+                                .local(place.isLocal() || localProof)
                                 .origin(place.getOrigin())
-                                .localScore(score.getNormalized())
-                                .localScoreSignals(score.getSignalsJson())
-                                .localScoreUpdatedAt(LocalDateTime.now())
+                                .localScore(
+                                        localProof ? score.getNormalized() : place.getLocalScore())
+                                .localScoreSignals(
+                                        localProof
+                                                ? score.getSignalsJson()
+                                                : place.getLocalScoreSignals())
+                                .localScoreUpdatedAt(
+                                        localProof
+                                                ? LocalDateTime.now()
+                                                : place.getLocalScoreUpdatedAt())
                                 .build());
-        String storedVerdict = verdict == null || verdict.isBlank() ? "LOCAL" : verdict;
         curationRepository.save(
                 PlaceCuration.builder()
                         .placeId(saved.getId())
