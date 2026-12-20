@@ -92,6 +92,9 @@ docker-compose up -d
 | IT_DATASOURCE_NO_ADMIN_URL | JDBC URL do Postgres da IT de bootstrap sem admin (`voy_login_noadmin`). Obrigatória.        |
 | IT_DATASOURCE_USERNAME | Usuário do Postgres das ITs. Obrigatória.                                                       |
 | IT_DATASOURCE_PASSWORD | Senha do Postgres das ITs. Obrigatória.                                                         |
+| JWT_HMAC_SECRET      | Segredo HMAC-SHA256 do JWT de usuário. Obrigatório, com pelo menos 32 bytes. A aplicação não sobe se estiver vazio ou curto. |
+| ADMIN_EMAIL          | Email do admin criado no bootstrap da subida. Sem esta variável e `ADMIN_INITIAL_PASSWORD`, o bootstrap não cria admin. |
+| ADMIN_INITIAL_PASSWORD | Senha inicial do admin do bootstrap. Gravada só como hash bcrypt. Sem ela e `ADMIN_EMAIL`, nada é criado. |
 
 ## 📝Fazendo requisições - Insomnia
 
