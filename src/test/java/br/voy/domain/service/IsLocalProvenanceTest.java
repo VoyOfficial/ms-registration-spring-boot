@@ -32,7 +32,7 @@ class IsLocalProvenanceTest {
         }
         String migrations =
                 Files.readString(
-                        Path.of("src/main/resources/db/migration/V23__v2_place_provenance.sql"));
+                        Path.of("src/main/resources/db/migration/V26__v2_place_provenance.sql"));
         assertFalse(migrations.toLowerCase().contains("is_local = true"));
     }
 }

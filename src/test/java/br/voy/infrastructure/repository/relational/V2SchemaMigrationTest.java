@@ -15,42 +15,32 @@ import org.junit.jupiter.api.Test;
 class V2SchemaMigrationTest {
 
     @Test
-    @DisplayName("V23 through V29 keep every V1 place and mark it GOOGLE")
+    @DisplayName("V26 through V32 keep every V1 place and mark it GOOGLE")
     void inheritsV1RowsAsGoogle() throws Exception {
-        String url =
-                "jdbc:h2:mem:v23inherit;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
-        try (Connection connection = DriverManager.getConnection(url, "sa", "")) {
-            MigrationSupport.execute(connection, "CREATE SCHEMA IF NOT EXISTS registration");
-            MigrationSupport.execute(
-                    connection,
-                    "CREATE TABLE registration.\"user\" (id bigserial primary key, name varchar(30))");
-            MigrationSupport.execute(
-                    connection,
-                    "CREATE TABLE registration.place ("
-                            + "id bigserial primary key, google_place_id varchar(255), name varchar(120), "
-                            + "created_date date, latitude double precision, longitude double precision)");
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("22");
+        try (Connection connection =
+                DriverManager.getConnection(
+                        NearbyV2PostgresSupport.jdbcUrl(),
+                        NearbyV2PostgresSupport.username(),
+                        NearbyV2PostgresSupport.password())) {
             insert(connection, "ChIJ-kept", LocalDate.of(2026, 1, 1));
             insert(connection, "ChIJ-nodate", null);
-            assertEquals(2, count(connection));
+            int before = count(connection);
 
-            MigrationSupport.apply(connection, "V23__v2_place_provenance.sql");
-            MigrationSupport.apply(connection, "V24__create_place_source_link.sql");
-            MigrationSupport.apply(connection, "V25__create_destination_quota_hotspot.sql");
-            MigrationSupport.apply(connection, "V26__create_place_dedup_candidate.sql");
-            MigrationSupport.apply(connection, "V27__create_curator.sql");
-            MigrationSupport.apply(connection, "V28__add_local_score.sql");
-            MigrationSupport.apply(connection, "V29__seed_destination_quota_gramado_canela.sql");
+            NearbyV2PostgresSupport.migrateTo("32");
 
-            assertEquals(2, count(connection));
-            assertEquals("ChIJ-kept", googleId(connection, 1));
-            assertEquals("GOOGLE", origin(connection, 1));
-            assertEquals("GOOGLE", origin(connection, 2));
-            assertFalse(flag(connection, 1, "is_local"));
-            assertFalse(flag(connection, 1, "em_observacao"));
-            assertEquals("PUBLISHED", text(connection, 1, "visibility"));
-            assertEquals(LocalDate.of(2026, 1, 1), date(connection, 1, "google_synced_at"));
-            assertEquals(LocalDate.of(2026, 1, 31), date(connection, 1, "google_expires_at"));
-            assertNull(date(connection, 2, "google_expires_at"));
+            assertEquals(before, count(connection));
+            assertEquals("ChIJ-kept", googleId(connection, googleRow(connection, "ChIJ-kept")));
+            assertEquals("GOOGLE", origin(connection, googleRow(connection, "ChIJ-kept")));
+            assertEquals("GOOGLE", origin(connection, googleRow(connection, "ChIJ-nodate")));
+            long kept = googleRow(connection, "ChIJ-kept");
+            assertFalse(flag(connection, kept, "is_local"));
+            assertFalse(flag(connection, kept, "em_observacao"));
+            assertEquals("PUBLISHED", text(connection, kept, "visibility"));
+            assertEquals(LocalDate.of(2026, 1, 1), date(connection, kept, "google_synced_at"));
+            assertEquals(LocalDate.of(2026, 1, 31), date(connection, kept, "google_expires_at"));
+            assertNull(date(connection, googleRow(connection, "ChIJ-nodate"), "google_expires_at"));
         }
     }
 
@@ -58,8 +48,8 @@ class V2SchemaMigrationTest {
             throws Exception {
         try (var statement =
                 connection.prepareStatement(
-                        "INSERT INTO registration.place (google_place_id, name, created_date, latitude, longitude) "
-                                + "VALUES (?, 'Cafe', ?, 0, 0)")) {
+                        "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude) "
+                                + "VALUES (?, 'Cafe', 'Rua Cafe', ?, 0, 0)")) {
             statement.setString(1, googleId);
             if (created == null) {
                 statement.setDate(2, null);
@@ -76,6 +66,18 @@ class V2SchemaMigrationTest {
                         statement.executeQuery("SELECT COUNT(*) FROM registration.place")) {
             rows.next();
             return rows.getInt(1);
+        }
+    }
+
+    private static long googleRow(Connection connection, String googleId) throws Exception {
+        try (var statement =
+                connection.prepareStatement(
+                        "SELECT id FROM registration.place WHERE google_place_id = ?")) {
+            statement.setString(1, googleId);
+            try (ResultSet rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getLong(1);
+            }
         }
     }
 

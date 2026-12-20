@@ -16,43 +16,56 @@ class PlaceSourceLinkMigrationTest {
     @Test
     @DisplayName("Google ids become unique links and Tripadvisor stores only the location id")
     void googleLinksAreUniqueAndTripadvisorIsLinkOnly() throws Exception {
-        String url =
-                "jdbc:h2:mem:v24links;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
-        try (Connection connection = DriverManager.getConnection(url, "sa", "")) {
-            MigrationSupport.execute(connection, "CREATE SCHEMA IF NOT EXISTS registration");
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("22");
+        try (Connection connection =
+                DriverManager.getConnection(
+                        NearbyV2PostgresSupport.jdbcUrl(),
+                        NearbyV2PostgresSupport.username(),
+                        NearbyV2PostgresSupport.password())) {
             MigrationSupport.execute(
                     connection,
-                    "CREATE TABLE registration.place ("
-                            + "id bigserial primary key, google_place_id varchar(255), created_date date)");
-            MigrationSupport.execute(
-                    connection,
-                    "INSERT INTO registration.place (google_place_id, created_date) VALUES ('ChIJ-abc', DATE '2026-01-01')");
-            MigrationSupport.apply(connection, "V23__v2_place_provenance.sql");
-            MigrationSupport.apply(connection, "V24__create_place_source_link.sql");
+                    "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude) "
+                            + "VALUES ('ChIJ-abc', 'Cafe', 'Rua Cafe', DATE '2026-01-01', 0, 0)");
+            NearbyV2PostgresSupport.migrateTo("32");
 
             assertEquals(
-                    1, count(connection, "SELECT COUNT(*) FROM registration.place_source_link"));
-            assertEquals(
-                    "GOOGLE",
-                    text(connection, "SELECT source FROM registration.place_source_link"));
+                    1,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_source_link WHERE source = 'GOOGLE' AND external_id = 'ChIJ-abc'"));
             assertEquals(
                     "ChIJ-abc",
-                    text(connection, "SELECT external_id FROM registration.place_source_link"));
-            assertEquals(
-                    "ChIJ-abc", text(connection, "SELECT google_place_id FROM registration.place"));
+                    text(
+                            connection,
+                            "SELECT google_place_id FROM registration.place WHERE google_place_id = 'ChIJ-abc'"));
 
+            long placeId =
+                    count(
+                            connection,
+                            "SELECT id FROM registration.place WHERE google_place_id = 'ChIJ-abc'");
+            MigrationSupport.execute(
+                    connection,
+                    "INSERT INTO registration.place_source_link (place_id, source, external_id) "
+                            + "VALUES ("
+                            + placeId
+                            + ", 'OSM', 'node/123')");
             assertThrows(
                     SQLException.class,
                     () ->
                             MigrationSupport.execute(
                                     connection,
                                     "INSERT INTO registration.place_source_link (place_id, source, external_id) "
-                                            + "VALUES (1, 'OSM', 'node/123'), (1, 'OSM', 'node/123')"));
+                                            + "VALUES ("
+                                            + placeId
+                                            + ", 'OSM', 'node/123')"));
 
             MigrationSupport.execute(
                     connection,
                     "INSERT INTO registration.place_source_link (place_id, source, external_id) "
-                            + "VALUES (1, 'TRIPADVISOR', 'd123456')");
+                            + "VALUES ("
+                            + placeId
+                            + ", 'TRIPADVISOR', 'd123456')");
             assertEquals(
                     1,
                     count(
