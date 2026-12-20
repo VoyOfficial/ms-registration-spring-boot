@@ -114,15 +114,12 @@ public class GoogleRevalidationService {
         if (place == null) {
             return place;
         }
-        boolean missing =
-                place.getLatitude() == 0d
-                        && place.getLongitude() == 0d
-                        && place.getGooglePlaceId() != null;
-        if (!missing) {
+        boolean missing = place.getLatitude() == 0d && place.getLongitude() == 0d;
+        if (!missing || place.getName() == null || place.getName().isBlank()) {
             return place;
         }
         place = rememberDestination(place);
-        if (!consumeQuota(place)) {
+        if (place.getDestinationId() != null && !consumeQuota(place)) {
             return place;
         }
         try {
@@ -132,18 +129,20 @@ public class GoogleRevalidationService {
             if (details == null) {
                 return place;
             }
-            return placePersistService.upsertPreservingOrigin(
-                    place.toBuilder()
-                            .latitude(
-                                    details.getLatitude() == null
-                                            ? place.getLatitude()
-                                            : details.getLatitude())
-                            .longitude(
-                                    details.getLongitude() == null
-                                            ? place.getLongitude()
-                                            : details.getLongitude())
-                            .origin(place.getOrigin())
-                            .build());
+            Place geocoded =
+                    placePersistService.upsertPreservingOrigin(
+                            place.toBuilder()
+                                    .latitude(
+                                            details.getLatitude() == null
+                                                    ? place.getLatitude()
+                                                    : details.getLatitude())
+                                    .longitude(
+                                            details.getLongitude() == null
+                                                    ? place.getLongitude()
+                                                    : details.getLongitude())
+                                    .origin(place.getOrigin())
+                                    .build());
+            return rememberDestination(geocoded);
         } catch (RuntimeException ex) {
             logger.warn(
                     "GOOGLE REVALIDATION SERVICE - geocode skipped for {}: {}",
