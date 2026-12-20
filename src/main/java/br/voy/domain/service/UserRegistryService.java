@@ -10,6 +10,7 @@ import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.usecase.UserRegistryUseCase;
+import br.voy.domain.utils.EmailNormalizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,7 +36,7 @@ public class UserRegistryService implements UserRegistryUseCase {
 
         logger.info("USER REGISTRY SERVICE - REGISTRY");
 
-        String email = LoginService.normalize(userDomain.getEmail());
+        String email = EmailNormalizer.normalize(userDomain.getEmail());
         if (repository.findByEmail(email).isPresent()) {
             throw new EmailAlreadyExistsException();
         }

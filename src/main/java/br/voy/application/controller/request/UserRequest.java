@@ -5,6 +5,7 @@ import br.voy.application.validation.valueOfEnum.ValueOfEnum;
 import br.voy.domain.entity.User;
 import br.voy.domain.entity.enums.MaritalStatusEnum;
 import br.voy.domain.entity.enums.SexEnum;
+import br.voy.domain.utils.EmailNormalizer;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
@@ -109,7 +110,7 @@ public class UserRequest extends AbstractRequest {
                 .state(blankToNull(state))
                 .cpf(blankToNull(cpf))
                 .occupation(blankToNull(occupation))
-                .email(email == null ? null : email.trim().toLowerCase(Locale.ROOT))
+                .email(email == null ? null : EmailNormalizer.normalize(email))
                 .password(password)
                 .build();
     }

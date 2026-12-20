@@ -6,7 +6,7 @@ import br.voy.domain.ports.AccessTokenIssuer;
 import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.usecase.LoginUseCase;
-import java.util.Locale;
+import br.voy.domain.utils.EmailNormalizer;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -22,7 +22,7 @@ public class LoginService implements LoginUseCase {
 
     @Override
     public String login(String email, String password) {
-        Optional<User> found = userRepository.findByEmail(normalize(email));
+        Optional<User> found = userRepository.findByEmail(EmailNormalizer.normalize(email));
         if (found.isEmpty()
                 || found.get().getPasswordHash() == null
                 || found.get().getPasswordHash().isBlank()
@@ -30,12 +30,5 @@ public class LoginService implements LoginUseCase {
             throw new InvalidCredentialsException();
         }
         return accessTokenIssuer.issue(found.get().getId());
-    }
-
-    public static String normalize(String email) {
-        if (email == null) {
-            return "";
-        }
-        return email.trim().toLowerCase(Locale.ROOT);
     }
 }

@@ -5,7 +5,7 @@ import br.voy.domain.entity.User;
 import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
-import br.voy.domain.service.LoginService;
+import br.voy.domain.utils.EmailNormalizer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -37,7 +37,7 @@ public class AdminBootstrap implements ApplicationRunner {
                 || initialPassword.isBlank()) {
             return;
         }
-        String normalized = LoginService.normalize(email);
+        String normalized = EmailNormalizer.normalize(email);
         if (userRepository.findByEmail(normalized).isPresent()) {
             return;
         }
