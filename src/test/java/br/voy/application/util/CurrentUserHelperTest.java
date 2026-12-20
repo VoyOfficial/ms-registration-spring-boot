@@ -36,4 +36,35 @@ class CurrentUserHelperTest {
         assertEquals(42L, helper.getCurrentUserId());
         assertTrue(helper.isUserAuthenticated());
     }
+
+    @Test
+    @DisplayName("Blank principal name has no current user")
+    void blankPrincipalNameHasNoCurrentUser() {
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JwtUserAuthenticationFilter.UserIdAuthentication("  "));
+
+        assertNull(helper.getCurrentUserId());
+        assertFalse(helper.isUserAuthenticated());
+    }
+
+    @Test
+    @DisplayName("anonymousUser principal has no current user")
+    void anonymousUserPrincipalHasNoCurrentUser() {
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new JwtUserAuthenticationFilter.UserIdAuthentication("anonymousUser"));
+
+        assertNull(helper.getCurrentUserId());
+        assertFalse(helper.isUserAuthenticated());
+    }
+
+    @Test
+    @DisplayName("Non-numeric principal has no current user")
+    void nonNumericPrincipalHasNoCurrentUser() {
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JwtUserAuthenticationFilter.UserIdAuthentication("ada"));
+
+        assertNull(helper.getCurrentUserId());
+        assertFalse(helper.isUserAuthenticated());
+    }
 }
