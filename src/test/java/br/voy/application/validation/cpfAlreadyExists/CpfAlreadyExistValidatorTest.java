@@ -1,5 +1,8 @@
 package br.voy.application.validation.cpfAlreadyExists;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import br.voy.UserDatas;
@@ -87,5 +90,23 @@ class CpfAlreadyExistValidatorTest {
 
         // validation
         Assertions.assertFalse(cpfIsValid);
+    }
+
+    @Test
+    @DisplayName("Null CPF is valid and does not query the repository")
+    void nullCpfIsValidAndDoesNotQueryRepository() {
+        var cpfIsValid = cpfAlreadyExistValidator.isValid(null, context);
+
+        Assertions.assertTrue(cpfIsValid);
+        verify(userRepository, never()).findByCpf(any());
+    }
+
+    @Test
+    @DisplayName("Blank CPF is valid and does not query the repository")
+    void blankCpfIsValidAndDoesNotQueryRepository() {
+        var cpfIsValid = cpfAlreadyExistValidator.isValid("   ", context);
+
+        Assertions.assertTrue(cpfIsValid);
+        verify(userRepository, never()).findByCpf(any());
     }
 }

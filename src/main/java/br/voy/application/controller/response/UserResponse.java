@@ -65,8 +65,9 @@ public class UserResponse {
         this.surname = domain.getSurname();
         this.phone = domain.getPhone();
         this.dateBirth = domain.getDateBirth();
-        this.maritalStatus = domain.getMaritalStatus().name();
-        this.sex = domain.getSex().name();
+        this.maritalStatus =
+                domain.getMaritalStatus() == null ? null : domain.getMaritalStatus().name();
+        this.sex = domain.getSex() == null ? null : domain.getSex().name();
         this.city = domain.getCity();
         this.state = domain.getState();
         this.cpf = domain.getCpf();

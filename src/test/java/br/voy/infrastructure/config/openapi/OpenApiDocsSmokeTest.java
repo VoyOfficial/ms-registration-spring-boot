@@ -45,10 +45,26 @@ class OpenApiDocsSmokeTest {
                 .contains("Places")
                 .contains("Users")
                 .contains("API_ACCESS_TOKEN")
+                .contains("X-User-Token")
                 .doesNotContain("User CRUD operations");
 
         assertThat(root.path("components").path("securitySchemes").has("bearerApiAccessToken"))
                 .isTrue();
+        assertThat(root.path("components").path("securitySchemes").has("userJwt")).isTrue();
+        assertThat(
+                        root.path("components")
+                                .path("securitySchemes")
+                                .path("userJwt")
+                                .path("in")
+                                .asText())
+                .isEqualTo("header");
+        assertThat(
+                        root.path("components")
+                                .path("securitySchemes")
+                                .path("userJwt")
+                                .path("name")
+                                .asText())
+                .isEqualTo("X-User-Token");
         assertThat(root.path("security").toString()).contains("bearerApiAccessToken");
 
         JsonNode paths = root.path("paths");
@@ -58,6 +74,9 @@ class OpenApiDocsSmokeTest {
         assertThat(paths.has("/v1/places/search")).isTrue();
         assertThat(paths.has("/v1/users")).isTrue();
         assertThat(paths.has("/v1/users/{userId}")).isTrue();
+        assertThat(paths.has("/v1/auth/login")).isTrue();
+        assertThat(paths.has("/v1/admin/curators")).isTrue();
+        assertThat(paths.has("/v1/curators/places")).isTrue();
 
         JsonNode searchPost = paths.path("/v1/places/search").path("post");
         assertThat(searchPost.isMissingNode()).isFalse();
@@ -122,6 +141,29 @@ class OpenApiDocsSmokeTest {
         JsonNode usersPost = paths.path("/v1/users").path("post");
         assertThat(usersPost.path("responses").path("201").path("headers").has("Location"))
                 .isTrue();
+        assertThat(usersPost.path("responses").has("422")).isTrue();
+        assertThat(usersPost.path("responses").has("409")).isTrue();
+        JsonNode userRequest = schemas.path("UserRequest").path("properties");
+        assertThat(userRequest.has("email")).isTrue();
+        assertThat(userRequest.has("password")).isTrue();
+
+        JsonNode loginPost = paths.path("/v1/auth/login").path("post");
+        assertThat(loginPost.path("responses").has("401")).isTrue();
+        assertThat(loginPost.path("responses").has("422")).isTrue();
+
+        JsonNode adminCuratorsPost = paths.path("/v1/admin/curators").path("post");
+        assertThat(adminCuratorsPost.path("responses").has("401")).isTrue();
+        assertThat(adminCuratorsPost.path("responses").has("403")).isTrue();
+        assertThat(adminCuratorsPost.path("responses").has("422")).isTrue();
+        assertThat(adminCuratorsPost.path("security").toString()).contains("userJwt");
+        assertThat(adminCuratorsPost.path("security").toString()).contains("bearerApiAccessToken");
+
+        JsonNode curatorPlacesPost = paths.path("/v1/curators/places").path("post");
+        assertThat(curatorPlacesPost.path("responses").has("401")).isTrue();
+        assertThat(curatorPlacesPost.path("responses").has("403")).isTrue();
+        assertThat(curatorPlacesPost.path("responses").has("422")).isTrue();
+        assertThat(curatorPlacesPost.path("security").toString()).contains("userJwt");
+        assertThat(curatorPlacesPost.path("security").toString()).contains("bearerApiAccessToken");
 
         JsonNode nearbyGet = paths.path("/v1/places").path("get");
         assertThat(nearbyGet.path("responses").path("204").path("description").asText())

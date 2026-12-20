@@ -2,6 +2,9 @@ package br.voy.application.advice;
 
 import br.voy.application.controller.response.DefaultResponse;
 import br.voy.domain.exception.CityDifferentPlaceRecommendationException;
+import br.voy.domain.exception.EmailAlreadyExistsException;
+import br.voy.domain.exception.ForbiddenException;
+import br.voy.domain.exception.InvalidCredentialsException;
 import br.voy.domain.exception.InvalidUserException;
 import br.voy.domain.exception.PlaceAlreadyExistsException;
 import br.voy.domain.exception.PlacePageSizeExceededException;
@@ -9,6 +12,7 @@ import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.exception.RecommendedPlacesNotFoundException;
 import br.voy.domain.exception.SponsorshipNotEligibleException;
 import br.voy.domain.exception.StandardError;
+import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.exception.UserNotFoundException;
 import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
 import br.voy.domain.exception.googlePlaces.NearbyPlacesZeroResultsApiClientException;
@@ -22,6 +26,7 @@ import br.voy.domain.exception.googlePlaces.UnknownErrorApiClientException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import javax.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -41,6 +46,9 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 @ControllerAdvice
 public class ExceptionHandlerAdvice {
+
+    private static final Set<String> UNPROCESSABLE_VALIDATION_PATHS =
+            Set.of("/v1/auth/login", "/v1/users", "/v1/admin/curators", "/v1/curators/places");
 
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
 
@@ -64,7 +72,10 @@ public class ExceptionHandlerAdvice {
                             errors.put(fieldError.getField(), message);
                         });
 
-        var httpStatus = HttpStatus.BAD_REQUEST;
+        var httpStatus =
+                usesUnprocessableValidation(request)
+                        ? HttpStatus.UNPROCESSABLE_ENTITY
+                        : HttpStatus.BAD_REQUEST;
 
         var standardError =
                 StandardError.builder()
@@ -77,6 +88,61 @@ public class ExceptionHandlerAdvice {
                         .build();
 
         return ResponseEntity.status(httpStatus).body(standardError);
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<StandardError> handleInvalidCredentials(HttpServletRequest request) {
+        return keyedAuthError(
+                request,
+                HttpStatus.UNAUTHORIZED,
+                "Unauthorized",
+                InvalidCredentialsException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(UnauthenticatedException.class)
+    public ResponseEntity<StandardError> handleUnauthenticated(HttpServletRequest request) {
+        return keyedAuthError(
+                request,
+                HttpStatus.UNAUTHORIZED,
+                "Unauthorized",
+                UnauthenticatedException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<StandardError> handleForbidden(HttpServletRequest request) {
+        return keyedAuthError(
+                request, HttpStatus.FORBIDDEN, "Forbidden", ForbiddenException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(EmailAlreadyExistsException.class)
+    public ResponseEntity<StandardError> handleEmailAlreadyExists(HttpServletRequest request) {
+        return keyedAuthError(
+                request, HttpStatus.CONFLICT, "Conflict", EmailAlreadyExistsException.MESSAGE_KEY);
+    }
+
+    private boolean usesUnprocessableValidation(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        if (path.startsWith("/api/registration")) {
+            path = path.substring("/api/registration".length());
+        }
+        return UNPROCESSABLE_VALIDATION_PATHS.contains(path);
+    }
+
+    private ResponseEntity<StandardError> keyedAuthError(
+            HttpServletRequest request, HttpStatus status, String error, String messageKey) {
+        String message =
+                messageSource.getMessage(
+                        messageKey, null, messageKey, LocaleContextHolder.getLocale());
+        StandardError payload =
+                StandardError.builder()
+                        .timestamp(Instant.now())
+                        .status(status.value())
+                        .error(error)
+                        .message(message)
+                        .path(request.getRequestURI())
+                        .errors(new HashMap<>())
+                        .build();
+        return ResponseEntity.status(status).body(payload);
     }
 
     @ExceptionHandler(InvalidUserException.class)

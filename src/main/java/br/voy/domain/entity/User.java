@@ -23,4 +23,9 @@ public class User {
     private String state;
     private String cpf;
     private String occupation;
+    private String email;
+
+    @EqualsAndHashCode.Exclude private String password;
+
+    @EqualsAndHashCode.Exclude private String passwordHash;
 }

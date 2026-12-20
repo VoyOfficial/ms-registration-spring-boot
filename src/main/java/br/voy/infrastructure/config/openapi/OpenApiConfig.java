@@ -16,6 +16,8 @@ public class OpenApiConfig {
 
     public static final String API_ACCESS_TOKEN_SCHEME = "bearerApiAccessToken";
 
+    public static final String USER_TOKEN_SCHEME = "userJwt";
+
     @Bean
     public GroupedOpenApi groupedOpenApi() {
 
@@ -35,7 +37,8 @@ public class OpenApiConfig {
                 "Voy registration API for mobile integration: Users, Places (nearby, details,"
                         + " recommendations) and sponsored place registry. When"
                         + " REQUIRE_API_TOKEN=true, send Authorization: Bearer"
-                        + " <API_ACCESS_TOKEN> on /v1/**.";
+                        + " <API_ACCESS_TOKEN> on /v1/**. The user JWT goes in"
+                        + " X-User-Token.";
         var version = "0.0.1";
 
         var contact = new Contact().name("VoyOfficial").url("https://github.com/VoyOfficial");
@@ -55,6 +58,13 @@ public class OpenApiConfig {
                                 "Shared service token from API_ACCESS_TOKEN. Required when"
                                         + " REQUIRE_API_TOKEN=true.");
 
+        SecurityScheme userTokenScheme =
+                new SecurityScheme()
+                        .type(SecurityScheme.Type.APIKEY)
+                        .in(SecurityScheme.In.HEADER)
+                        .name("X-User-Token")
+                        .description("User JWT issued by POST /v1/auth/login.");
+
         return new OpenAPI()
                 .info(
                         new Info()
@@ -64,7 +74,9 @@ public class OpenApiConfig {
                                 .contact(contact)
                                 .license(license))
                 .components(
-                        new Components().addSecuritySchemes(API_ACCESS_TOKEN_SCHEME, bearerScheme))
+                        new Components()
+                                .addSecuritySchemes(API_ACCESS_TOKEN_SCHEME, bearerScheme)
+                                .addSecuritySchemes(USER_TOKEN_SCHEME, userTokenScheme))
                 .addSecurityItem(new SecurityRequirement().addList(API_ACCESS_TOKEN_SCHEME));
     }
 }

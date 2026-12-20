@@ -22,6 +22,10 @@ public class CpfAlreadyExistValidator implements ConstraintValidator<CpfAlreadyE
     @Override
     public boolean isValid(String cpfField, ConstraintValidatorContext constraintValidatorContext) {
 
+        if (cpfField == null || cpfField.isBlank()) {
+            return true;
+        }
+
         Optional<User> userExists = userRepository.findByCpf(cpfField);
 
         return userExists.isEmpty();

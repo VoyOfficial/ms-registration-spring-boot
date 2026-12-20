@@ -48,8 +48,12 @@ public class UserController {
             headers =
                     @Header(name = "Location", description = "Url to access the created resource"))
     @ApiResponse(
-            responseCode = "400",
-            description = "Bad Request",
+            responseCode = "409",
+            description = "error.auth.email.already.exists",
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "Invalid signup payload",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
             responseCode = "500",
@@ -64,7 +68,7 @@ public class UserController {
                     UserRequest request,
             UriComponentsBuilder uriBuilder) {
 
-        logger.info("USER CONTROLLER - REGISTRY - User: {}", request.getName());
+        logger.info("USER CONTROLLER - REGISTRY");
 
         var userId = userRegistryService.registry(request.toDomain());
 
@@ -104,7 +108,7 @@ public class UserController {
 
         var userDomain = getUserService.getUserById(userId);
 
-        logger.info("USER CONTROLLER - USER FOUND - User: {}", userDomain);
+        logger.info("USER CONTROLLER - USER FOUND - UserId: {}", userId);
 
         var response = new UserResponse(userDomain);
 

@@ -12,6 +12,7 @@ import javax.persistence.Enumerated;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
+import javax.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -21,6 +22,7 @@ import org.hibernate.annotations.Type;
 import org.hibernate.annotations.TypeDef;
 
 @Entity(name = "user")
+@Table(name = "\"user\"", schema = "registration")
 @Getter
 @Builder
 @EqualsAndHashCode(callSuper = false)
@@ -41,18 +43,22 @@ public class UserModel extends AbstractModel {
 
     @Enumerated(EnumType.STRING)
     @Type(type = "sex_enum")
-    @Column(name = "sex", nullable = false)
+    @Column(name = "sex")
     private SexEnum sex;
 
     @Enumerated(EnumType.STRING)
     @Type(type = "marital_status_enum")
-    @Column(name = "marital_status", nullable = false)
+    @Column(name = "marital_status")
     private MaritalStatusEnum maritalStatus;
 
     private String city;
     private String state;
     private String cpf;
     private String occupation;
+    private String email;
+
+    @Column(name = "password_hash")
+    private String passwordHash;
 
     public UserModel(User userDomain) {
 
@@ -67,6 +73,8 @@ public class UserModel extends AbstractModel {
         this.state = userDomain.getState();
         this.cpf = userDomain.getCpf();
         this.occupation = userDomain.getOccupation();
+        this.email = userDomain.getEmail();
+        this.passwordHash = userDomain.getPasswordHash();
     }
 
     @Override
@@ -84,6 +92,8 @@ public class UserModel extends AbstractModel {
                 .state(state)
                 .cpf(cpf)
                 .occupation(occupation)
+                .email(email)
+                .passwordHash(passwordHash)
                 .build();
     }
 }

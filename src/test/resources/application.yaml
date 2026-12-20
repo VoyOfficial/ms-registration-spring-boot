@@ -61,7 +61,6 @@ spring:
       ddl-auto: update
     open-in-view: true
     show-sql: false
-  # flyway — keep disabled for tests; also neutralize main's postgres flyway.url
   flyway:
     enabled: false
     url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;INIT=CREATE SCHEMA IF NOT EXISTS REGISTRATION
@@ -93,6 +92,14 @@ voy:
       secret-key: ${PAGINATION_SECRET_KEY:voy-pagination-secret-test-2024}
     require-api-token: false
     api-access-token: ""
+    jwt:
+      hmac-secret: voy-jwt-hmac-secret-test-32bytes
+      ttl: 1h
+      issuer: voy-ms-registration
+      audience: voy-app
+    admin:
+      email: ""
+      initial-password: ""
 
 # Messages
 # Default Messages to Custom Annotations

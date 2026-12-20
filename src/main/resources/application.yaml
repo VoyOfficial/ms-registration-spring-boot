@@ -58,12 +58,6 @@ spring:
     password: ${DATABASE_PASSWORD:password}
     locations: classpath:db/migration
 
-logging:
-  level:
-    org.hibernate: DEBUG
-    org.hibernate.SQL: DEBUG
-    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
-
   # JPA
   jpa:
     properties:
@@ -75,6 +69,13 @@ logging:
       ddl-auto: update
     open-in-view: true
     show-sql: false
+
+logging:
+  level:
+    org.hibernate: WARN
+    org.hibernate.SQL: WARN
+    org.hibernate.type.descriptor.sql.BasicBinder: WARN
+
 
 springdoc:
   packages-to-scan: br.voy.application.controller
@@ -102,6 +103,14 @@ voy:
     # Shared secret for /v1/** (Authorization: Bearer). Enable on public hosts (Render).
     require-api-token: ${REQUIRE_API_TOKEN:false}
     api-access-token: ${API_ACCESS_TOKEN:}
+    jwt:
+      hmac-secret: ${JWT_HMAC_SECRET:}
+      ttl: ${JWT_TTL:1h}
+      issuer: voy-ms-registration
+      audience: voy-app
+    admin:
+      email: ${ADMIN_EMAIL:}
+      initial-password: ${ADMIN_INITIAL_PASSWORD:}
 
 # Messages
 # Default Messages to Custom Annotations

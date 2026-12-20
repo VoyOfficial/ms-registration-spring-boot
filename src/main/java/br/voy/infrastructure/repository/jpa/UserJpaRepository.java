@@ -9,4 +9,6 @@ import org.springframework.stereotype.Repository;
 public interface UserJpaRepository extends JpaRepository<UserModel, Long> {
 
     Optional<UserModel> findByCpf(String cpf);
+
+    Optional<UserModel> findByEmail(String email);
 }
