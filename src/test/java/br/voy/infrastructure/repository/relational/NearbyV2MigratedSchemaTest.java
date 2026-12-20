@@ -31,6 +31,7 @@ import br.voy.domain.service.LocalScoreCalculator;
 import br.voy.domain.service.OpenDataIngestionService;
 import br.voy.domain.service.PlaceDedupResolveService;
 import br.voy.domain.service.PlacePersistService;
+import br.voy.domain.service.RecommendationSeedPolicy;
 import br.voy.infrastructure.job.GoogleRevalidationJob;
 import br.voy.infrastructure.job.LocalScoreRecomputeJob;
 import java.time.LocalDateTime;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -72,9 +74,21 @@ class NearbyV2MigratedSchemaTest {
     @Autowired private DiscoverPlacesService discoverPlacesService;
     @Autowired private CoverageReportService coverageReportService;
     @Autowired private PlacePersistService placePersistService;
+    @Autowired private Environment environment;
+    @Autowired private RecommendationSeedPolicy recommendationSeedPolicy;
 
     @MockBean private GooglePlacesPort googlePlacesPort;
     @MockBean private CurrentUserPort currentUserPort;
+
+    @Test
+    @DisplayName("LocalScore and recommendation seed bind under voy.places")
+    void placesConfigBinds() {
+        assertEquals("0.65", environment.getProperty("voy.places.local-score.active-weight"));
+        assertEquals("800", environment.getProperty("voy.places.local-score.hotspot-d0-meters"));
+        assertEquals("false", environment.getProperty("voy.places.recommendations.seed.enabled"));
+        assertEquals("0.8", environment.getProperty("voy.places.recommendations.seed.min-score"));
+        assertEquals(Boolean.FALSE, recommendationSeedPolicy.isEnabled());
+    }
 
     @Test
     @DisplayName("Open-data ingest persists address and destination on the migrated place table")

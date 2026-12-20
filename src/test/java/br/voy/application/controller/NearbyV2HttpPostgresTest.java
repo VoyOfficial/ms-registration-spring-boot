@@ -166,7 +166,7 @@ class NearbyV2HttpPostgresTest {
     @Test
     @DisplayName("Tripadvisor failure still returns 200 with database rows")
     void tripadvisorFailureKeepsDatabasePage() throws Exception {
-        insertPlace("Db Only", -29.378, -50.875, true, false, 0.7);
+        insertPlace("Db Only", -29.512, -50.988, true, false, 0.7);
         jdbcTemplate.update(
                 "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
         when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
@@ -177,8 +177,8 @@ class NearbyV2HttpPostgresTest {
                                                 .name("Google Extra")
                                                 .googlePlaceId("ChIJ-http-fallback")
                                                 .tripadvisorLocationId("d999")
-                                                .latitude(-29.378)
-                                                .longitude(-50.875)
+                                                .latitude(-29.512)
+                                                .longitude(-50.988)
                                                 .visibility(PlaceVisibility.PUBLISHED)
                                                 .build()),
                                 null));
@@ -186,8 +186,9 @@ class NearbyV2HttpPostgresTest {
 
         mockMvc.perform(
                         get("/v1/places/discover")
-                                .param("latitude", "-29.378")
-                                .param("longitude", "-50.875"))
+                                .param("latitude", "-29.512")
+                                .param("longitude", "-50.988")
+                                .param("radius", "800"))
                 .andExpect(status().isOk())
                 .andExpect(
                         jsonPath("$.places[*].name")
@@ -270,6 +271,54 @@ class NearbyV2HttpPostgresTest {
                                 .content(
                                         "{\"name\":\"No Row Cafe\",\"latitude\":-29.37,\"longitude\":-50.87}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Pending review stays hidden from nearby, discover and recommendations")
+    void pendingReviewHiddenFromPublicLists() throws Exception {
+        insertPlace("Visible Neighbor", -29.505, -50.995, true, false, 0.9);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place "
+                        + "(name, address, latitude, longitude, origin, is_local, em_observacao, visibility, destination_id) "
+                        + "VALUES ('Hidden Review', 'Rua', -29.505, -50.995, 'OSM', FALSE, FALSE, 'PENDING_REVIEW', "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))");
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.505")
+                                .param("longitude", "-50.995")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Visible Neighbor")))
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem("Hidden Review"))));
+        mockMvc.perform(
+                        get("/v1/places")
+                                .param("latitude", "-29.505")
+                                .param("longitude", "-50.995")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem("Hidden Review"))));
+        mockMvc.perform(
+                        get("/v1/places/recommendations")
+                                .param("latitude", "-29.378")
+                                .param("longitude", "-50.875")
+                                .param("pageSize", "20"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem("Hidden Review"))));
     }
 
     @Test

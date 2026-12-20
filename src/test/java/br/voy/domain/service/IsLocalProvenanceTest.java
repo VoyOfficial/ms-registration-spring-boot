@@ -20,7 +20,9 @@ class IsLocalProvenanceTest {
                             path -> {
                                 try {
                                     String source = Files.readString(path);
-                                    if (source.contains(".local(true)")) {
+                                    if (source.contains(".local(true)")
+                                            || source.contains("setLocal(true)")
+                                            || source.contains("setLocal(Boolean.TRUE)")) {
                                         assertTrue(
                                                 path.toString().endsWith("CurationService.java"),
                                                 path.toString());
