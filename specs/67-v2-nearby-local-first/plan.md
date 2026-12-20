@@ -28,7 +28,7 @@ Verdade desejada na V2 (decisões do comentário `7654957975`):
 4. Página incompleta ⇒ **último recurso**: `GoogleFallbackService` consome quota do destino (`DestinationQuotaPort`); chama Google primeiro, Tripadvisor só para nota (*score-only*, transitório); resultado passa pelas exclusões duras, é marcado como `lastResort` (transparente), persistido com `expires_at`. **Falha, timeout ou quota estourada ⇒ devolve só o que o banco tem** (200, sem erro).
 5. Respostas: itens ⇒ **200** `NearbyPlacesResponse`; zero itens na 1ª página ⇒ **204**; token inválido ⇒ erro já mapeado em `InvalidPaginationTokenException`; parâmetros inválidos ⇒ **400**; raio acima do limite ⇒ erro já existente de range.
 6. **Curador** (autenticado) → `POST /v1/curators/places` ⇒ cria/vincula lugar com prova local ⇒ `is_local=true` ⇒ recalcula LocalScore. Sem login ⇒ **401**; usuário sem papel de curador ⇒ **403**.
-7. **Jobs em lote** (fora do request): `OpenDataSyncJob` (OSM + FSQ OS), `CadasturSyncJob`, `EntityResolutionJob`, `LocalScoreRecomputeJob`, `GoogleRevalidationJob` (mensal, stale-while-revalidate).
+7. **Jobs em lote** (fora do request): os 7 jobs (`OpenDataSyncJob`, `CadasturSyncJob`, `EntityResolutionJob`, `DestinationBackfillJob`, `LocalScoreRecomputeJob`, `CoverageReportJob`, `GoogleRevalidationJob`) disparam por `@Scheduled` atrás de `voy.jobs.enabled` / `VOY_JOBS_ENABLED` (default desligado, ligado só em produção) com crons configuráveis.
 8. **Recomendações**: `GET /v1/places/recommendations` ⇒ patrocinados ativos (ranking, nulos por último, depois distância); com seed V2.1 ligada e poucos patrocinados, completa com LocalScore > 0,8 rotulado *Voy!-recommended*.
 
 ## Impact
@@ -77,9 +77,9 @@ Propriedades novas (`voy.places.*`): `v2.default-radius-meters=10000`, `v2.desti
 # Fases em ordem de implementação
 
 Regra de camadas (ArchUnit, `ArchitectureFitnessTest`): `domain` não depende de `infrastructure`, `application`, JPA nem Spring Web; `application` não depende de `infrastructure`. Toda fase termina com `./mvnw test -Dtest=ArchitectureFitnessTest` verde.
-Migrations: última existente em `develop` é **V22** (não existe V18). As novas começam em **V23**.
+Migrations: `develop` já tem V23–V25 (login, papéis e curador). As migrations desta feature começam em **V26**.
 
-## Fase 1 — Esquema e herança dos dados da V1 (V23, V24, V25)
+## Fase 1 — Esquema e herança dos dados da V1 (V26, V27, V28)
 
 ```gherkin
 # language: pt
@@ -89,30 +89,30 @@ Funcionalidade: Proveniência e herança dos lugares da V1
   Quero origem, vínculos externos, is_local e TTL do Google na tabela place
 
   Contexto:
-    Dado o banco com as migrations até V22 aplicadas
+    Dado o banco com as migrations até V25 aplicadas
     E existem lugares da V1 em registration.place originados do Google
 
   Cenário: Herdar todas as linhas da V1 marcadas com origem Google
-    Quando a migration V23 é aplicada
+    Quando a migration V26 é aplicada
     Então toda linha existente em place tem origin = "GOOGLE"
     E nenhuma linha foi apagada nem teve google_place_id alterado
     E is_local = false e em_observacao = false nas linhas herdadas
     E a contagem de linhas antes e depois da migration é idêntica
 
   Cenário: Linhas herdadas já nascem como "stale" para a revalidação mensal
-    Quando a migration V23 é aplicada
+    Quando a migration V26 é aplicada
     Então google_synced_at é a created_date da linha (ou nulo se não houver)
     E google_expires_at é google_synced_at + 30 dias (nulo conta como expirado)
     E nenhuma linha é removida por estar expirada
 
   Cenário: Visibilidade padrão é publicada
-    Quando a migration V23 é aplicada
+    Quando a migration V26 é aplicada
     Então toda linha tem visibility = "PUBLISHED"
 
 Funcionalidade: Vínculos externos por fonte (place_source_link)
   Cenário: Backfill dos IDs do Google como vínculos
     Dado uma linha de place com google_place_id "ChIJ-abc"
-    Quando a migration V24 é aplicada
+    Quando a migration V27 é aplicada
     Então existe um place_source_link (source="GOOGLE", external_id="ChIJ-abc", place_id=<id>)
     E google_place_id continua preenchido em place (compatibilidade com a V1)
 
@@ -128,7 +128,7 @@ Funcionalidade: Vínculos externos por fonte (place_source_link)
 
 Funcionalidade: Destinos, quota e hotspots (configuração)
   Cenário: Tabelas de destino e quota existem com os parâmetros de lançamento
-    Quando a migration V25 é aplicada
+    Quando a migration V28 é aplicada
     Então existem destination, destination_quota, destination_peak_period, google_call_usage e tourist_hotspot
     E destination tem buffer_km (default 3) e default_radius_km (default 10)
     E destination_quota tem daily_google_calls e peak_multiplier (entre 2.5 e 3.0)
@@ -136,9 +136,9 @@ Funcionalidade: Destinos, quota e hotspots (configuração)
 ```
 
 **Landing**
-- `src/main/resources/db/migration/V23__v2_place_provenance.sql`: `origin` (OSM, FSQ_OS, CADASTUR, CURATOR, GOOGLE; backfill `GOOGLE` + `NOT NULL`), `is_local BOOLEAN NOT NULL DEFAULT FALSE`, `em_observacao BOOLEAN NOT NULL DEFAULT FALSE`, `visibility` (PUBLISHED | PENDING_REVIEW), `merged_into_id` (auto-referência), `category`, `is_chain`, `destination_id` (nulo), `google_synced_at`, `google_expires_at`, `expires_at` (lugares de último recurso). Colunas de coordenada e `google_place_id` seguem como estão.
-- `V24__create_place_source_link.sql`: `place_source_link(id, place_id FK, source, external_id, confidence, linked_at, UNIQUE(source, external_id))` + backfill GOOGLE.
-- `V25__create_destination_quota_hotspot.sql`: `destination` (slug, nome, centroide, `polygon_geojson`, `buffer_km`, `default_radius_km`, `coverage_verified_at`), `destination_quota`, `destination_peak_period`, `google_call_usage`, `tourist_hotspot` (destino, nome, lat/lon, raio, peso).
+- `src/main/resources/db/migration/V26__v2_place_provenance.sql`: `origin` (OSM, FSQ_OS, CADASTUR, CURATOR, GOOGLE; backfill `GOOGLE` + `NOT NULL`), `is_local BOOLEAN NOT NULL DEFAULT FALSE`, `em_observacao BOOLEAN NOT NULL DEFAULT FALSE`, `visibility` (PUBLISHED | PENDING_REVIEW), `merged_into_id` (auto-referência), `category`, `is_chain`, `destination_id` (nulo), `google_synced_at`, `google_expires_at`, `expires_at` (lugares de último recurso). Colunas de coordenada e `google_place_id` seguem como estão.
+- `V27__create_place_source_link.sql`: `place_source_link(id, place_id FK, source, external_id, confidence, linked_at, UNIQUE(source, external_id))` + backfill GOOGLE.
+- `V28__create_destination_quota_hotspot.sql`: `destination` (slug, nome, centroide, `polygon_geojson`, `buffer_km`, `default_radius_km`, `coverage_verified_at`), `destination_quota`, `destination_peak_period`, `google_call_usage`, `tourist_hotspot` (destino, nome, lat/lon, raio, peso).
 - `domain/entity`: `Place` (+ `origin`, `isLocal`, `inObservation`, `visibility`, TTL), enums `PlaceOrigin`, `PlaceVisibility`, `SourceLink`, `Destination`, `DestinationQuota`.
 - `domain/repository`: `PlaceSourceLinkRepository`, `DestinationRepository`.
 - `infrastructure/model` + `jpa` + `relational`: `PlaceModel` (colunas novas + construtor/`toDomain`), `PlaceSourceLinkModel`, `DestinationModel`, repositórios JPA/Relational correspondentes.
@@ -146,7 +146,7 @@ Funcionalidade: Destinos, quota e hotspots (configuração)
 
 ---
 
-## Fase 2 — Ingestão da base aberta e resolução de entidades (V26)
+## Fase 2 — Ingestão da base aberta e resolução de entidades (V29)
 
 ```gherkin
 # language: pt
@@ -226,24 +226,24 @@ Funcionalidade: Resolução de entidades (deduplicação)
 ```
 
 **Landing**
-- `V26__create_place_dedup_candidate.sql`: `place_dedup_candidate(id, place_a_id, place_b_id, score, state, created_at, resolved_by, resolved_at, UNIQUE(least, greatest))`.
+- `V29__create_place_dedup_candidate.sql`: `place_dedup_candidate(id, place_a_id, place_b_id, score, state, created_at, resolved_by, resolved_at, UNIQUE(least, greatest))`.
 - `domain/ports`: `OpenDataSourcePort` (OSM, FSQ OS, Cadastur, lê por polígono); `domain/repository`: `DedupCandidateRepository`.
 - `domain/service`: `EntityResolutionService` (score = similaridade de nome normalizado + distância + categoria; pesos em config, limiares `0,85`/`0,65`), `OpenDataIngestionService`, `PlaceDedupResolveUseCase`. Um normalizador de nome novo em `domain` (o `SponsorKeyNormalizer` fica em `infrastructure` e não pode ser usado pelo domain).
 - `domain/service/PlacePersistService` / `PlaceEnrichmentService`: upsert por vínculo; enriquecimento preserva `origin`.
-- `infrastructure/ingestion`: adapters `OsmExtractAdapter`, `FsqOsPlacesAdapter`, `CadasturAdapter` (arquivo/dump; sem chamar API paga); `jobs/OpenDataSyncJob`, `CadasturSyncJob`, `EntityResolutionJob` executados em lote (profile `job`, disparo externo/cron; o repo ainda não tem scheduler).
+- `infrastructure/ingestion`: adapters `OsmExtractAdapter`, `FsqOsPlacesAdapter`, `CadasturAdapter` (arquivo/dump; sem chamar API paga); `jobs/OpenDataSyncJob`, `CadasturSyncJob`, `EntityResolutionJob` com `@Scheduled` atrás de `VOY_JOBS_ENABLED`.
 - `application/controller`: `PlaceDedupAdminController` + request/response; OpenAPI.
 - Testes: `EntityResolutionServiceTest` (tabela de limiares, incluindo 0,85/0,84/0,65/0,64), `OpenDataIngestionServiceTest` (idempotência, fora do polígono), IT de visibilidade (par oculto nas 3 listas), `ArchitectureFitnessTest`.
 
 ---
 
-## Fase 3 — Curadores: login, semente de 4 e último recurso (V27, V31)
+## Fase 3 — Curadores: login e último recurso (V25 no develop)
 
 ```gherkin
 # language: pt
 Funcionalidade: Curadoria como prova de "lugar local"
   Contexto:
-    Dado a tabela curator com 4 curadores ativos semeados para o lançamento (ids 101 a 104)
-    E o dono do projeto disse que só pode contar com esses quatro, inclusive ele
+    Dado a tabela curator (V25 do login) sem seed de lançamento
+    E o admin cria curadores pelo endpoint `POST /v1/admin/curators`
     E cada curador é um usuário existente em registration.user
 
   Cenário: Curador autenticado indica um lugar
@@ -278,15 +278,14 @@ Funcionalidade: Curadoria como prova de "lugar local"
 ```
 
 **Landing**
-- `V27__create_curator.sql`: `curator(id, user_id FK registration.user UNIQUE, active, created_at)`, `place_curation(id, place_id, curator_id, verdict, note, created_at)`.
-- `V31__seed_launch_curators.sql`: usuários 101–104 e as linhas em `curator`. São 4, não 8, porque o dono só pode contar com esses, inclusive ele. Dados pessoais que não foram informados ficam como placeholder.
+- Reuso de `V25__curator.sql` do login: `curator` e `place_curation`. Sem seed de lançamento; o admin cria curadores em `POST /v1/admin/curators`.
 - `domain`: `Curator`, `PlaceCuration`, `CuratorRepository`, `CurationService` / `CurationUseCase` (usa `CurrentUserPort`), exceções `CuratorNotAuthorizedException`.
 - `infrastructure`: models/JPA/Relational de curator; `application`: `CuratorPlaceController` + `CuratorPlaceRequest`; `ExceptionHandlerAdvice` (401/403/409); `messages*.properties`.
 - Testes: `CurationServiceTest`, `CuratorPlaceControllerTest` (201/401/403/409), IT de recálculo ao curar, `ArchitectureFitnessTest`.
 
 ---
 
-## Fase 4 — LocalScore, exclusões duras e ordenação (V28)
+## Fase 4 — LocalScore, exclusões duras e ordenação (V30)
 
 Fórmula de seis sinais: `LocalScore = 0,30·curator + 0,25·localShare + 0,15·hotspot + 0,10·saves + 0,10·hidden + 0,10·value`, cada sinal em [0,1]. **No MVP `localShare` e `saves` valem 0 e ficam inativos (first-party fora do MVP).** `hotspot` = `1 − e^(−d/d0)` (d = distância ao ponto turístico mais próximo de `tourist_hotspot`; `d0` ≈ 800 m, em config, conforme Proposta de arquitetura no Notion). **Nenhum sinal persistido é derivado de dado do Google ou do Tripadvisor.**
 
@@ -354,7 +353,7 @@ Funcionalidade: Ordenação "próximos" = distância como filtro + relevância l
 ```
 
 **Landing**
-- `V28__add_local_score.sql`: `local_score NUMERIC(4,3)`, `local_score_signals JSONB`, `local_score_updated_at`, índices por (`visibility`, `latitude`, `longitude`).
+- `V30__add_local_score.sql`: `local_score NUMERIC(4,3)`, `local_score_signals JSONB`, `local_score_updated_at`, índices por (`visibility`, `latitude`, `longitude`).
 - `domain/service`: `LocalScoreCalculator` (pesos e `d0` em config), `HardExclusionPolicy` (conjunto único de regras reaproveitado por todas as listas), ordenação em `LocalRelevanceComparator`.
 - `domain/service/GetNearbyPlacesService` (V1) e `GetRecommendedPlacesService`: só chamam `HardExclusionPolicy` (sem mexer em paginação/raio).
 - `PlaceRepository` / JPA / Relational: queries por raio já filtrando `visibility = 'PUBLISHED'` e `merged_into_id IS NULL`; `jobs/LocalScoreRecomputeJob`.
@@ -362,7 +361,7 @@ Funcionalidade: Ordenação "próximos" = distância como filtro + relevância l
 
 ---
 
-## Fase 5 — Discover, quota por destino, fallback Google/Tripadvisor e revalidação mensal (V29)
+## Fase 5 — Discover, quota por destino, fallback Google/Tripadvisor e revalidação mensal (V31, V32)
 
 ```gherkin
 # language: pt
@@ -391,7 +390,7 @@ Funcionalidade: GET /v1/places/discover lê primeiro da base própria
 
 Funcionalidade: Quota diária do Google por destino
   Cenário: Config inicial de Gramado/Canela
-    Dado a migration V29 aplicada
+    Dado a migration V31 aplicada
     Então destination_quota de "gramado-canela" tem daily_google_calls = 150 e peak_multiplier = 2.5
     E em período de pico o teto efetivo é 375 (2,5×) e nunca passa de 450 (3×)
 
@@ -457,7 +456,8 @@ Funcionalidade: TTL de 30 dias e revalidação mensal sem deleção
 ```
 
 **Landing**
-- `V29__seed_destination_quota_gramado_canela.sql`: destino `gramado-canela` + `destination_quota(150, 2.5)` + períodos de pico (dezembro/Natal Luz, julho, feriados prolongados) em `destination_peak_period`.
+- `V31__seed_destination_quota_gramado_canela.sql`: destino `gramado-canela` + `destination_quota(150, 2.5)` + períodos de pico (dezembro/Natal Luz, julho, feriados prolongados) em `destination_peak_period`.
+- `V32__backfill_place_destination.sql`: preenche `destination_id` das linhas já gravadas.
 - `domain/usecase`: `DiscoverPlacesUseCase`; `domain/service`: `DiscoverPlacesService`, `GoogleFallbackService` (ordem Google → Tripadvisor score-only, timeout configurável, try/catch que sempre cai para o banco), `GoogleRevalidationService`, `DestinationResolver` (polígono + buffer).
 - `domain/ports`: `DestinationQuotaPort` (`tryConsume(destinationId, date)` atômico), `TripadvisorPort`; `GooglePlacesPort` já tem o necessário.
 - `infrastructure`: `JpaDestinationQuotaAdapter` (`INSERT … ON CONFLICT DO UPDATE … WHERE calls < limite RETURNING`), `TripadvisorApiClient` + adapter (+ mock), `jobs/GoogleRevalidationJob`.
@@ -535,7 +535,7 @@ Funcionalidade: Verificação de cobertura antes de lançar cada destino
 
 ## Criteria (cada item vira um check em `/speckit.lean-checks`)
 
-1. V23–V29 aplicam sobre V22 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
+1. V26–V32 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
 2. `place_source_link` é única por (source, external_id); IDs do Google existentes viram vínculos; Tripadvisor guarda só o Location ID.
 3. `is_local` é campo dedicado em `place`; só vira `true` por prova de curador (first-party fora do MVP).
 4. OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.
@@ -545,11 +545,12 @@ Funcionalidade: Verificação de cobertura antes de lançar cada destino
 8. TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar.
 9. Página incompleta dispara o Google (primeiro) e o Tripadvisor (só nota); falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras e é persistido com expiração.
 10. Quota por destino em tabela: Gramado/Canela 150/dia, pico 2,5×–3× (375–450), consumo atômico; destino sem quota não chama o Google.
-11. Curador exige login (401/403); 4 curadores semeados (101–104; o dono só pode contar com esses, inclusive ele); curadoria registrada em `place_curation`.
+11. Curador exige login (401/403); curadores nascem pelo endpoint de admin, sem seed; curadoria registrada em `place_curation`.
 12. Raio padrão da V2 = 10 km; buffer de 3 km no polígono do destino; a V1 mantém 5 km e sua paginação.
 13. `/recommendations` só devolve patrocinados com a flag desligada; com a flag ligada, completa com `local_score > 0,8` rotulado `VOY_RECOMMENDED`; orgânicos ficam em `/discover`.
 14. Amostra de cobertura registrada (`coverage_verified_at`) antes de habilitar fallback/seed em cada destino; nenhum código de produção de `domain` referencia Gramado/Canela.
 15. `./mvnw test -Dtest=ArchitectureFitnessTest` e `ApiDocumentationValidatorTest` verdes; OpenAPI documenta os endpoints novos.
+16. Os 7 jobs de lote (`OpenDataSyncJob`, `CadasturSyncJob`, `EntityResolutionJob`, `LocalScoreRecomputeJob`, `GoogleRevalidationJob`, `CoverageReportJob`, `DestinationBackfillJob`) disparam por `@Scheduled` atrás de `voy.jobs.enabled` / `VOY_JOBS_ENABLED`, default desligado, ligado só em produção, com crons configuráveis.
 
 ## Fora do escopo
 Dados first-party (saves, check-ins, avaliações próprias), sinais `localShare`/`saves` ativos, mudança da V1 em produção, app mobile, UI de curadoria, patrocínio dentro de `/discover`, revisão jurídica dos termos do Google (apenas a regra de não derivar/persistir features).
@@ -560,11 +561,11 @@ Dados first-party (saves, check-ins, avaliações próprias), sinais `localShare
 3. **Par em revisão manual:** o plano oculta o registro recém-ingerido e **não despublica** lugar já publicado do par. Confirmar.
 4. **Buffer de 3 km:** interpretado como "o usuário/lugar dentro de polígono + 3 km pertence ao destino" (quota, TTL, cobertura). Se também deve limitar a lista de próximos, é só adicionar o filtro no `DiscoverPlacesService`.
 5. **Polígono sem PostGIS:** o `pom.xml` não tem PostGIS/JTS; o plano guarda GeoJSON e faz ponto-no-polígono + buffer em Java puro. Trocar por PostGIS se o banco de produção já tiver a extensão.
-6. **Agendamento dos jobs:** o repo não tem scheduler; o plano usa execução em lote (profile `job`) disparada por cron externo.
+6. **Agendamento dos jobs:** decidido em 20/12 — `@Scheduled` no próprio serviço, flag `VOY_JOBS_ENABLED` default off, crons configuráveis.
 7. **Pesos do score de dedup** (nome/distância/categoria) e do sinal `curator` (hoje 1 com ao menos uma indicação `LOCAL`) ficam em config e precisam de calibração na amostra de cobertura.
 8. **Login do curador:** reusa `CurrentUserPort`; confirmar que o mecanismo atual identifica o usuário também nos endpoints de curadoria.
 9. **Servir dado stale >30 dias:** é a decisão registrada (stale-while-revalidate sem deleção); vale uma checagem jurídica à parte.
 
 ## Estrutura (resumo)
-**6 fases / 16 funcionalidades / 53 cenários** em sequência: (1) esquema e herança V1 → (2) ingestão aberta + dedup → (3) curadores → (4) LocalScore + exclusões duras + ordenação → (5) discover + quota + fallback Google/Tripadvisor + revalidação mensal → (6) recomendações sponsored-only + seed V2.1 + cobertura pré-lançamento.
+**6 fases / 16 funcionalidades / 53 cenários** em sequência: (1) esquema e herança V1 (V26–V28) → (2) ingestão aberta + dedup (V29) → (3) curadores (V25 do login) → (4) LocalScore + exclusões duras + ordenação (V30) → (5) discover + quota + fallback Google/Tripadvisor + revalidação mensal (V31–V32) → (6) recomendações sponsored-only + seed V2.1 + cobertura pré-lançamento.
 
