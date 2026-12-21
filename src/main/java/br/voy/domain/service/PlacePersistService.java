@@ -8,6 +8,7 @@ import br.voy.domain.entity.PlaceVisibility;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.PlaceSourceLinkRepository;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -98,6 +99,16 @@ public class PlacePersistService {
         if (existing.isEmpty() && incoming.getGooglePlaceId() != null) {
             existing = placeRepository.findPlaceByGooglePlaceId(incoming.getGooglePlaceId());
         }
+        if (existing.isEmpty() && incoming.getGooglePlaceId() != null && linkRepository != null) {
+            existing =
+                    linkRepository
+                            .findBySourceAndExternalId(
+                                    PlaceSource.GOOGLE, incoming.getGooglePlaceId())
+                            .flatMap(link -> placeRepository.findPlaceById(link.getPlaceId()));
+        }
+        if (existing.isEmpty()) {
+            existing = matchOwnBase(incoming);
+        }
         if (existing.isPresent()) {
             Place current = existing.get();
             PlaceOrigin origin =
@@ -140,7 +151,6 @@ public class PlacePersistService {
                             .build();
             Place saved = placeRepository.savePlace(updated);
             writeGoogleLink(saved);
-            writeTripadvisorLink(saved, incoming.getTripadvisorLocationId());
             return saved;
         }
         Place created =
@@ -153,8 +163,40 @@ public class PlacePersistService {
                         .build();
         Place saved = placeRepository.savePlace(assignDestination(created));
         writeGoogleLink(saved);
-        writeTripadvisorLink(saved, incoming.getTripadvisorLocationId());
         return saved;
+    }
+
+    private Optional<Place> matchOwnBase(Place incoming) {
+        if (incoming.getName() == null || incoming.getName().isBlank()) {
+            return Optional.empty();
+        }
+        List<Place> named = placeRepository.findPlacesByNameContaining(incoming.getName());
+        if (named == null) {
+            return Optional.empty();
+        }
+        String wanted = PlaceNameNormalizer.normalize(incoming.getName());
+        for (Place candidate : named) {
+            if (candidate.getMergedIntoId() != null) {
+                continue;
+            }
+            if (candidate.getOrigin() == PlaceOrigin.GOOGLE) {
+                continue;
+            }
+            if (!wanted.equals(PlaceNameNormalizer.normalize(candidate.getName()))) {
+                continue;
+            }
+            double kilometers =
+                    br.voy.domain.utils.GeoCalculator.haversineKm(
+                            incoming.getLatitude(),
+                            incoming.getLongitude(),
+                            candidate.getLatitude(),
+                            candidate.getLongitude(),
+                            6371d);
+            if (kilometers <= 0.05d) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
     }
 
     private void writeGoogleLink(Place place) {
@@ -175,28 +217,6 @@ public class PlacePersistService {
                         .placeId(place.getId())
                         .source(PlaceSource.GOOGLE)
                         .externalId(place.getGooglePlaceId())
-                        .linkedAt(LocalDateTime.now())
-                        .build());
-    }
-
-    private void writeTripadvisorLink(Place place, String locationId) {
-        if (linkRepository == null
-                || place == null
-                || place.getId() == null
-                || locationId == null
-                || locationId.isBlank()) {
-            return;
-        }
-        if (linkRepository
-                .findBySourceAndExternalId(PlaceSource.TRIPADVISOR, locationId)
-                .isPresent()) {
-            return;
-        }
-        linkRepository.save(
-                PlaceSourceLink.builder()
-                        .placeId(place.getId())
-                        .source(PlaceSource.TRIPADVISOR)
-                        .externalId(locationId)
                         .linkedAt(LocalDateTime.now())
                         .build());
     }

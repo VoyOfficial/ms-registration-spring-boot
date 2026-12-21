@@ -57,6 +57,9 @@ class TripadvisorScoreAdapterTest {
             assertEquals(4.8, adapter.scoreOnly("dHigh").orElseThrow());
 
             AtomicReference<Place> saved = new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicLong ids =
+                    new java.util.concurrent.atomic.AtomicLong(8);
+            java.util.Map<Long, String> mappings = new java.util.HashMap<>();
             PlacePersistService persist = new PlacePersistService();
             org.springframework.test.util.ReflectionTestUtils.setField(
                     persist,
@@ -65,7 +68,13 @@ class TripadvisorScoreAdapterTest {
                         @Override
                         public Place savePlace(Place placeDomain) {
                             saved.set(placeDomain);
-                            return placeDomain.toBuilder().id(9L).build();
+                            long id = ids.incrementAndGet();
+                            if ("high".equals(placeDomain.getName())) {
+                                mappings.put(id, "dHigh");
+                            } else {
+                                mappings.put(id, "dLow");
+                            }
+                            return placeDomain.toBuilder().id(id).build();
                         }
                     });
             GooglePlacesPort google =
@@ -108,6 +117,29 @@ class TripadvisorScoreAdapterTest {
                             adapter,
                             quota,
                             persist,
+                            null,
+                            new br.voy.domain.repository.TripadvisorMappingRepository() {
+                                @Override
+                                public br.voy.domain.entity.TripadvisorMapping save(
+                                        br.voy.domain.entity.TripadvisorMapping mapping) {
+                                    return mapping;
+                                }
+
+                                @Override
+                                public java.util.Optional<br.voy.domain.entity.TripadvisorMapping>
+                                        findByPlaceId(Long placeId) {
+                                    String locationId = mappings.get(placeId);
+                                    if (locationId == null) {
+                                        return java.util.Optional.empty();
+                                    }
+                                    return java.util.Optional.of(
+                                            br.voy.domain.entity.TripadvisorMapping.builder()
+                                                    .placeId(placeId)
+                                                    .tripadvisorLocationId(locationId)
+                                                    .origin("OSM")
+                                                    .build());
+                                }
+                            },
                             new HardExclusionPolicy(),
                             new DestinationQuotaCalculator(),
                             2000,

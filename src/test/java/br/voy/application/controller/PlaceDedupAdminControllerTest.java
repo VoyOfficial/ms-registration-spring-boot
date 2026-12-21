@@ -8,9 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.voy.domain.entity.DedupCandidate;
 import br.voy.domain.entity.DedupState;
-import br.voy.domain.entity.RoleName;
-import br.voy.domain.ports.CurrentUserPort;
-import br.voy.domain.repository.RoleRepository;
+import br.voy.domain.exception.ForbiddenException;
+import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.usecase.PlaceDedupResolveUseCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,13 +27,12 @@ class PlaceDedupAdminControllerTest {
     @Autowired private MockMvc mockMvc;
 
     @MockBean private PlaceDedupResolveUseCase placeDedupResolveUseCase;
-    @MockBean private CurrentUserPort currentUserPort;
-    @MockBean private RoleRepository roleRepository;
 
     @Test
     @DisplayName("Missing user token returns 401")
     void missingUserIsUnauthorized() throws Exception {
-        when(currentUserPort.getCurrentUserId()).thenReturn(null);
+        when(placeDedupResolveUseCase.resolve(anyLong(), any(), any()))
+                .thenThrow(new UnauthenticatedException());
 
         mockMvc.perform(
                         post("/v1/admin/places/dedup/9/resolve")
@@ -46,8 +44,8 @@ class PlaceDedupAdminControllerTest {
     @Test
     @DisplayName("A non-admin user returns 403")
     void nonAdminIsForbidden() throws Exception {
-        when(currentUserPort.getCurrentUserId()).thenReturn(4L);
-        when(roleRepository.hasRole(4L, RoleName.ADMIN)).thenReturn(false);
+        when(placeDedupResolveUseCase.resolve(anyLong(), any(), any()))
+                .thenThrow(new ForbiddenException());
 
         mockMvc.perform(
                         post("/v1/admin/places/dedup/9/resolve")
@@ -59,9 +57,7 @@ class PlaceDedupAdminControllerTest {
     @Test
     @DisplayName("An admin resolves a pending pair")
     void adminResolvesPair() throws Exception {
-        when(currentUserPort.getCurrentUserId()).thenReturn(1L);
-        when(roleRepository.hasRole(1L, RoleName.ADMIN)).thenReturn(true);
-        when(placeDedupResolveUseCase.resolve(anyLong(), any(), anyLong()))
+        when(placeDedupResolveUseCase.resolve(anyLong(), any(), any()))
                 .thenReturn(
                         DedupCandidate.builder()
                                 .id(9L)

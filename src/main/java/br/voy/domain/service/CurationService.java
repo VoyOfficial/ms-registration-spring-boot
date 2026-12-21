@@ -21,7 +21,6 @@ import br.voy.domain.repository.TouristHotspotRepository;
 import br.voy.domain.usecase.CurationUseCase;
 import br.voy.domain.utils.GeoCalculator;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -133,16 +132,6 @@ public class CurationService implements CurationUseCase {
                         .createdAt(LocalDateTime.now())
                         .build());
         return saved;
-    }
-
-    @Override
-    public List<Place> listMine() {
-        Curator curator = requireActiveCurator();
-        List<Place> places = new ArrayList<>();
-        for (PlaceCuration curation : curationRepository.findByCuratorId(curator.getId())) {
-            placeRepository.findPlaceById(curation.getPlaceId()).ifPresent(places::add);
-        }
-        return places;
     }
 
     private Curator requireActiveCurator() {

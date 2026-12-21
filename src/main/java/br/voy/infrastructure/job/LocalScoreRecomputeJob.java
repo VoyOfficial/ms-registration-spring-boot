@@ -51,8 +51,7 @@ public class LocalScoreRecomputeJob {
         List<Place> places = placeRepository.findResolvablePlaces();
         for (Place place : places) {
             LocalScoreCalculator.Signals signals = localPlaceSignals.signals(place, hotspots);
-            LocalScoreCalculator.LocalScoreResult result =
-                    localScoreCalculator.recompute(place, signals);
+            LocalScoreCalculator.LocalScoreResult result = localScoreCalculator.calculate(signals);
             boolean observation = localPlaceSignals.inObservation(place, hotspots);
             if (!result.isPresent() && observation == place.isInObservation()) {
                 continue;

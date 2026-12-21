@@ -5,12 +5,17 @@ import br.voy.domain.entity.DedupState;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.entity.PlaceVisibility;
+import br.voy.domain.entity.RoleName;
 import br.voy.domain.exception.DedupAlreadyResolvedException;
 import br.voy.domain.exception.DedupCandidateNotFoundException;
 import br.voy.domain.exception.DedupDecisionInvalidException;
+import br.voy.domain.exception.ForbiddenException;
+import br.voy.domain.exception.UnauthenticatedException;
+import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.repository.DedupCandidateRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.PlaceSourceLinkRepository;
+import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.usecase.PlaceDedupResolveUseCase;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -25,22 +30,35 @@ public class PlaceDedupResolveService implements PlaceDedupResolveUseCase {
     private final PlaceRepository placeRepository;
     private final PlaceSourceLinkRepository linkRepository;
     private final EntityResolutionService entityResolutionService;
+    private final CurrentUserPort currentUserPort;
+    private final RoleRepository roleRepository;
 
     @Autowired
     public PlaceDedupResolveService(
             DedupCandidateRepository dedupCandidateRepository,
             PlaceRepository placeRepository,
             PlaceSourceLinkRepository linkRepository,
-            EntityResolutionService entityResolutionService) {
+            EntityResolutionService entityResolutionService,
+            CurrentUserPort currentUserPort,
+            RoleRepository roleRepository) {
         this.dedupCandidateRepository = dedupCandidateRepository;
         this.placeRepository = placeRepository;
         this.linkRepository = linkRepository;
         this.entityResolutionService = entityResolutionService;
+        this.currentUserPort = currentUserPort;
+        this.roleRepository = roleRepository;
     }
 
     @Override
     @Transactional
     public DedupCandidate resolve(Long candidateId, String decision, Long adminUserId) {
+        Long callerId = currentUserPort.getCurrentUserId();
+        if (callerId == null) {
+            throw new UnauthenticatedException();
+        }
+        if (!roleRepository.hasRole(callerId, RoleName.ADMIN)) {
+            throw new ForbiddenException();
+        }
         DedupCandidate candidate =
                 dedupCandidateRepository
                         .findById(candidateId)
@@ -79,7 +97,7 @@ public class PlaceDedupResolveService implements PlaceDedupResolveUseCase {
         return dedupCandidateRepository.save(
                 candidate.toBuilder()
                         .state(state)
-                        .resolvedBy(adminUserId)
+                        .resolvedBy(callerId)
                         .resolvedAt(LocalDateTime.now())
                         .build());
     }

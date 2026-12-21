@@ -5,8 +5,6 @@ import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceOrigin;
-import br.voy.domain.entity.PlaceSource;
-import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.ports.DestinationQuotaPort;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.ports.TripadvisorPort;
@@ -136,7 +134,6 @@ public class GoogleFallbackService {
                             .googleSyncedAt(now)
                             .googleExpiresAt(now.plusDays(ttlDays))
                             .expiresAt(now.plusDays(ttlDays))
-                            .tripadvisorLocationId(place.getTripadvisorLocationId())
                             .tripadvisorScore(null)
                             .build();
             Place saved;
@@ -148,7 +145,7 @@ public class GoogleFallbackService {
                         ex.getMessage());
                 continue;
             }
-            String tripadvisorId = tripadvisorLocationId(saved, place);
+            String tripadvisorId = tripadvisorLocationId(saved);
             Double score = null;
             if (tripadvisorId != null && !tripadvisorId.isBlank()) {
                 try {
@@ -177,32 +174,17 @@ public class GoogleFallbackService {
         return kept;
     }
 
-    private String tripadvisorLocationId(Place saved, Place incoming) {
-        if (tripadvisorMappingRepository != null && saved.getId() != null) {
-            var mapping = tripadvisorMappingRepository.findByPlaceId(saved.getId());
-            if (mapping.isPresent()
-                    && mapping.get().getTripadvisorLocationId() != null
-                    && !mapping.get().getTripadvisorLocationId().isBlank()) {
-                return mapping.get().getTripadvisorLocationId();
-            }
-        }
-        if (incoming.getTripadvisorLocationId() != null
-                && !incoming.getTripadvisorLocationId().isBlank()) {
-            return incoming.getTripadvisorLocationId();
-        }
-        if (saved.getTripadvisorLocationId() != null
-                && !saved.getTripadvisorLocationId().isBlank()) {
-            return saved.getTripadvisorLocationId();
-        }
-        if (linkRepository == null || saved.getId() == null) {
+    private String tripadvisorLocationId(Place saved) {
+        if (tripadvisorMappingRepository == null || saved.getId() == null) {
             return null;
         }
-        for (PlaceSourceLink link : linkRepository.findByPlaceId(saved.getId())) {
-            if (link.getSource() == PlaceSource.TRIPADVISOR) {
-                return link.getExternalId();
-            }
+        var mapping = tripadvisorMappingRepository.findByPlaceId(saved.getId());
+        if (mapping.isEmpty()
+                || mapping.get().getTripadvisorLocationId() == null
+                || mapping.get().getTripadvisorLocationId().isBlank()) {
+            return null;
         }
-        return null;
+        return mapping.get().getTripadvisorLocationId();
     }
 
     private static double distanceKm(Coordinates center, Place place) {

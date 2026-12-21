@@ -39,6 +39,7 @@ class GoogleFallbackServiceTest {
     @Mock private DestinationQuotaPort destinationQuotaPort;
     @Mock private PlacePersistService placePersistService;
     @Mock private br.voy.domain.repository.PlaceSourceLinkRepository linkRepository;
+    @Mock private br.voy.domain.repository.TripadvisorMappingRepository mappingRepository;
 
     private GoogleFallbackService service;
 
@@ -51,7 +52,7 @@ class GoogleFallbackServiceTest {
                         destinationQuotaPort,
                         placePersistService,
                         linkRepository,
-                        null,
+                        mappingRepository,
                         new HardExclusionPolicy(),
                         new DestinationQuotaCalculator(),
                         200,
@@ -81,18 +82,19 @@ class GoogleFallbackServiceTest {
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new NearbyPlaces(List.of(google), null));
-        when(tripadvisorPort.scoreOnly("d123")).thenReturn(Optional.of(4.4));
         when(placePersistService.upsertPreservingOrigin(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(
                         invocation ->
                                 ((Place) invocation.getArgument(0)).toBuilder().id(9L).build());
+        when(mappingRepository.findByPlaceId(9L)).thenReturn(Optional.empty());
 
         List<Place> saved =
                 service.supplement(destination(), new Coordinates(-29.37, -50.87), 10000, null);
 
         assertEquals(1, saved.size());
         assertTrue(saved.get(0).isLastResort());
-        assertEquals(4.4, saved.get(0).getTripadvisorScore());
+        assertNull(saved.get(0).getTripadvisorScore());
+        verify(tripadvisorPort, never()).scoreOnly(org.mockito.ArgumentMatchers.any());
         ArgumentCaptor<Place> captor = ArgumentCaptor.forClass(Place.class);
         verify(placePersistService).upsertPreservingOrigin(captor.capture());
         assertEquals(PlaceOrigin.GOOGLE, captor.getValue().getOrigin());

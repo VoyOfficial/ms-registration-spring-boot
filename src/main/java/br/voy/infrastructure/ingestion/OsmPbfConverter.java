@@ -64,9 +64,7 @@ final class OsmPbfConverter {
         private final List<Pending> pending = new ArrayList<>();
 
         @Override
-        public void initialize(Map<String, Object> metaData) {
-            // Osmosis requires the sink lifecycle; the extract itself carries no job metadata.
-        }
+        public void initialize(Map<String, Object> metaData) {}
 
         @Override
         public void process(EntityContainer entityContainer) {
@@ -88,14 +86,10 @@ final class OsmPbfConverter {
         }
 
         @Override
-        public void complete() {
-            // Records are assembled after every entity is seen so ways can use node coordinates.
-        }
+        public void complete() {}
 
         @Override
-        public void close() {
-            // Osmosis closes the sink after run(); coordinates stay in memory until records().
-        }
+        public void close() {}
 
         List<OpenPlaceRecord> records() {
             List<OpenPlaceRecord> records = new ArrayList<>();

@@ -98,6 +98,47 @@ class TripadvisorMappingIT {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"tripadvisorLocationId\":\"d999\"}"))
                 .andExpect(status().isOk());
+        mockMvc.perform(
+                        put("/v1/curators/places/" + placeId + "/tripadvisor-mapping")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"tripadvisorLocationId\":\"d000\"}"))
+                .andExpect(status().isUnauthorized());
+        Long stranger = insertUser();
+        mockMvc.perform(
+                        put("/v1/curators/places/" + placeId + "/tripadvisor-mapping")
+                                .header("X-User-Token", jwt(stranger))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"tripadvisorLocationId\":\"d000\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        put("/v1/curators/places/999999/tripadvisor-mapping")
+                                .header("X-User-Token", jwt(curatorUser))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"tripadvisorLocationId\":\"d000\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(
+                        put("/v1/curators/places/" + placeId + "/tripadvisor-mapping")
+                                .header("X-User-Token", jwt(curatorUser))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"tripadvisorLocationId\":\"\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        openDataIngestionService.ingest(
+                nativeOsm,
+                br.voy.domain.entity.GeoPolygon.parse(
+                        "{\"type\":\"Polygon\",\"coordinates\":[[[-51.05,-29.55],[-50.70,-29.55],[-50.70,-29.20],[-51.05,-29.20],[-51.05,-29.55]]]}"),
+                3);
+        assertEquals(
+                "d999",
+                jdbcTemplate.queryForObject(
+                        "SELECT tripadvisor_location_id FROM registration.place_tripadvisor_mapping WHERE place_id = ?",
+                        String.class,
+                        placeId));
+        assertEquals(
+                "CURATOR",
+                jdbcTemplate.queryForObject(
+                        "SELECT origin FROM registration.place_tripadvisor_mapping WHERE place_id = ?",
+                        String.class,
+                        placeId));
         assertEquals(
                 "d999",
                 jdbcTemplate.queryForObject(
@@ -177,6 +218,15 @@ class TripadvisorMappingIT {
         jdbcTemplate.update(
                 "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
         return userId;
+    }
+
+    private Long insertUser() {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO registration.\"user\" "
+                        + "(name, surname, phone, date_birth, sex, marital_status, city, state, cpf, occupation) "
+                        + "VALUES ('No', 'Role', '54000000000112', TIMESTAMP '1990-01-01', 'MALE', 'SINGLE', 'City', 'RS', '10987654322', 'Guide') "
+                        + "RETURNING id",
+                Long.class);
     }
 
     private static String jwt(Long userId) throws Exception {

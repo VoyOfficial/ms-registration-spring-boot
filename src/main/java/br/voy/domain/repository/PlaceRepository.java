@@ -43,6 +43,10 @@ public interface PlaceRepository {
 
     List<Place> findResolvablePlaces();
 
+    default List<Place> findResolvablePlacesWithoutPhotos() {
+        return findResolvablePlaces();
+    }
+
     List<Place> findExpiredGooglePlaces(LocalDateTime now);
 
     List<Place> findPlacesMissingDestination();

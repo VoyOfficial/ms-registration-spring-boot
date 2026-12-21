@@ -1,6 +1,5 @@
 package br.voy.domain.service;
 
-import br.voy.domain.entity.Place;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
@@ -84,11 +83,6 @@ public class LocalScoreCalculator {
                         signals.hidden.toPlainString(),
                         signals.value.toPlainString());
         return new LocalScoreResult(raw, normalized, json);
-    }
-
-    /** Ignores Google rating, volume, price and photos. Empty signals stay unscored. */
-    public LocalScoreResult recompute(Place place, Signals signals) {
-        return calculate(signals);
     }
 
     public static final class Signals {

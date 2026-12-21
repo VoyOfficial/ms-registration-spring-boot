@@ -47,8 +47,7 @@ class LocalScoreCalculatorTest {
         Place place =
                 Place.builder().name("Only Google").rating(4.9f).userRatingsTotal(400).build();
 
-        var result =
-                calculator.recompute(place, LocalScoreCalculator.Signals.of("0", "0", "0", "0"));
+        var result = calculator.calculate(LocalScoreCalculator.Signals.of("0", "0", "0", "0"));
 
         assertFalse(result.isPresent());
         assertNull(result.getNormalized());

@@ -71,7 +71,7 @@ public class CoverageReportService {
             return rates;
         }
         List<Place> places = new ArrayList<>();
-        for (Place place : placeRepository.findResolvablePlaces()) {
+        for (Place place : placeRepository.findResolvablePlacesWithoutPhotos()) {
             if (destination.getId() != null
                     && destination.getId().equals(place.getDestinationId())) {
                 places.add(place);
@@ -82,10 +82,17 @@ public class CoverageReportService {
         }
         double total = places.size();
         boolean sampled = false;
+        List<Long> placeIds = new ArrayList<>();
+        for (Place place : places) {
+            if (place.getId() != null) {
+                placeIds.add(place.getId());
+            }
+        }
+        List<PlaceSourceLink> links = linkRepository.findByPlaceIds(placeIds);
         for (PlaceSource source : MEASURED_SOURCES) {
             int matched = 0;
             for (Place place : places) {
-                if (hasSource(place.getId(), source)) {
+                if (hasSource(place.getId(), source, links)) {
                     matched++;
                 }
             }
@@ -118,12 +125,12 @@ public class CoverageReportService {
                 .build();
     }
 
-    private boolean hasSource(Long placeId, PlaceSource source) {
+    private boolean hasSource(Long placeId, PlaceSource source, List<PlaceSourceLink> links) {
         if (placeId == null) {
             return false;
         }
-        for (PlaceSourceLink link : linkRepository.findByPlaceId(placeId)) {
-            if (source == link.getSource()) {
+        for (PlaceSourceLink link : links) {
+            if (placeId.equals(link.getPlaceId()) && source == link.getSource()) {
                 return true;
             }
         }

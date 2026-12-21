@@ -15,10 +15,10 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-@Transactional
 public class OpenDataIngestionService {
 
     private final PlaceRepository placeRepository;
@@ -28,10 +28,11 @@ public class OpenDataIngestionService {
     private final EntityResolutionService entityResolutionService;
     private final DestinationAssignment destinationAssignment;
     private final TripadvisorMappingService tripadvisorMappingService;
+    private final TransactionTemplate transactionTemplate;
 
     public OpenDataIngestionService(
             PlaceRepository placeRepository, PlaceSourceLinkRepository linkRepository) {
-        this(placeRepository, linkRepository, null, List.of(), null, null, null);
+        this(placeRepository, linkRepository, null, List.of(), null, null, null, null);
     }
 
     public OpenDataIngestionService(
@@ -48,6 +49,7 @@ public class OpenDataIngestionService {
                 sources,
                 entityResolutionService,
                 destinationAssignment,
+                null,
                 null);
     }
 
@@ -59,7 +61,8 @@ public class OpenDataIngestionService {
             List<OpenDataSourcePort> sources,
             EntityResolutionService entityResolutionService,
             DestinationAssignment destinationAssignment,
-            TripadvisorMappingService tripadvisorMappingService) {
+            TripadvisorMappingService tripadvisorMappingService,
+            PlatformTransactionManager transactionManager) {
         this.placeRepository = placeRepository;
         this.linkRepository = linkRepository;
         this.destinationRepository = destinationRepository;
@@ -67,6 +70,8 @@ public class OpenDataIngestionService {
         this.entityResolutionService = entityResolutionService;
         this.destinationAssignment = destinationAssignment;
         this.tripadvisorMappingService = tripadvisorMappingService;
+        this.transactionTemplate =
+                transactionManager == null ? null : new TransactionTemplate(transactionManager);
     }
 
     public int sync(String destinationSlug) {
@@ -104,50 +109,67 @@ public class OpenDataIngestionService {
                     && !polygon.contains(record.getLatitude(), record.getLongitude(), bufferKm)) {
                 continue;
             }
-            var existing =
-                    linkRepository.findBySourceAndExternalId(
-                            record.getSource(), record.getExternalId());
-            if (existing.isPresent()) {
-                Place current =
-                        placeRepository.findPlaceById(existing.get().getPlaceId()).orElseThrow();
-                Place updated = placeRepository.savePlace(copyRecord(current, record));
-                fillTripadvisor(updated.getId(), record);
-                continue;
-            }
-            Place draft =
-                    Place.builder()
-                            .name(PlaceRowDefaults.name(record.getName()))
-                            .address(PlaceRowDefaults.address(record.getAddress()))
-                            .latitude(record.getLatitude())
-                            .longitude(record.getLongitude())
-                            .category(record.getCategory())
-                            .origin(record.getSource().toOrigin())
-                            .chain(chainFlag(record))
-                            .local(false)
-                            .visibility(PlaceVisibility.PUBLISHED)
-                            .build();
-            if (destinationAssignment != null) {
-                draft = destinationAssignment.assign(draft);
-            }
-            Place saved = placeRepository.savePlace(draft);
-            linkRepository.save(
-                    PlaceSourceLink.builder()
-                            .placeId(saved.getId())
-                            .source(record.getSource())
-                            .externalId(record.getExternalId())
-                            .linkedAt(LocalDateTime.now())
-                            .build());
-            fillTripadvisor(saved.getId(), record);
-            if (entityResolutionService != null) {
-                entityResolutionService.resolveIncoming(saved);
-            }
-            created++;
+            created += ingestOne(record);
         }
         return created;
     }
 
+    private int ingestOne(OpenPlaceRecord record) {
+        if (transactionTemplate == null) {
+            return ingestRecord(record);
+        }
+        Integer created = transactionTemplate.execute(status -> ingestRecord(record));
+        return created == null ? 0 : created;
+    }
+
+    private int ingestRecord(OpenPlaceRecord record) {
+        var existing =
+                linkRepository.findBySourceAndExternalId(
+                        record.getSource(), record.getExternalId());
+        if (existing.isPresent()) {
+            var current = placeRepository.findPlaceById(existing.get().getPlaceId());
+            if (current.isEmpty()) {
+                return 0;
+            }
+            Place updated = placeRepository.savePlace(copyRecord(current.get(), record));
+            fillTripadvisor(updated.getId(), record);
+            return 0;
+        }
+        Place draft =
+                Place.builder()
+                        .name(PlaceRowDefaults.name(record.getName()))
+                        .address(PlaceRowDefaults.address(record.getAddress()))
+                        .latitude(record.getLatitude())
+                        .longitude(record.getLongitude())
+                        .category(record.getCategory())
+                        .origin(record.getSource().toOrigin())
+                        .chain(chainFlag(record))
+                        .local(false)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        if (destinationAssignment != null) {
+            draft = destinationAssignment.assign(draft);
+        }
+        Place saved = placeRepository.savePlace(draft);
+        linkRepository.save(
+                PlaceSourceLink.builder()
+                        .placeId(saved.getId())
+                        .source(record.getSource())
+                        .externalId(record.getExternalId())
+                        .linkedAt(LocalDateTime.now())
+                        .build());
+        fillTripadvisor(saved.getId(), record);
+        if (entityResolutionService != null) {
+            entityResolutionService.resolveIncoming(saved);
+        }
+        return 1;
+    }
+
     private void fillTripadvisor(Long placeId, OpenPlaceRecord record) {
         if (tripadvisorMappingService == null || record.getTripadvisorLocationId() == null) {
+            return;
+        }
+        if (record.getSource() == PlaceSource.CADASTUR) {
             return;
         }
         tripadvisorMappingService.fillFromSource(

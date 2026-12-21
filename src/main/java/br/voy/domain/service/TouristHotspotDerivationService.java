@@ -38,16 +38,21 @@ public class TouristHotspotDerivationService {
         this.touristHotspotRepository = touristHotspotRepository;
     }
 
+    @Transactional
     public int deriveAll() {
         int created = 0;
         for (Destination destination : destinationRepository.findAll()) {
-            created += derive(destination);
+            created += deriveInCurrentTransaction(destination);
         }
         return created;
     }
 
     @Transactional
     public int derive(Destination destination) {
+        return deriveInCurrentTransaction(destination);
+    }
+
+    private int deriveInCurrentTransaction(Destination destination) {
         if (destination == null || destination.getId() == null) {
             return 0;
         }
@@ -64,7 +69,7 @@ public class TouristHotspotDerivationService {
 
     private List<Place> tourismPlaces(Long destinationId) {
         List<Place> matched = new ArrayList<>();
-        for (Place place : placeRepository.findResolvablePlaces()) {
+        for (Place place : placeRepository.findResolvablePlacesWithoutPhotos()) {
             if (!destinationId.equals(place.getDestinationId())) {
                 continue;
             }

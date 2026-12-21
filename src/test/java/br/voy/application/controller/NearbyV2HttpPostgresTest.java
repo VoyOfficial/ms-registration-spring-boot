@@ -168,10 +168,97 @@ class NearbyV2HttpPostgresTest {
                                 .param("longitude", "-50.875")
                                 .param("radius", "5000"))
                 .andExpect(status().isOk());
+        MvcResult recommendations =
+                mockMvc.perform(
+                                get("/v1/places/recommendations")
+                                        .param("latitude", "-29.378")
+                                        .param("longitude", "-50.875"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String recs = recommendations.getResponse().getContentAsString();
+        assertFalse(recs.contains("Local Cafe"));
+        assertFalse(recs.contains("Other Shop"));
+        assertFalse(recs.contains("VOY_RECOMMENDED"));
+    }
+
+    @Test
+    @DisplayName("Discover fallback reuses an OSM row and keeps origin OSM")
+    void fallbackReusesOwnBaseRow() throws Exception {
+        long osmId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place "
+                                + "(name, address, latitude, longitude, origin, is_local, visibility, destination_id) "
+                                + "VALUES ('Lago Reuse', 'Rua', -29.420, -50.920, 'OSM', FALSE, 'PUBLISHED', "
+                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                        Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place_source_link (place_id, source, external_id, linked_at) "
+                        + "VALUES (?, 'OSM', 'node/reuse', NOW())",
+                osmId);
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Lago Reuse")
+                                                .googlePlaceId("ChIJ-reuse")
+                                                .latitude(-29.420)
+                                                .longitude(-50.920)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+
         mockMvc.perform(
-                        get("/v1/places/recommendations")
-                                .param("latitude", "-29.378")
-                                .param("longitude", "-50.875"))
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.420")
+                                .param("longitude", "-50.920")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE name = 'Lago Reuse'",
+                        Integer.class));
+        assertEquals(
+                "OSM",
+                jdbcTemplate.queryForObject(
+                        "SELECT origin FROM registration.place WHERE id = ?", String.class, osmId));
+    }
+
+    @Test
+    @DisplayName("Discover nextPageToken is bound to the original query")
+    void discoverTokenBoundToQuery() throws Exception {
+        for (int i = 0; i < 21; i++) {
+            insertPlace("Page Place " + i, -29.360 - (i * 0.0001), -50.860, true, false, 0.9);
+        }
+        MvcResult first =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.360")
+                                        .param("longitude", "-50.860")
+                                        .param("radius", "2000"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String token =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(first.getResponse().getContentAsString())
+                        .path("nextPageToken")
+                        .asText();
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.361")
+                                .param("longitude", "-50.860")
+                                .param("radius", "2000")
+                                .param("nextPageToken", token))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.360")
+                                .param("longitude", "-50.860")
+                                .param("radius", "2000")
+                                .param("nextPageToken", token))
                 .andExpect(status().isOk());
     }
 
@@ -194,7 +281,6 @@ class NearbyV2HttpPostgresTest {
                                                 .visibility(PlaceVisibility.PUBLISHED)
                                                 .build()),
                                 null));
-        when(tripadvisorPort.scoreOnly("d999")).thenThrow(new IllegalStateException("ta down"));
 
         mockMvc.perform(
                         get("/v1/places/discover")
@@ -205,13 +291,15 @@ class NearbyV2HttpPostgresTest {
                 .andExpect(
                         jsonPath("$.places[*].name")
                                 .value(org.hamcrest.Matchers.hasItem("Db Only")));
+        org.mockito.Mockito.verify(tripadvisorPort, org.mockito.Mockito.never())
+                .scoreOnly(org.mockito.ArgumentMatchers.any());
         assertEquals(
                 1,
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-http-fallback'",
                         Integer.class));
         assertEquals(
-                1,
+                0,
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place_source_link WHERE source = 'TRIPADVISOR' AND external_id = 'd999'",
                         Integer.class));
@@ -254,6 +342,18 @@ class NearbyV2HttpPostgresTest {
                         b,
                         low,
                         high);
+        mockMvc.perform(
+                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"decision\":\"KEEP_SEPARATE\"}"))
+                .andExpect(status().isUnauthorized());
+        Long stranger = insertUser("No Admin", "54000000000993", "10987654323");
+        mockMvc.perform(
+                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
+                                .header("X-User-Token", jwt(stranger))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"decision\":\"KEEP_SEPARATE\"}"))
+                .andExpect(status().isForbidden());
         mockMvc.perform(
                         post("/v1/admin/places/dedup/" + candidateId + "/resolve")
                                 .header("X-User-Token", jwt(adminId))
@@ -395,8 +495,9 @@ class NearbyV2HttpPostgresTest {
     private void geocodeOwnBaseRowWithoutGoogleId() {
         Long id =
                 jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place (name, address, city, latitude, longitude, origin, visibility) "
-                                + "VALUES ('Pousada Sem Coord', 'Rua', 'Gramado', 0, 0, 'CADASTUR', 'PUBLISHED') RETURNING id",
+                        "INSERT INTO registration.place (name, address, city, latitude, longitude, origin, visibility, destination_id) "
+                                + "VALUES ('Pousada Sem Coord', 'Rua', 'Gramado', 0, 0, 'CADASTUR', 'PUBLISHED', "
+                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
                         Long.class);
         int before =
                 jdbcTemplate.queryForObject(

@@ -55,7 +55,7 @@ class DestinationQuotaConcurrencyTest {
                 destinationId,
                 LocalDate.of(2026, 12, 13),
                 dailyLimit - 1);
-        JpaDestinationQuotaAdapter adapter = new JpaDestinationQuotaAdapter(jdbc);
+        JdbcDestinationQuotaAdapter adapter = new JdbcDestinationQuotaAdapter(jdbc);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
         AtomicInteger wins = new AtomicInteger();
@@ -81,7 +81,7 @@ class DestinationQuotaConcurrencyTest {
     }
 
     private static void run(
-            JpaDestinationQuotaAdapter adapter,
+            JdbcDestinationQuotaAdapter adapter,
             long destinationId,
             int dailyLimit,
             CountDownLatch start,
@@ -95,7 +95,7 @@ class DestinationQuotaConcurrencyTest {
     }
 
     private static void consume(
-            JpaDestinationQuotaAdapter adapter,
+            JdbcDestinationQuotaAdapter adapter,
             long destinationId,
             int dailyLimit,
             CountDownLatch start,

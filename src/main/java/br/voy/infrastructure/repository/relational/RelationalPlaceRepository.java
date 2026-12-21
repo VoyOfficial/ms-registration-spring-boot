@@ -331,6 +331,15 @@ public class RelationalPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    public List<Place> findResolvablePlacesWithoutPhotos() {
+        List<Place> places = new ArrayList<>();
+        for (PlaceModel model : placeJpaRepository.findResolvable()) {
+            places.add(model.toListDomain());
+        }
+        return places;
+    }
+
+    @Override
     public List<Place> findExpiredGooglePlaces(java.time.LocalDateTime now) {
         return toListWithPrincipalPhoto(placeJpaRepository.findExpiredGoogle(now));
     }

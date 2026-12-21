@@ -9,6 +9,7 @@ import br.voy.application.controller.response.PlaceResponse;
 import br.voy.application.controller.response.TripadvisorMappingResponse;
 import br.voy.domain.exception.StandardError;
 import br.voy.domain.usecase.CurationUseCase;
+import br.voy.domain.usecase.ListCuratedPlacesUseCase;
 import br.voy.domain.usecase.TripadvisorMappingUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -37,6 +38,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class CuratorPlaceController {
 
     @Autowired private CurationUseCase curationUseCase;
+
+    @Autowired private ListCuratedPlacesUseCase listCuratedPlacesUseCase;
 
     @Autowired private TripadvisorMappingUseCase tripadvisorMappingUseCase;
 
@@ -101,7 +104,7 @@ public class CuratorPlaceController {
     @ResponseStatus(OK)
     @GetMapping
     public List<PlaceResponse> listMine() {
-        return curationUseCase.listMine().stream()
+        return listCuratedPlacesUseCase.listMine().stream()
                 .map(PlaceResponse::fromDomain)
                 .collect(Collectors.toList());
     }

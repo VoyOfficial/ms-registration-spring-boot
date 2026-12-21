@@ -7,7 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public class JpaDestinationQuotaAdapter implements DestinationQuotaPort {
+public class JdbcDestinationQuotaAdapter implements DestinationQuotaPort {
 
     private static final String UPSERT =
             "INSERT INTO registration.google_call_usage (destination_id, usage_date, calls) "
@@ -19,7 +19,7 @@ public class JpaDestinationQuotaAdapter implements DestinationQuotaPort {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public JpaDestinationQuotaAdapter(JdbcTemplate jdbcTemplate) {
+    public JdbcDestinationQuotaAdapter(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -34,6 +35,8 @@ class TouristHotspotDerivationIT {
     @Autowired private DestinationRepository destinationRepository;
     @Autowired private TouristHotspotDerivationService touristHotspotDerivationService;
 
+    @SpyBean private br.voy.domain.repository.TouristHotspotRepository touristHotspotRepository;
+
     @Test
     @DisplayName(
             "Attraction cluster plus isolated viewpoint become two OSM zones; MANUAL rows stay; recompute marks observation")
@@ -55,6 +58,7 @@ class TouristHotspotDerivationIT {
         assertEquals(2, first);
         assertEquals(2, countSource(destinationId, "OSM_DERIVED"));
         assertEquals(1, countSource(destinationId, "MANUAL"));
+        assertGeometry(destinationId);
 
         int second = touristHotspotDerivationJob.run();
         assertEquals(2, second);
@@ -78,6 +82,28 @@ class TouristHotspotDerivationIT {
         assertTrue(touristHotspotDerivationService.derive(destination) >= 2);
     }
 
+    @Test
+    @DisplayName("A failure after deleting OSM_DERIVED rows keeps the previous zones")
+    void failedReplaceKeepsPreviousOsmDerivedRows() {
+        Long destinationId =
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM registration.destination WHERE slug = 'gramado-canela'",
+                        Long.class);
+        insertOsm("Parque A", "attraction", -29.3780, -50.8760, destinationId);
+        touristHotspotDerivationJob.run();
+        int before = countSource(destinationId, "OSM_DERIVED");
+        org.mockito.Mockito.doThrow(new IllegalStateException("save failed"))
+                .when(touristHotspotRepository)
+                .save(org.mockito.ArgumentMatchers.any());
+        try {
+            touristHotspotDerivationJob.run();
+        } catch (RuntimeException ignored) {
+            // job surfaces the save failure after the transactional rollback
+        }
+        assertEquals(before, countSource(destinationId, "OSM_DERIVED"));
+        org.mockito.Mockito.reset(touristHotspotRepository);
+    }
+
     private long insertOsm(
             String name, String category, double lat, double lon, Long destinationId) {
         return jdbcTemplate.queryForObject(
@@ -91,6 +117,27 @@ class TouristHotspotDerivationIT {
                 lon,
                 category,
                 destinationId);
+    }
+
+    private void assertGeometry(Long destinationId) {
+        var cluster =
+                jdbcTemplate.queryForMap(
+                        "SELECT name, latitude, longitude, radius_meters, weight FROM registration.tourist_hotspot "
+                                + "WHERE destination_id = ? AND source = 'OSM_DERIVED' AND name IN ('Parque A', 'Parque B')",
+                        destinationId);
+        assertEquals(-29.3781, ((Number) cluster.get("latitude")).doubleValue(), 0.0002);
+        assertEquals(-50.87605, ((Number) cluster.get("longitude")).doubleValue(), 0.0002);
+        int radius = ((Number) cluster.get("radius_meters")).intValue();
+        assertTrue(radius >= 300 && radius <= 1000);
+        assertEquals(0.4d, ((Number) cluster.get("weight")).doubleValue(), 0.001);
+        var isolated =
+                jdbcTemplate.queryForMap(
+                        "SELECT name, radius_meters, weight FROM registration.tourist_hotspot "
+                                + "WHERE destination_id = ? AND source = 'OSM_DERIVED' AND name = 'Mirante Isolado'",
+                        destinationId);
+        assertEquals("Mirante Isolado", isolated.get("name"));
+        assertEquals(300, ((Number) isolated.get("radius_meters")).intValue());
+        assertEquals(0.2d, ((Number) isolated.get("weight")).doubleValue(), 0.001);
     }
 
     private int countSource(Long destinationId, String source) {

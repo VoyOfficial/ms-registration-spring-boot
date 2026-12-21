@@ -135,10 +135,13 @@ public class EntityResolutionService {
 
     @Transactional
     public int resolveOutstanding() {
-        List<Place> places = placeRepository.findResolvablePlaces();
+        List<Place> places = placeRepository.findResolvablePlacesWithoutPhotos();
         int applied = 0;
         for (int left = 0; left < places.size(); left++) {
             for (int right = left + 1; right < places.size(); right++) {
+                if (!sameDedupNeighborhood(places.get(left), places.get(right))) {
+                    continue;
+                }
                 if (persistPair(places.get(left), places.get(right), null)) {
                     applied++;
                 }
@@ -154,7 +157,10 @@ public class EntityResolutionService {
         }
         Place best = null;
         double bestScore = -1d;
-        for (Place other : placeRepository.findResolvablePlaces()) {
+        for (Place other : placeRepository.findResolvablePlacesWithoutPhotos()) {
+            if (!sameDedupNeighborhood(incoming, other)) {
+                continue;
+            }
             if (other.getId() == null || other.getId().equals(incoming.getId())) {
                 continue;
             }
@@ -214,25 +220,28 @@ public class EntityResolutionService {
             for (PlaceSourceLink link : merged.getLinks()) {
                 linkRepository.save(link);
             }
-        } else if (band == DedupBand.PENDING_REVIEW) {
-            Place incoming = reviewTarget(older, newer, incomingId);
-            if (incoming != null) {
-                placeRepository.savePlace(hideIncoming(incoming));
-            }
+        } else if (band == DedupBand.PENDING_REVIEW && incomingId != null) {
+            Place incoming = incomingId.equals(older.getId()) ? older : newer;
+            placeRepository.savePlace(hideIncoming(incoming));
         }
         dedupCandidateRepository.save(candidate(older, newer, scored, band));
         return true;
     }
 
-    private static Place reviewTarget(Place older, Place newer, Long incomingId) {
-        if (incomingId != null) {
-            return incomingId.equals(older.getId()) ? older : newer;
+    private static boolean sameDedupNeighborhood(Place left, Place right) {
+        if (left.getDestinationId() != null
+                && right.getDestinationId() != null
+                && !left.getDestinationId().equals(right.getDestinationId())) {
+            return false;
         }
-        return isPublished(newer) ? newer : older;
-    }
-
-    private static boolean isPublished(Place place) {
-        return place.getVisibility() == null || place.getVisibility() == PlaceVisibility.PUBLISHED;
+        double kilometers =
+                GeoCalculator.haversineKm(
+                        left.getLatitude(),
+                        left.getLongitude(),
+                        right.getLatitude(),
+                        right.getLongitude(),
+                        6371d);
+        return kilometers <= 0.5d;
     }
 
     private Place reload(Place place) {

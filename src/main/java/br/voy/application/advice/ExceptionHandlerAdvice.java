@@ -2,9 +2,14 @@ package br.voy.application.advice;
 
 import br.voy.application.controller.response.DefaultResponse;
 import br.voy.domain.exception.CityDifferentPlaceRecommendationException;
+import br.voy.domain.exception.CuratorPlaceDuplicateException;
+import br.voy.domain.exception.DedupAlreadyResolvedException;
+import br.voy.domain.exception.DedupCandidateNotFoundException;
+import br.voy.domain.exception.DedupDecisionInvalidException;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.InvalidCredentialsException;
+import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
 import br.voy.domain.exception.InvalidUserException;
 import br.voy.domain.exception.PlaceAlreadyExistsException;
 import br.voy.domain.exception.PlacePageSizeExceededException;
@@ -12,6 +17,7 @@ import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.exception.RecommendedPlacesNotFoundException;
 import br.voy.domain.exception.SponsorshipNotEligibleException;
 import br.voy.domain.exception.StandardError;
+import br.voy.domain.exception.TripadvisorMappingPlaceNotFoundException;
 import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.exception.UserNotFoundException;
 import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
@@ -599,5 +605,46 @@ public class ExceptionHandlerAdvice {
         // log.error(ex.getMessage());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new DefaultResponse<>(ex.getMessage(), null));
+    }
+
+    @ExceptionHandler(InvalidDiscoverPaginationTokenException.class)
+    public ResponseEntity<StandardError> invalidDiscoverToken(
+            InvalidDiscoverPaginationTokenException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request,
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "Unprocessable",
+                InvalidDiscoverPaginationTokenException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(CuratorPlaceDuplicateException.class)
+    public ResponseEntity<StandardError> duplicateCuratorPlace(
+            CuratorPlaceDuplicateException exception, HttpServletRequest request) {
+        return keyedAuthError(request, HttpStatus.CONFLICT, "Conflict", exception.getMessage());
+    }
+
+    @ExceptionHandler(TripadvisorMappingPlaceNotFoundException.class)
+    public ResponseEntity<StandardError> missingTripadvisorPlace(
+            TripadvisorMappingPlaceNotFoundException exception, HttpServletRequest request) {
+        return keyedAuthError(request, HttpStatus.NOT_FOUND, "Not Found", exception.getMessage());
+    }
+
+    @ExceptionHandler(DedupCandidateNotFoundException.class)
+    public ResponseEntity<StandardError> missingDedupCandidate(
+            DedupCandidateNotFoundException exception, HttpServletRequest request) {
+        return keyedAuthError(request, HttpStatus.NOT_FOUND, "Not Found", exception.getMessage());
+    }
+
+    @ExceptionHandler(DedupAlreadyResolvedException.class)
+    public ResponseEntity<StandardError> resolvedDedup(
+            DedupAlreadyResolvedException exception, HttpServletRequest request) {
+        return keyedAuthError(request, HttpStatus.CONFLICT, "Conflict", exception.getMessage());
+    }
+
+    @ExceptionHandler(DedupDecisionInvalidException.class)
+    public ResponseEntity<StandardError> invalidDedupDecision(
+            DedupDecisionInvalidException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request, HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable", exception.getMessage());
     }
 }

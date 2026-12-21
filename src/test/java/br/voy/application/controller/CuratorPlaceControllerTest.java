@@ -12,6 +12,7 @@ import br.voy.domain.exception.CuratorPlaceDuplicateException;
 import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.usecase.CurationUseCase;
+import br.voy.domain.usecase.ListCuratedPlacesUseCase;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,8 @@ class CuratorPlaceControllerTest {
     @Autowired private MockMvc mockMvc;
 
     @MockBean private CurationUseCase curationUseCase;
+
+    @MockBean private ListCuratedPlacesUseCase listCuratedPlacesUseCase;
 
     @Test
     @DisplayName("Active curator receives 201")
@@ -97,7 +100,7 @@ class CuratorPlaceControllerTest {
     @Test
     @DisplayName("GET returns the curator's places")
     void listMine() throws Exception {
-        when(curationUseCase.listMine())
+        when(listCuratedPlacesUseCase.listMine())
                 .thenReturn(List.of(Place.builder().id(11L).name("Cafe").local(true).build()));
 
         mockMvc.perform(get("/v1/curators/places"))

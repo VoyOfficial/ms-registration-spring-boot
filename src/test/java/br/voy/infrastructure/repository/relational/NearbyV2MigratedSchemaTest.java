@@ -29,7 +29,6 @@ import br.voy.domain.service.EntityResolutionService;
 import br.voy.domain.service.GoogleRevalidationService;
 import br.voy.domain.service.LocalScoreCalculator;
 import br.voy.domain.service.OpenDataIngestionService;
-import br.voy.domain.service.PlaceDedupResolveService;
 import br.voy.domain.service.PlacePersistService;
 import br.voy.domain.service.RecommendationSeedPolicy;
 import br.voy.infrastructure.job.GoogleRevalidationJob;
@@ -69,13 +68,13 @@ class NearbyV2MigratedSchemaTest {
     @Autowired private GoogleRevalidationService googleRevalidationService;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private EntityResolutionService entityResolutionService;
-    @Autowired private PlaceDedupResolveService placeDedupResolveService;
     @Autowired private DedupCandidateRepository dedupCandidateRepository;
     @Autowired private DiscoverPlacesService discoverPlacesService;
     @Autowired private CoverageReportService coverageReportService;
     @Autowired private PlacePersistService placePersistService;
     @Autowired private Environment environment;
     @Autowired private RecommendationSeedPolicy recommendationSeedPolicy;
+    @Autowired private br.voy.infrastructure.job.EntityResolutionJob entityResolutionJob;
 
     @MockBean private GooglePlacesPort googlePlacesPort;
     @MockBean private CurrentUserPort currentUserPort;
@@ -236,14 +235,15 @@ class NearbyV2MigratedSchemaTest {
     }
 
     @Test
-    @DisplayName("Batch review hides the review-band pair from the public API")
+    @DisplayName("Batch review keeps already published review-band places published")
     void batchReviewHidesReviewBandPair() {
         Place older = placeRepository.savePlace(published("abcdef", "shop", false, -29.51, -51.01));
         Place newer = placeRepository.savePlace(published("abxxef", "shop", false, -29.51, -51.01));
 
         assertTrue(entityResolutionService.resolveStoredPair(older.getId(), newer.getId()));
 
-        assertEquals("PENDING_REVIEW", visibility(newer.getId()));
+        assertEquals("PUBLISHED", visibility(newer.getId()));
+        assertEquals("PUBLISHED", visibility(older.getId()));
         assertEquals(
                 "PENDING_REVIEW",
                 jdbcTemplate.queryForObject(
@@ -271,7 +271,15 @@ class NearbyV2MigratedSchemaTest {
                                 .createdAt(LocalDateTime.now())
                                 .build());
 
-        placeDedupResolveService.resolve(candidate.getId(), "MERGE", 1L);
+        var merged =
+                entityResolutionService.merge(
+                        placeRepository.findPlaceById(plain.getId()).orElseThrow(),
+                        placeRepository.findPlaceById(local.getId()).orElseThrow(),
+                        java.util.List.of());
+        placeRepository.savePlace(merged.getSurvivor());
+        placeRepository.savePlace(merged.getMerged());
+        dedupCandidateRepository.save(
+                candidate.toBuilder().state(DedupState.MERGED).resolvedBy(1L).build());
 
         assertEquals(
                 Boolean.TRUE,
@@ -315,6 +323,38 @@ class NearbyV2MigratedSchemaTest {
         assertTrue(fallbackAt >= 0);
         assertTrue(observationAt >= 0);
         assertTrue(fallbackAt < observationAt);
+    }
+
+    @Test
+    @DisplayName("Batch dedup leaves already published review-band places published")
+    void batchDedupDoesNotUnpublish() {
+        long older =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place "
+                                + "(name, address, latitude, longitude, origin, visibility, category, destination_id) "
+                                + "VALUES ('abcdef', 'Rua', -29.41, -50.91, 'OSM', 'PUBLISHED', 'shop', "
+                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                        Long.class);
+        long newer =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place "
+                                + "(name, address, latitude, longitude, origin, visibility, category, destination_id) "
+                                + "VALUES ('abxxef', 'Rua', -29.41, -50.91, 'FSQ_OS', 'PUBLISHED', 'shop', "
+                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                        Long.class);
+        entityResolutionJob.run();
+        assertEquals(
+                "PUBLISHED",
+                jdbcTemplate.queryForObject(
+                        "SELECT visibility FROM registration.place WHERE id = ?",
+                        String.class,
+                        older));
+        assertEquals(
+                "PUBLISHED",
+                jdbcTemplate.queryForObject(
+                        "SELECT visibility FROM registration.place WHERE id = ?",
+                        String.class,
+                        newer));
     }
 
     @Test

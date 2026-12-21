@@ -119,7 +119,7 @@ public class GoogleRevalidationService {
             return place;
         }
         place = rememberDestination(place);
-        if (place.getDestinationId() != null && !consumeQuota(place)) {
+        if (place.getDestinationId() == null || !consumeQuota(place)) {
             return place;
         }
         try {

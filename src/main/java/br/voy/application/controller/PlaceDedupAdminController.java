@@ -4,12 +4,7 @@ import static org.springframework.http.HttpStatus.OK;
 
 import br.voy.application.controller.request.DedupResolveRequest;
 import br.voy.application.controller.response.DedupResolveResponse;
-import br.voy.domain.entity.RoleName;
-import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.StandardError;
-import br.voy.domain.exception.UnauthenticatedException;
-import br.voy.domain.ports.CurrentUserPort;
-import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.usecase.PlaceDedupResolveUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -33,8 +28,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class PlaceDedupAdminController {
 
     @Autowired private PlaceDedupResolveUseCase placeDedupResolveUseCase;
-    @Autowired private CurrentUserPort currentUserPort;
-    @Autowired private RoleRepository roleRepository;
 
     @Operation(
             summary = "Resolve a pending duplicate pair",
@@ -72,14 +65,7 @@ public class PlaceDedupAdminController {
             @Parameter(description = "Dedup candidate id", required = true) @PathVariable Long id,
             @Parameter(description = "MERGE or KEEP_SEPARATE") @RequestBody @Valid
                     DedupResolveRequest request) {
-        Long userId = currentUserPort.getCurrentUserId();
-        if (userId == null) {
-            throw new UnauthenticatedException();
-        }
-        if (!roleRepository.hasRole(userId, RoleName.ADMIN)) {
-            throw new ForbiddenException();
-        }
-        var resolved = placeDedupResolveUseCase.resolve(id, request.getDecision(), userId);
+        var resolved = placeDedupResolveUseCase.resolve(id, request.getDecision(), null);
         return DedupResolveResponse.fromDomain(resolved);
     }
 }
