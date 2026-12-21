@@ -164,6 +164,7 @@ public class CurationService implements CurationUseCase {
                         .name(PlaceRowDefaults.name(incoming.getName()))
                         .address(PlaceRowDefaults.address(incoming.getAddress()))
                         .origin(PlaceOrigin.CURATOR)
+                        .chain(false)
                         .local(false)
                         .visibility(
                                 incoming.getVisibility() == null
