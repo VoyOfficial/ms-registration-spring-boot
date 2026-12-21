@@ -37,18 +37,8 @@ class GooglePlacesAdapterTest {
     @Test
     @DisplayName("Should expose the downloaded Google photo as banner base64")
     void shouldExposeDownloadedGooglePhotoAsBannerBase64() {
-        Photo photo = new Photo();
-        photo.photoReference = "google-ref";
-
-        PlacesSearchResult result = new PlacesSearchResult();
-        result.placeId = "google-place";
-        result.name = "Google Museum";
-        result.geometry = new Geometry();
-        result.geometry.location = new LatLng(-29.38, -50.87);
-        result.photos = new Photo[] {photo};
-
-        PlacesSearchResponse response = new PlacesSearchResponse();
-        response.results = new PlacesSearchResult[] {result};
+        PlacesSearchResult result = searchResult("google-place", "Google Museum", "google-ref");
+        PlacesSearchResponse response = responseOf(result);
 
         when(placesApiClient.searchForNearbyPlaces(any(), any(), any(), any()))
                 .thenReturn(response);
@@ -146,14 +136,9 @@ class GooglePlacesAdapterTest {
     @Test
     @DisplayName("CLOSED_PERMANENTLY maps onto permanentlyClosed")
     void closedPermanentlyIsMapped() {
-        PlacesSearchResult result = new PlacesSearchResult();
-        result.placeId = "closed-place";
-        result.name = "Closed";
-        result.geometry = new Geometry();
-        result.geometry.location = new LatLng(-29.38, -50.87);
+        PlacesSearchResult result = searchResult("closed-place", "Closed", null);
         result.businessStatus = "CLOSED_PERMANENTLY";
-        PlacesSearchResponse response = new PlacesSearchResponse();
-        response.results = new PlacesSearchResult[] {result};
+        PlacesSearchResponse response = responseOf(result);
         when(placesApiClient.searchForNearbyPlaces(any(), any(), any(), any()))
                 .thenReturn(response);
 
@@ -167,17 +152,9 @@ class GooglePlacesAdapterTest {
     @Test
     @DisplayName("Photo enrichment keeps permanentlyClosed")
     void photoEnrichmentKeepsClosedFlag() {
-        Photo photo = new Photo();
-        photo.photoReference = "closed-ref";
-        PlacesSearchResult result = new PlacesSearchResult();
-        result.placeId = "closed-photo";
-        result.name = "Closed Photo";
-        result.geometry = new Geometry();
-        result.geometry.location = new LatLng(-29.38, -50.87);
+        PlacesSearchResult result = searchResult("closed-photo", "Closed Photo", "closed-ref");
         result.businessStatus = "CLOSED_PERMANENTLY";
-        result.photos = new Photo[] {photo};
-        PlacesSearchResponse response = new PlacesSearchResponse();
-        response.results = new PlacesSearchResult[] {result};
+        PlacesSearchResponse response = responseOf(result);
         when(placesApiClient.searchForNearbyPlaces(any(), any(), any(), any()))
                 .thenReturn(response);
         when(placesApiClient.getPlacePhotos(any(), anyInt()))
@@ -192,5 +169,25 @@ class GooglePlacesAdapterTest {
         org.junit.jupiter.api.Assertions.assertTrue(
                 nearby.getPlaces().get(0).isPermanentlyClosed());
         assertEquals("Y2xvc2Vk", nearby.getPlaces().get(0).getPhotos().get(0).getImageBase64());
+    }
+
+    private static PlacesSearchResult searchResult(String placeId, String name, String photoRef) {
+        PlacesSearchResult result = new PlacesSearchResult();
+        result.placeId = placeId;
+        result.name = name;
+        result.geometry = new Geometry();
+        result.geometry.location = new LatLng(-29.38, -50.87);
+        if (photoRef != null) {
+            Photo photo = new Photo();
+            photo.photoReference = photoRef;
+            result.photos = new Photo[] {photo};
+        }
+        return result;
+    }
+
+    private static PlacesSearchResponse responseOf(PlacesSearchResult result) {
+        PlacesSearchResponse response = new PlacesSearchResponse();
+        response.results = new PlacesSearchResult[] {result};
+        return response;
     }
 }

@@ -57,18 +57,44 @@ class NearbyV2V1HttpPostgresTest extends NearbyV2HttpPostgresFixture {
     @Test
     @DisplayName("V1 nearby excludes a CLOSED_PERMANENTLY Google row that has photos")
     void closedGoogleRowWithPhotosIsExcluded() throws Exception {
+        stubClosedGooglePlace(
+                "Closed Photo Place", "ChIJ-v1-closed-photo", -29.210, -50.710, "closed-ref", null);
+        assertClosedExcluded("Closed Photo Place", "ChIJ-v1-closed-photo", -29.210, -50.710, null);
+    }
+
+    @Test
+    @DisplayName("A typed V1 request still excludes a closed Google row after type merge")
+    void typedV1RequestKeepsClosedPlaceExcluded() throws Exception {
+        stubClosedGooglePlace(
+                "Closed Typed Cafe",
+                "ChIJ-v1-closed-typed",
+                -29.220,
+                -50.720,
+                "typed-ref",
+                "lodging");
+        assertClosedExcluded("Closed Typed Cafe", "ChIJ-v1-closed-typed", -29.220, -50.720, "cafe");
+    }
+
+    private void stubClosedGooglePlace(
+            String name,
+            String googlePlaceId,
+            double lat,
+            double lon,
+            String photoRef,
+            String googleTypes) {
         Place closed =
                 Place.builder()
-                        .name("Closed Photo Place")
-                        .googlePlaceId("ChIJ-v1-closed-photo")
-                        .latitude(-29.210)
-                        .longitude(-50.710)
+                        .name(name)
+                        .googlePlaceId(googlePlaceId)
+                        .latitude(lat)
+                        .longitude(lon)
+                        .googleTypes(googleTypes)
                         .permanentlyClosed(true)
-                        .principalPhoto("closed-ref")
+                        .principalPhoto(photoRef)
                         .photos(
                                 List.of(
                                         PlacePhoto.builder()
-                                                .photoReference("closed-ref")
+                                                .photoReference(photoRef)
                                                 .imageBase64("Y2xvc2Vk")
                                                 .build()))
                         .visibility(PlaceVisibility.PUBLISHED)
@@ -78,67 +104,31 @@ class NearbyV2V1HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 .thenReturn(googlePage);
         when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
                 .thenReturn(googlePage);
-
-        mockMvc.perform(
-                        get("/v1/places")
-                                .param("latitude", "-29.210")
-                                .param("longitude", "-50.710")
-                                .param("radius", "800"))
-                .andExpect(status().isOk())
-                .andExpect(
-                        jsonPath("$.places[*].name")
-                                .value(
-                                        org.hamcrest.Matchers.not(
-                                                org.hamcrest.Matchers.hasItem(
-                                                        "Closed Photo Place"))));
-        assertEquals(
-                0,
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-v1-closed-photo' AND (permanently_closed IS NULL OR permanently_closed = false)",
-                        Integer.class));
     }
 
-    @Test
-    @DisplayName("A typed V1 request still excludes a closed Google row after type merge")
-    void typedV1RequestKeepsClosedPlaceExcluded() throws Exception {
-        Place closed =
-                Place.builder()
-                        .name("Closed Typed Cafe")
-                        .googlePlaceId("ChIJ-v1-closed-typed")
-                        .latitude(-29.220)
-                        .longitude(-50.720)
-                        .googleTypes("lodging")
-                        .permanentlyClosed(true)
-                        .principalPhoto("typed-ref")
-                        .photos(
-                                List.of(
-                                        PlacePhoto.builder()
-                                                .photoReference("typed-ref")
-                                                .imageBase64("dHlwZWQ=")
-                                                .build()))
-                        .visibility(PlaceVisibility.PUBLISHED)
-                        .build();
-        NearbyPlaces googlePage = new NearbyPlaces(List.of(closed), null);
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
-                .thenReturn(googlePage);
-
-        mockMvc.perform(
-                        get("/v1/places")
-                                .param("latitude", "-29.220")
-                                .param("longitude", "-50.720")
-                                .param("radius", "800")
-                                .param("placeType", "cafe"))
+    private void assertClosedExcluded(
+            String name, String googlePlaceId, double lat, double lon, String placeType)
+            throws Exception {
+        var request =
+                get("/v1/places")
+                        .param("latitude", String.valueOf(lat))
+                        .param("longitude", String.valueOf(lon))
+                        .param("radius", "800");
+        if (placeType != null) {
+            request = request.param("placeType", placeType);
+        }
+        mockMvc.perform(request)
                 .andExpect(status().isOk())
                 .andExpect(
                         jsonPath("$.places[*].name")
                                 .value(
                                         org.hamcrest.Matchers.not(
-                                                org.hamcrest.Matchers.hasItem(
-                                                        "Closed Typed Cafe"))));
+                                                org.hamcrest.Matchers.hasItem(name))));
         assertEquals(
                 0,
                 jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-v1-closed-typed' AND (permanently_closed IS NULL OR permanently_closed = false)",
-                        Integer.class));
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = ? AND (permanently_closed IS NULL OR permanently_closed = false)",
+                        Integer.class,
+                        googlePlaceId));
     }
 }

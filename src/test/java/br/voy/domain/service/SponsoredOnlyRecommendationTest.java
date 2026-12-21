@@ -87,42 +87,10 @@ class SponsoredOnlyRecommendationTest {
                         .endRecommendation(LocalDate.now().plusDays(3))
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
-        Place seed =
-                Place.builder()
-                        .id(3L)
-                        .name("Seed")
-                        .local(true)
-                        .destinationId(9L)
-                        .latitude(-29.3701)
-                        .longitude(-50.87)
-                        .localScore(new BigDecimal("0.91"))
-                        .visibility(PlaceVisibility.PUBLISHED)
-                        .build();
+        Place seed = seedPlace();
         when(placeRepository.findPlacesWithinBoundingBox(any()))
                 .thenReturn(Optional.of(List.of(sponsor)));
-        when(placeRepository.findByLocalScoreGreaterThanNear(
-                        any(),
-                        org.mockito.ArgumentMatchers.anyDouble(),
-                        org.mockito.ArgumentMatchers.anyDouble(),
-                        org.mockito.ArgumentMatchers.anyInt()))
-                .thenReturn(List.of(seed));
-        when(destinationRepository.findAll())
-                .thenReturn(
-                        List.of(
-                                Destination.builder()
-                                        .id(9L)
-                                        .coverageVerifiedAt(LocalDateTime.now())
-                                        .build()));
-        ReflectionTestUtils.setField(
-                service,
-                "recommendationSeedPolicy",
-                new RecommendationSeedPolicy(
-                        placeRepository,
-                        destinationRepository,
-                        new HardExclusionPolicy(),
-                        true,
-                        "0.8",
-                        5));
+        stubSeed(seed);
 
         List<Place> places = service.getRecommendedPlaces(-29.37, -50.87, 10d);
 
@@ -148,18 +116,16 @@ class SponsoredOnlyRecommendationTest {
     @Test
     @DisplayName("With the seed flag on, an empty sponsored list is filled before it 404s")
     void seedRunsBeforeTheEmptySponsoredListFails() {
-        Place seed =
-                Place.builder()
-                        .id(3L)
-                        .name("Seed")
-                        .local(true)
-                        .destinationId(9L)
-                        .latitude(-29.3701)
-                        .longitude(-50.87)
-                        .localScore(new BigDecimal("0.91"))
-                        .visibility(PlaceVisibility.PUBLISHED)
-                        .build();
         when(placeRepository.findPlacesWithinBoundingBox(any())).thenReturn(Optional.empty());
+        stubSeed(seedPlace());
+
+        List<Place> places = service.getRecommendedPlaces(-29.37, -50.87, 10d);
+
+        assertEquals(1, places.size());
+        assertEquals("VOY_RECOMMENDED", places.get(0).getRecommendationType());
+    }
+
+    private void stubSeed(Place seed) {
         when(placeRepository.findByLocalScoreGreaterThanNear(
                         any(),
                         org.mockito.ArgumentMatchers.anyDouble(),
@@ -183,10 +149,18 @@ class SponsoredOnlyRecommendationTest {
                         true,
                         "0.8",
                         5));
+    }
 
-        List<Place> places = service.getRecommendedPlaces(-29.37, -50.87, 10d);
-
-        assertEquals(1, places.size());
-        assertEquals("VOY_RECOMMENDED", places.get(0).getRecommendationType());
+    private static Place seedPlace() {
+        return Place.builder()
+                .id(3L)
+                .name("Seed")
+                .local(true)
+                .destinationId(9L)
+                .latitude(-29.3701)
+                .longitude(-50.87)
+                .localScore(new BigDecimal("0.91"))
+                .visibility(PlaceVisibility.PUBLISHED)
+                .build();
     }
 }

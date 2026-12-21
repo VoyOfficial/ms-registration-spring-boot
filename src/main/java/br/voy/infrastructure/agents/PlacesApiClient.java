@@ -333,57 +333,10 @@ public class PlacesApiClient {
 
             return getPlaceDetails(placeResult.placeId);
 
-        } catch (ZeroResultsException zeroResultsException) {
-
-            logger.warn(
-                    "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Zero Results Error: {}",
-                    zeroResultsException.getMessage());
-
-            throw new PlacesApiClientException(zeroResultsException);
-
-        } catch (InvalidRequestException invalidRequestException) {
-
-            logger.warn(
-                    "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Invalid Request Error: {}",
-                    invalidRequestException.getMessage());
-
-            throw new PlacesApiClientException(invalidRequestException);
-
-        } catch (OverQueryLimitException overQueryLimitException) {
-
-            logger.warn(
-                    "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Over Query Limit Error: {}",
-                    overQueryLimitException.getMessage());
-
-            throw new OverQueryLimitApiClientException(overQueryLimitException);
-
-        } catch (RequestDeniedException requestDeniedException) {
-
-            logger.warn(
-                    "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Request Denied Error: {}",
-                    requestDeniedException.getMessage());
-
-            throw new RequestDeniedApiClientException(requestDeniedException);
-
-        } catch (UnknownErrorException unknownErrorException) {
-
-            logger.warn(
-                    "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Unknown Error: {}",
-                    unknownErrorException.getMessage());
-
-            throw new UnknownErrorApiClientException(unknownErrorException);
-
-        } catch (ApiException exception) {
-
-            logger.warn(
-                    "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Occurred an Error: {}",
-                    exception.getMessage());
-
-            throw new PlacesApiClientException(exception);
-
-        } catch (IOException | InterruptedException exception) {
-
-            throw new PlacesApiClientException(exception);
+        } catch (PlacesApiClientException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw findPlaceFailure(exception);
         }
     }
 
@@ -414,58 +367,51 @@ public class PlacesApiClient {
 
             return cityCoordinates;
 
-        } catch (ZeroResultsException zeroResultsException) {
+        } catch (PlacesApiClientException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw findPlaceFailure(exception);
+        }
+    }
 
+    private RuntimeException findPlaceFailure(Exception exception) {
+        if (exception instanceof ZeroResultsException) {
             logger.warn(
                     "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Zero Results Error: {}",
-                    zeroResultsException.getMessage());
-
-            throw new PlacesApiClientException(zeroResultsException);
-
-        } catch (InvalidRequestException invalidRequestException) {
-
+                    exception.getMessage());
+            return new PlacesApiClientException(exception);
+        }
+        if (exception instanceof InvalidRequestException) {
             logger.warn(
                     "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Invalid Request Error: {}",
-                    invalidRequestException.getMessage());
-
-            throw new PlacesApiClientException(invalidRequestException);
-
-        } catch (OverQueryLimitException overQueryLimitException) {
-
+                    exception.getMessage());
+            return new PlacesApiClientException(exception);
+        }
+        if (exception instanceof OverQueryLimitException) {
             logger.warn(
                     "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Over Query Limit Error: {}",
-                    overQueryLimitException.getMessage());
-
-            throw new OverQueryLimitApiClientException(overQueryLimitException);
-
-        } catch (RequestDeniedException requestDeniedException) {
-
+                    exception.getMessage());
+            return new OverQueryLimitApiClientException((OverQueryLimitException) exception);
+        }
+        if (exception instanceof RequestDeniedException) {
             logger.warn(
                     "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Request Denied Error: {}",
-                    requestDeniedException.getMessage());
-
-            throw new RequestDeniedApiClientException(requestDeniedException);
-
-        } catch (UnknownErrorException unknownErrorException) {
-
+                    exception.getMessage());
+            return new RequestDeniedApiClientException((RequestDeniedException) exception);
+        }
+        if (exception instanceof UnknownErrorException) {
             logger.warn(
                     "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Unknown Error: {}",
-                    unknownErrorException.getMessage());
-
-            throw new UnknownErrorApiClientException(unknownErrorException);
-
-        } catch (ApiException exception) {
-
+                    exception.getMessage());
+            return new UnknownErrorApiClientException((UnknownErrorException) exception);
+        }
+        if (exception instanceof ApiException) {
             logger.warn(
                     "PLACES API CLIENT - Get City Coordinates By Find Place From Text - Occurred an Error: {}",
                     exception.getMessage());
-
-            throw new PlacesApiClientException(exception);
-
-        } catch (IOException | InterruptedException exception) {
-
-            throw new PlacesApiClientException(exception);
+            return new PlacesApiClientException(exception);
         }
+        return new PlacesApiClientException(exception);
     }
 
     public List<PlacePhoto> getPlacePhotos(Photo[] photos) {
