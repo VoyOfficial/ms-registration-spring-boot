@@ -572,6 +572,69 @@ class NearbyV2HttpPostgresTest {
     }
 
     @Test
+    @DisplayName("Google failure still returns 200 with database rows")
+    void googleFailureKeepsDatabasePage() throws Exception {
+        insertPlace("Db Survives", -29.520, -50.990, true, false, 0.7);
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenThrow(new IllegalStateException("google down"));
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.520")
+                                .param("longitude", "-50.990")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Db Survives")));
+    }
+
+    @Test
+    @DisplayName("Unverified coverage keeps discover on the database and never calls Google")
+    void unverifiedCoverageSkipsGoogle() throws Exception {
+        insertPlace("Local Only", -29.530, -50.995, true, false, 0.7);
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NULL WHERE slug = 'gramado-canela'");
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Should Not Appear")
+                                                .googlePlaceId("ChIJ-no-seal")
+                                                .latitude(-29.530)
+                                                .longitude(-50.995)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.530")
+                                .param("longitude", "-50.995")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Local Only")))
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem(
+                                                        "Should Not Appear"))));
+        org.mockito.Mockito.verify(googlePlacesPort, org.mockito.Mockito.never())
+                .getNearbyPlaces(any(), anyInt(), any(), any());
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-no-seal'",
+                        Integer.class));
+    }
+
+    @Test
     @DisplayName("Tripadvisor failure still returns 200 with database rows")
     void tripadvisorFailureKeepsDatabasePage() throws Exception {
         insertPlace("Db Only", -29.512, -50.988, true, false, 0.7);

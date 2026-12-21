@@ -41,6 +41,7 @@ class V2SchemaMigrationTest {
             assertEquals(LocalDate.of(2026, 1, 1), date(connection, kept, "google_synced_at"));
             assertEquals(LocalDate.of(2026, 1, 31), date(connection, kept, "google_expires_at"));
             assertNull(date(connection, googleRow(connection, "ChIJ-nodate"), "google_expires_at"));
+            assertEquals(0, count(connection, "SELECT COUNT(*) FROM registration.curator"));
         }
     }
 
@@ -61,9 +62,12 @@ class V2SchemaMigrationTest {
     }
 
     private static int count(Connection connection) throws Exception {
+        return count(connection, "SELECT COUNT(*) FROM registration.place");
+    }
+
+    private static int count(Connection connection, String sql) throws Exception {
         try (var statement = connection.createStatement();
-                ResultSet rows =
-                        statement.executeQuery("SELECT COUNT(*) FROM registration.place")) {
+                ResultSet rows = statement.executeQuery(sql)) {
             rows.next();
             return rows.getInt(1);
         }
