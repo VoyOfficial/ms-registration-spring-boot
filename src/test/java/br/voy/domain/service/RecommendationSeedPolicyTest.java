@@ -66,6 +66,18 @@ class RecommendationSeedPolicyTest {
         assertTrue(policy(false, 5).select(List.of()).isEmpty());
     }
 
+    @Test
+    @DisplayName("Seed stays empty when the destination has no coverage seal")
+    void seedRequiresCoverageSeal() {
+        org.mockito.Mockito.when(destinationRepository.findById(9L))
+                .thenReturn(Optional.of(Destination.builder().id(9L).build()));
+        org.mockito.Mockito.when(placeRepository.findByLocalScoreGreaterThan(new BigDecimal("0.8")))
+                .thenReturn(List.of(scored(1L, "0.91")));
+        RecommendationSeedPolicy policy = policy(true, 5);
+
+        assertTrue(policy.select(List.of(sponsored())).isEmpty());
+    }
+
     private void whenCovered() {
         org.mockito.Mockito.when(destinationRepository.findById(9L))
                 .thenReturn(

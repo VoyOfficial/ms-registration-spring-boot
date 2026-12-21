@@ -218,6 +218,32 @@ class GoogleFallbackServiceTest {
     }
 
     @Test
+    @DisplayName("A destination without a coverage seal never calls Google")
+    void unverifiedCoverageSkipsGoogle() {
+        Destination unverified =
+                Destination.builder()
+                        .id(4L)
+                        .dailyGoogleCalls(150)
+                        .peakMultiplier(new BigDecimal("2.5"))
+                        .build();
+
+        assertTrue(
+                service.supplement(unverified, new Coordinates(-29.37, -50.87), 10000, null)
+                        .isEmpty());
+        verify(googlePlacesPort, never())
+                .getNearbyPlaces(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any());
+        verify(destinationQuotaPort, never())
+                .tryConsume(
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
     @DisplayName("A save failure or a row outside the radius does not escape the fallback")
     void saveFailureAndFarRowsStayOnTheDatabasePage() {
         when(destinationQuotaPort.tryConsume(
