@@ -31,6 +31,11 @@ class V2SchemaMigrationTest {
             NearbyV2PostgresSupport.migrateTo("41");
 
             assertEquals(before, count(connection));
+            assertEquals(
+                    0,
+                    countWhere(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place WHERE origin IS DISTINCT FROM 'GOOGLE'"));
             assertEquals("ChIJ-kept", googleId(connection, googleRow(connection, "ChIJ-kept")));
             assertEquals("GOOGLE", origin(connection, googleRow(connection, "ChIJ-kept")));
             assertEquals("GOOGLE", origin(connection, googleRow(connection, "ChIJ-nodate")));
@@ -67,9 +72,12 @@ class V2SchemaMigrationTest {
     }
 
     private static int count(Connection connection) throws Exception {
+        return countWhere(connection, "SELECT COUNT(*) FROM registration.place");
+    }
+
+    private static int countWhere(Connection connection, String sql) throws Exception {
         try (var statement = connection.createStatement();
-                ResultSet rows =
-                        statement.executeQuery("SELECT COUNT(*) FROM registration.place")) {
+                ResultSet rows = statement.executeQuery(sql)) {
             rows.next();
             return rows.getInt(1);
         }
