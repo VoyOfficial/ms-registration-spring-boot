@@ -83,6 +83,34 @@ class TouristHotspotDerivationIT {
     }
 
     @Test
+    @DisplayName("Museum and theme park OSM places become OSM_DERIVED zones")
+    void museumAndThemeParkBecomeOsmDerivedZones() {
+        Long destinationId =
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM registration.destination WHERE slug = 'gramado-canela'",
+                        Long.class);
+        insertOsm("Museu Isolado", "museum", -29.4100, -50.9100, destinationId);
+        insertOsm("Parque Tematico Isolado", "theme_park", -29.4300, -50.9300, destinationId);
+
+        touristHotspotDerivationJob.run();
+
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.tourist_hotspot "
+                                + "WHERE destination_id = ? AND source = 'OSM_DERIVED' AND name = 'Museu Isolado'",
+                        Integer.class,
+                        destinationId));
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.tourist_hotspot "
+                                + "WHERE destination_id = ? AND source = 'OSM_DERIVED' AND name = 'Parque Tematico Isolado'",
+                        Integer.class,
+                        destinationId));
+    }
+
+    @Test
     @DisplayName("A failure after deleting OSM_DERIVED rows keeps the previous zones")
     void failedReplaceKeepsPreviousOsmDerivedRows() {
         Long destinationId =
