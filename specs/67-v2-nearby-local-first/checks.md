@@ -25,13 +25,13 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [x] C10: Quota por destino em tabela: Gramado/Canela 150/dia, pico 2,5×–3× (375–450), consumo atômico; destino sem quota não chama o Google.
   - Prova: `./mvnw test -Dtest=DestinationQuotaCalculatorTest,DestinationQuotaConcurrencyTest,DiscoverPlacesServiceTest`
 - [x] C11: Curador exige login (401/403); curadores nascem pelo endpoint de admin, sem seed; papel CURATOR sem linha ativa em `registration.curator` recebe 403; curadoria registrada em `place_curation`; curador pode corrigir o mapeamento Tripadvisor.
-  - Prova: `./mvnw test -Dtest=CuratorPlaceControllerTest,CurationServiceTest,CuratorPlaceJwtAuthenticationTest,NearbyV2HttpPostgresTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=TripadvisorMappingIT`
+  - Prova: `./mvnw test -Dtest=CuratorPlaceControllerTest,CurationServiceTest,CuratorPlaceJwtAuthenticationTest,AdminCuratorControllerTest,V2SchemaMigrationTest,NearbyV2HttpPostgresTest,NearbyV2MigratedSchemaTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=TripadvisorMappingIT`
 - [x] C12: Raio padrão da V2 = 10 km; buffer de 3 km no polígono do destino; a V1 mantém 5 km e sua paginação. O backfill V35 usa o mesmo polígono + 3 km de `DestinationResolver`.
   - Prova: `./mvnw test -Dtest=V1NearbyContractTest,DestinationResolverTest,DestinationPolygonBackfillMigrationTest,DiscoverPlacesServiceTest,GetNearbyPlacesServiceTest,NearbyV2HttpPostgresTest`
 - [x] C13: `/recommendations` só devolve patrocinados com a flag desligada; com a flag ligada, completa com `local_score > 0,8` rotulado `VOY_RECOMMENDED`; orgânicos ficam em `/discover`.
   - Prova: `./mvnw test -Dtest=RecommendationSeedPolicyTest,SponsoredOnlyRecommendationTest,NearbyV2HttpPostgresTest,NearbyV2SeedHttpPostgresTest,NearbyV2MigratedSchemaTest`
 - [x] C14: Selo de cobertura (`coverage_verified_at`) com uma fonte aberta ingerida com sucesso; destino vazio não carimba; fallback/seed exigem o selo; nenhum código de produção de `domain` referencia Gramado/Canela.
-  - Prova: `./mvnw test -Dtest=CoverageReportServiceTest,LocalScoreRecomputeJobTest,DomainLaunchAreaNamingTest,NearbyV2MigratedSchemaTest,NearbyV2HttpPostgresTest,CoverageSealOneSourcePostgresTest`
+  - Prova: `./mvnw test -Dtest=CoverageReportServiceTest,GoogleFallbackServiceTest,RecommendationSeedPolicyTest,LocalScoreRecomputeJobTest,DomainLaunchAreaNamingTest,NearbyV2MigratedSchemaTest,NearbyV2HttpPostgresTest,CoverageSealOneSourcePostgresTest`
 - [x] C15: `./mvnw test -Dtest=ArchitectureFitnessTest` e `ApiDocumentationValidatorTest` verdes; OpenAPI documenta os endpoints novos.
   - Prova: `./mvnw test -Dtest=ArchitectureFitnessTest,ApiDocumentationValidatorTest,DiscoverPlacesControllerTest,OpenApiDocsSmokeTest`
 - [x] C16: Os 8 jobs de lote disparam por `@Scheduled` atrás de `voy.jobs.enabled` / `VOY_JOBS_ENABLED`, default desligado, ligado só em produção, com crons configuráveis. `TouristHotspotDerivationJob` roda depois da ingestão OSM e antes do `LocalScoreRecomputeJob`.
