@@ -1,4 +1,4 @@
-package br.voy.domain.mocks;
+package br.voy.infrastructure.agents.mocks;
 
 import br.voy.domain.entity.Coordinates;
 import br.voy.domain.entity.NearbyPlaces;
