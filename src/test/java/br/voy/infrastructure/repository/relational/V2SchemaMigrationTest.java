@@ -41,7 +41,12 @@ class V2SchemaMigrationTest {
             assertEquals(LocalDate.of(2026, 1, 1), date(connection, kept, "google_synced_at"));
             assertEquals(LocalDate.of(2026, 1, 31), date(connection, kept, "google_expires_at"));
             assertNull(date(connection, googleRow(connection, "ChIJ-nodate"), "google_expires_at"));
-            assertEquals(0, count(connection, "SELECT COUNT(*) FROM registration.curator"));
+            try (var statement = connection.createStatement();
+                    ResultSet rows =
+                            statement.executeQuery("SELECT COUNT(*) FROM registration.curator")) {
+                rows.next();
+                assertEquals(0, rows.getInt(1));
+            }
         }
     }
 
@@ -62,12 +67,9 @@ class V2SchemaMigrationTest {
     }
 
     private static int count(Connection connection) throws Exception {
-        return count(connection, "SELECT COUNT(*) FROM registration.place");
-    }
-
-    private static int count(Connection connection, String sql) throws Exception {
         try (var statement = connection.createStatement();
-                ResultSet rows = statement.executeQuery(sql)) {
+                ResultSet rows =
+                        statement.executeQuery("SELECT COUNT(*) FROM registration.place")) {
             rows.next();
             return rows.getInt(1);
         }
@@ -94,39 +96,39 @@ class V2SchemaMigrationTest {
     }
 
     private static String text(Connection connection, long id, String column) throws Exception {
-        try (var statement =
-                connection.prepareStatement(
-                        "SELECT " + column + " FROM registration.place WHERE id = ?")) {
-            statement.setLong(1, id);
-            try (ResultSet rows = statement.executeQuery()) {
-                rows.next();
-                return rows.getString(1);
-            }
-        }
+        return read(connection, id, column, rows -> rows.getString(1));
     }
 
     private static boolean flag(Connection connection, long id, String column) throws Exception {
+        return read(connection, id, column, rows -> rows.getBoolean(1));
+    }
+
+    private static LocalDate date(Connection connection, long id, String column) throws Exception {
+        return read(
+                connection,
+                id,
+                column,
+                rows -> {
+                    Date value = rows.getDate(1);
+                    return value == null ? null : value.toLocalDate();
+                });
+    }
+
+    private static <T> T read(Connection connection, long id, String column, ColumnReader<T> reader)
+            throws Exception {
         try (var statement =
                 connection.prepareStatement(
                         "SELECT " + column + " FROM registration.place WHERE id = ?")) {
             statement.setLong(1, id);
             try (ResultSet rows = statement.executeQuery()) {
                 rows.next();
-                return rows.getBoolean(1);
+                return reader.read(rows);
             }
         }
     }
 
-    private static LocalDate date(Connection connection, long id, String column) throws Exception {
-        try (var statement =
-                connection.prepareStatement(
-                        "SELECT " + column + " FROM registration.place WHERE id = ?")) {
-            statement.setLong(1, id);
-            try (ResultSet rows = statement.executeQuery()) {
-                rows.next();
-                Date value = rows.getDate(1);
-                return value == null ? null : value.toLocalDate();
-            }
-        }
+    @FunctionalInterface
+    private interface ColumnReader<T> {
+        T read(ResultSet rows) throws Exception;
     }
 }

@@ -193,12 +193,7 @@ class GoogleFallbackServiceTest {
         assertTrue(
                 service.supplement(destination(), new Coordinates(-29.37, -50.87), 10000, null)
                         .isEmpty());
-        verify(googlePlacesPort, never())
-                .getNearbyPlaces(
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any());
+        assertGoogleNeverCalled();
     }
 
     @Test
@@ -209,12 +204,7 @@ class GoogleFallbackServiceTest {
 
         assertTrue(service.supplement(bare, new Coordinates(0d, 0d), 1000, null).isEmpty());
         assertTrue(service.supplement(null, new Coordinates(0d, 0d), 1000, null).isEmpty());
-        verify(googlePlacesPort, never())
-                .getNearbyPlaces(
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any());
+        assertGoogleNeverCalled();
     }
 
     @Test
@@ -230,17 +220,21 @@ class GoogleFallbackServiceTest {
         assertTrue(
                 service.supplement(unverified, new Coordinates(-29.37, -50.87), 10000, null)
                         .isEmpty());
+        assertGoogleNeverCalled();
+        verify(destinationQuotaPort, never())
+                .tryConsume(
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    private void assertGoogleNeverCalled() {
         verify(googlePlacesPort, never())
                 .getNearbyPlaces(
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any());
-        verify(destinationQuotaPort, never())
-                .tryConsume(
-                        org.mockito.ArgumentMatchers.anyLong(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test

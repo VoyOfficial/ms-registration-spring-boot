@@ -191,20 +191,8 @@ class NearbyV2HttpPostgresTest {
                 "INSERT INTO registration.place_source_link (place_id, source, external_id, linked_at) "
                         + "VALUES (?, 'OSM', 'node/reuse', NOW())",
                 osmId);
-        jdbcTemplate.update(
-                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
-                .thenReturn(
-                        new NearbyPlaces(
-                                List.of(
-                                        Place.builder()
-                                                .name("Lago Reuse")
-                                                .googlePlaceId("ChIJ-reuse")
-                                                .latitude(-29.420)
-                                                .longitude(-50.920)
-                                                .visibility(PlaceVisibility.PUBLISHED)
-                                                .build()),
-                                null));
+        stampCoverage();
+        stubGooglePlace("Lago Reuse", "ChIJ-reuse", -29.420, -50.920);
 
         mockMvc.perform(
                         get("/v1/places/discover")
@@ -246,20 +234,8 @@ class NearbyV2HttpPostgresTest {
                         + "(name, address, latitude, longitude, origin, visibility, destination_id) "
                         + "VALUES ('Cafe', 'Rua', -29.430, -50.930, 'OSM', 'PUBLISHED', "
                         + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))");
-        jdbcTemplate.update(
-                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
-                .thenReturn(
-                        new NearbyPlaces(
-                                List.of(
-                                        Place.builder()
-                                                .name("Cafe Colonial")
-                                                .googlePlaceId("ChIJ-cafe-colonial")
-                                                .latitude(-29.430)
-                                                .longitude(-50.930)
-                                                .visibility(PlaceVisibility.PUBLISHED)
-                                                .build()),
-                                null));
+        stampCoverage();
+        stubGooglePlace("Cafe Colonial", "ChIJ-cafe-colonial", -29.430, -50.930);
         mockMvc.perform(
                         get("/v1/places/discover")
                                 .param("latitude", "-29.430")
@@ -301,8 +277,7 @@ class NearbyV2HttpPostgresTest {
         jdbcTemplate.update(
                 "INSERT INTO registration.place_tripadvisor_mapping (place_id, tripadvisor_location_id, origin) VALUES (?, 'dLow', 'OSM')",
                 lowId);
-        jdbcTemplate.update(
-                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        stampCoverage();
         when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
                 .thenReturn(
                         new NearbyPlaces(
@@ -399,8 +374,7 @@ class NearbyV2HttpPostgresTest {
     @Test
     @DisplayName("A real fallback row stays lastResort on page 1 and page 2")
     void fallbackRowIsLastResortOnBothPages() throws Exception {
-        jdbcTemplate.update(
-                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        stampCoverage();
         List<Place> google = new java.util.ArrayList<>();
         for (int i = 0; i < 21; i++) {
             google.add(
@@ -539,20 +513,8 @@ class NearbyV2HttpPostgresTest {
                                 + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
                         Long.class,
                         clipped);
-        jdbcTemplate.update(
-                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
-                .thenReturn(
-                        new NearbyPlaces(
-                                List.of(
-                                        Place.builder()
-                                                .name(longName)
-                                                .googlePlaceId("ChIJ-long-name")
-                                                .latitude(-29.441)
-                                                .longitude(-50.941)
-                                                .visibility(PlaceVisibility.PUBLISHED)
-                                                .build()),
-                                null));
+        stampCoverage();
+        stubGooglePlace(longName, "ChIJ-long-name", -29.441, -50.941);
         mockMvc.perform(
                         get("/v1/places/discover")
                                 .param("latitude", "-29.441")
@@ -575,8 +537,7 @@ class NearbyV2HttpPostgresTest {
     @DisplayName("Google failure still returns 200 with database rows")
     void googleFailureKeepsDatabasePage() throws Exception {
         insertPlace("Db Survives", -29.520, -50.990, true, false, 0.7);
-        jdbcTemplate.update(
-                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        stampCoverage();
         when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
                 .thenThrow(new IllegalStateException("google down"));
 
@@ -597,18 +558,7 @@ class NearbyV2HttpPostgresTest {
         insertPlace("Local Only", -29.530, -50.995, true, false, 0.7);
         jdbcTemplate.update(
                 "UPDATE registration.destination SET coverage_verified_at = NULL WHERE slug = 'gramado-canela'");
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
-                .thenReturn(
-                        new NearbyPlaces(
-                                List.of(
-                                        Place.builder()
-                                                .name("Should Not Appear")
-                                                .googlePlaceId("ChIJ-no-seal")
-                                                .latitude(-29.530)
-                                                .longitude(-50.995)
-                                                .visibility(PlaceVisibility.PUBLISHED)
-                                                .build()),
-                                null));
+        stubGooglePlace("Should Not Appear", "ChIJ-no-seal", -29.530, -50.995);
 
         mockMvc.perform(
                         get("/v1/places/discover")
@@ -638,20 +588,8 @@ class NearbyV2HttpPostgresTest {
     @DisplayName("Tripadvisor failure still returns 200 with database rows")
     void tripadvisorFailureKeepsDatabasePage() throws Exception {
         insertPlace("Db Only", -29.512, -50.988, true, false, 0.7);
-        jdbcTemplate.update(
-                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
-                .thenReturn(
-                        new NearbyPlaces(
-                                List.of(
-                                        Place.builder()
-                                                .name("Google Extra")
-                                                .googlePlaceId("ChIJ-http-fallback")
-                                                .latitude(-29.512)
-                                                .longitude(-50.988)
-                                                .visibility(PlaceVisibility.PUBLISHED)
-                                                .build()),
-                                null));
+        stampCoverage();
+        stubGooglePlace("Google Extra", "ChIJ-http-fallback", -29.512, -50.988);
 
         mockMvc.perform(
                         get("/v1/places/discover")
@@ -898,6 +836,26 @@ class NearbyV2HttpPostgresTest {
                         "SELECT google_place_id FROM registration.place WHERE id = ?",
                         String.class,
                         id));
+    }
+
+    private void stampCoverage() {
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+    }
+
+    private void stubGooglePlace(String name, String googlePlaceId, double lat, double lon) {
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name(name)
+                                                .googlePlaceId(googlePlaceId)
+                                                .latitude(lat)
+                                                .longitude(lon)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
     }
 
     private long insertPlace(
