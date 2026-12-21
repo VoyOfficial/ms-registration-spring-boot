@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Lean-checks closed C1–C16 after binding `voy.places` seed/score config, hiding review rows on the three HTTP lists, and keeping sponsored rows out of the V2.1 seed. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-20-issue-67-lean-checks]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Owner decisions of 21/12 are in the plan and implemented (OSM hotspot derivation, Tripadvisor mapping, native adapters, one-source coverage seal, `is_chain` at ingest). Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-21-issue-67-owner-decisions]].
 
 ## Blocked
 

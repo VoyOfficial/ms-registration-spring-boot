@@ -19,6 +19,7 @@ Na V2, a lista de próximos lê a base própria. O Google entra só como último
 - [[2026-12-13-issue-67-nearby-local-first]]
 - [[2026-12-20-issue-67-rebase-login]]
 - [[2026-12-20-issue-67-lean-checks]]
+- [[2026-12-21-issue-67-owner-decisions]]
 
 ## Relacionado
 
