@@ -86,7 +86,6 @@ public class Place {
     private String localScoreSignals;
     private LocalDateTime localScoreUpdatedAt;
     private String recommendationType;
-    private String tripadvisorLocationId;
     private Double tripadvisorScore;
 
     /** Keeps the constructor the V1 tests already call. New fields stay at their defaults. */

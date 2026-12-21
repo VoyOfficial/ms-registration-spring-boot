@@ -195,6 +195,8 @@ public class GetNearbyPlacesServiceTest {
         result.rating = 4.5f;
         result.types = new String[] {"CAFE"};
         result.userRatingsTotal = 2;
+        result.geometry = new com.google.maps.model.Geometry();
+        result.geometry.location = new com.google.maps.model.LatLng(LATITUDE, LONGITUDE);
 
         Photo photo = new Photo();
         photo.photoReference =
@@ -566,12 +568,16 @@ public class GetNearbyPlacesServiceTest {
                                 .googlePlaceId("hotel-1")
                                 .name("Hotel")
                                 .googleTypes("lodging")
+                                .latitude(LATITUDE)
+                                .longitude(LONGITUDE)
                                 .build(),
                         Place.builder()
                                 .id(2L)
                                 .googlePlaceId("cafe-1")
                                 .name("Cafe")
                                 .googleTypes("cafe,food")
+                                .latitude(LATITUDE)
+                                .longitude(LONGITUDE)
                                 .build());
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(dbPlaces);

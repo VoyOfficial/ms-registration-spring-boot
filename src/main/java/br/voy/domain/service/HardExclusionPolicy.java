@@ -29,6 +29,9 @@ public class HardExclusionPolicy {
         if (Double.isNaN(latitude) || Double.isNaN(longitude)) {
             return false;
         }
+        if (latitude == 0d && longitude == 0d) {
+            return false;
+        }
         return latitude >= -90d && latitude <= 90d && longitude >= -180d && longitude <= 180d;
     }
 }

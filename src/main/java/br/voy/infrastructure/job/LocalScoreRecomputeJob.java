@@ -1,7 +1,9 @@
 package br.voy.infrastructure.job;
 
+import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.TouristHotspot;
+import br.voy.domain.repository.DestinationRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.TouristHotspotRepository;
 import br.voy.domain.service.LocalPlaceSignals;
@@ -21,6 +23,7 @@ public class LocalScoreRecomputeJob {
     private final LocalPlaceSignals localPlaceSignals;
     private final PlaceRepository placeRepository;
     private final TouristHotspotRepository touristHotspotRepository;
+    private final DestinationRepository destinationRepository;
 
     public LocalScoreRecomputeJob(
             LocalScoreCalculator localScoreCalculator,
@@ -30,7 +33,8 @@ public class LocalScoreRecomputeJob {
                 localScoreCalculator,
                 new LocalPlaceSignals(localScoreCalculator),
                 placeRepository,
-                touristHotspotRepository);
+                touristHotspotRepository,
+                null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -38,17 +42,38 @@ public class LocalScoreRecomputeJob {
             LocalScoreCalculator localScoreCalculator,
             LocalPlaceSignals localPlaceSignals,
             PlaceRepository placeRepository,
-            TouristHotspotRepository touristHotspotRepository) {
+            TouristHotspotRepository touristHotspotRepository,
+            DestinationRepository destinationRepository) {
         this.localScoreCalculator = localScoreCalculator;
         this.localPlaceSignals = localPlaceSignals;
         this.placeRepository = placeRepository;
         this.touristHotspotRepository = touristHotspotRepository;
+        this.destinationRepository = destinationRepository;
     }
 
     public int run() {
         int updated = 0;
-        List<TouristHotspot> hotspots = touristHotspotRepository.findAll();
-        List<Place> places = placeRepository.findResolvablePlacesWithoutPhotos();
+        if (destinationRepository == null) {
+            return recompute(
+                    placeRepository.findResolvablePlacesWithoutPhotos(),
+                    touristHotspotRepository.findAll());
+        }
+        for (Destination destination : destinationRepository.findAll()) {
+            updated +=
+                    recompute(
+                            placeRepository.findResolvablePlacesWithoutPhotosByDestinationId(
+                                    destination.getId()),
+                            touristHotspotRepository.findByDestinationId(destination.getId()));
+        }
+        updated +=
+                recompute(
+                        placeRepository.findResolvablePlacesWithoutPhotosMissingDestination(),
+                        List.of());
+        return updated;
+    }
+
+    private int recompute(List<Place> places, List<TouristHotspot> hotspots) {
+        int updated = 0;
         for (Place place : places) {
             LocalScoreCalculator.Signals signals = localPlaceSignals.signals(place, hotspots);
             LocalScoreCalculator.LocalScoreResult result = localScoreCalculator.calculate(signals);

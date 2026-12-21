@@ -84,6 +84,12 @@ class HardExclusionListsTest {
         when(googleFallbackService.supplement(any(), any(), anyInt(), any())).thenReturn(List.of());
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(List.of(hidden, visible));
+        org.mockito.Mockito.lenient()
+                .when(placeRepository.findPlacesByIds(org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(List.of(hidden, visible));
+        org.mockito.Mockito.lenient()
+                .when(googleFallbackService.attachScore(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         when(placeRepository.findPlacesWithinBoundingBox(any()))
                 .thenReturn(Optional.of(List.of(hidden, visible)));
         when(googlePlacesPort.getNearbyPlaces(any(), any(), any(), any()))

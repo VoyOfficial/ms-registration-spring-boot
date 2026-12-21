@@ -4,7 +4,7 @@
 
 Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui sem estar no Criteria.
 
-- [x] C1: V26–V37 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
+- [x] C1: V26–V40 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
   - Prova: `./mvnw test -Dtest=V2SchemaMigrationTest,PlaceModelTest`
 - [x] C2: `place_source_link` é única por (source, external_id); IDs do Google existentes viram vínculos; Tripadvisor guarda só o Location ID em `place_tripadvisor_mapping`, preenchido na ingestão a partir de OSM/FSQ e corrigível pelo curador; sem mapeamento o fallback não chama o Tripadvisor.
   - Prova: `./mvnw test -Dtest=PlaceSourceLinkMigrationTest,NearbyV2HttpPostgresTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=TripadvisorMappingIT`
@@ -47,6 +47,6 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 ## Handoff
 
 - Plano: specs/67-v2-nearby-local-first/plan.md
-- Landing: migrations V26–V37; `Place` e modelos JPA; portas e repositórios novos; `DiscoverPlacesService`, `GoogleFallbackService`, `GoogleRevalidationService`, `LocalScoreCalculator`, `HardExclusionPolicy`, `LocalRelevanceComparator`, `EntityResolutionService`, `OpenDataIngestionService`, `CurationService`, `RecommendationSeedPolicy`, `CoverageReportService`, `TouristHotspotDerivationService`, `TripadvisorMappingService`; adapters OSM/FSQ OS/Cadastur; controllers `PlaceController` (`/discover`), `CuratorPlaceController`, `PlaceDedupAdminController`; 8 jobs `@Scheduled` atrás de `VOY_JOBS_ENABLED`
+- Landing: migrations V26–V40; `Place` e modelos JPA; portas e repositórios novos; `DiscoverPlacesService`, `GoogleFallbackService`, `GoogleRevalidationService`, `LocalScoreCalculator`, `HardExclusionPolicy`, `LocalRelevanceComparator`, `EntityResolutionService`, `OpenDataIngestionService`, `CurationService`, `RecommendationSeedPolicy`, `CoverageReportService`, `TouristHotspotDerivationService`, `TripadvisorMappingService`; adapters OSM/FSQ OS/Cadastur; controllers `PlaceController` (`/discover`), `CuratorPlaceController`, `PlaceDedupAdminController`; 8 jobs `@Scheduled` atrás de `VOY_JOBS_ENABLED`
 - Fora de escopo: dados first-party (saves, check-ins, avaliações próprias), sinais `localShare`/`saves` ativos, mudança do contrato V1 em produção (raio 5 km e paginação), app mobile, UI de curadoria, patrocínio dentro de `/discover`, Gate 2 E2E, revisão jurídica dos termos do Google, lista manual ou seed de `tourist_hotspot`
 - Verificador: `/speckit.verify` numa sessão que não implementou este código

@@ -408,6 +408,34 @@ class NearbyV2MigratedSchemaTest {
                 jdbcTemplate.queryForObject(
                         "SELECT visibility FROM registration.place WHERE name = 'rvwabc'",
                         String.class));
+        assertEquals(
+                "PENDING_REVIEW",
+                jdbcTemplate.queryForObject(
+                        "SELECT candidate.state FROM registration.place_dedup_candidate candidate "
+                                + "JOIN registration.place left_place ON left_place.id = candidate.place_low_id "
+                                + "JOIN registration.place right_place ON right_place.id = candidate.place_high_id "
+                                + "WHERE left_place.name IN ('rvwabc','rvwxxc') AND right_place.name IN ('rvwabc','rvwxxc')",
+                        String.class));
+    }
+
+    @Test
+    @DisplayName("Dedup pairs an east-west neighbour about 470 m apart at Gramado latitude")
+    void dedupPairsEastWestNeighbour() {
+        Place west =
+                placeRepository.savePlace(
+                        published("padaria leste", "bakery", false, -29.378, -50.8760));
+        Place east =
+                placeRepository.savePlace(
+                        published("padaria leste", "bakery", false, -29.378, -50.8712));
+        entityResolutionService.resolveIncoming(east);
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place_dedup_candidate "
+                                + "WHERE place_low_id = ? AND place_high_id = ?",
+                        Integer.class,
+                        Math.min(west.getId(), east.getId()),
+                        Math.max(west.getId(), east.getId())));
     }
 
     @Test

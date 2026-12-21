@@ -2,7 +2,7 @@ package br.voy.domain.service;
 
 public final class PlaceRowDefaults {
 
-    static final int NAME_LIMIT = 50;
+    public static final int NAME_LIMIT = 50;
     static final int ADDRESS_LIMIT = 100;
 
     private PlaceRowDefaults() {}

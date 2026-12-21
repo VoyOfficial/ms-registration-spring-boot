@@ -51,6 +51,41 @@ class DiscoverPlacesServiceTest {
                         20,
                         50d,
                         6371d);
+        org.mockito.Mockito.lenient()
+                .when(googleFallbackService.attachScore(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        org.mockito.Mockito.lenient()
+                .when(placeRepository.findPlacesByIds(org.mockito.ArgumentMatchers.anyList()))
+                .thenAnswer(
+                        invocation -> {
+                            List<Long> ids = invocation.getArgument(0);
+                            List<Place> found = new ArrayList<>();
+                            List<Place> nearby =
+                                    placeRepository.findNearbyPlacesByCoordinates(
+                                            -29.37, -50.87, 10000);
+                            if (nearby == null) {
+                                nearby = List.of();
+                            }
+                            for (Place place : nearby) {
+                                if (place.getId() != null && ids.contains(place.getId())) {
+                                    found.add(place);
+                                }
+                            }
+                            Place stale =
+                                    Place.builder()
+                                            .id(40L)
+                                            .name("Stale")
+                                            .latitude(-29.37)
+                                            .longitude(-50.87)
+                                            .origin(PlaceOrigin.GOOGLE)
+                                            .visibility(PlaceVisibility.PUBLISHED)
+                                            .googleExpiresAt(LocalDateTime.now().minusDays(1))
+                                            .build();
+                            if (ids.contains(40L)) {
+                                found.add(stale);
+                            }
+                            return found;
+                        });
     }
 
     @Test
@@ -147,10 +182,10 @@ class DiscoverPlacesServiceTest {
     void nextPageTokenReturnsSecondPage() {
         List<Place> all = places(25);
         when(placeRepository.findNearbyPlacesByCoordinates(-29.37, -50.87, 10000)).thenReturn(all);
-        when(placeRepository.findPlacesByIds(org.mockito.ArgumentMatchers.anyList()))
+        when(placeRepository.findPlacesByIds(org.mockito.ArgumentMatchers.<List<Long>>any()))
                 .thenAnswer(
                         invocation -> {
-                            List<Long> ids = invocation.getArgument(0);
+                            List<?> ids = invocation.getArgument(0);
                             List<Place> found = new ArrayList<>();
                             for (Place place : all) {
                                 if (ids.contains(place.getId())) {

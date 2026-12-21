@@ -1,11 +1,14 @@
 package br.voy.domain.entity;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 
 public final class GeoPolygon {
 
     private static final double METERS_PER_DEGREE_LAT = 111_320d;
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final List<double[]> ring;
 
@@ -14,41 +17,40 @@ public final class GeoPolygon {
     }
 
     public static GeoPolygon parse(String geoJson) {
-        if (geoJson == null || !geoJson.contains("[")) {
+        if (geoJson == null || geoJson.isBlank()) {
             return new GeoPolygon(List.of());
         }
-        int coordinates = geoJson.indexOf("\"coordinates\"");
-        String body = coordinates >= 0 ? geoJson.substring(coordinates) : geoJson;
-        List<double[]> ring = new ArrayList<>();
-        int index = 0;
-        while (index < body.length()) {
-            int open = body.indexOf('[', index);
-            if (open < 0) {
-                break;
+        try {
+            JsonNode root = JSON.readTree(geoJson);
+            JsonNode coordinates = root.path("coordinates");
+            if (!coordinates.isArray() || coordinates.size() == 0) {
+                return new GeoPolygon(List.of());
             }
-            int close = body.indexOf(']', open);
-            if (close < 0) {
-                break;
+            JsonNode outer = coordinates.get(0);
+            if (outer == null || !outer.isArray()) {
+                return new GeoPolygon(List.of());
             }
-            String pair = body.substring(open + 1, close).trim();
-            if (pair.indexOf('[') < 0 && pair.contains(",")) {
-                String[] parts = pair.split(",");
-                if (parts.length >= 2) {
-                    double lon = Double.parseDouble(parts[0].trim());
-                    double lat = Double.parseDouble(parts[1].trim());
-                    ring.add(new double[] {lat, lon});
+            List<double[]> ring = new ArrayList<>();
+            for (JsonNode pair : outer) {
+                if (pair == null || !pair.isArray() || pair.size() < 2) {
+                    continue;
+                }
+                if (!pair.get(0).isNumber() || !pair.get(1).isNumber()) {
+                    continue;
+                }
+                ring.add(new double[] {pair.get(1).asDouble(), pair.get(0).asDouble()});
+            }
+            if (ring.size() > 1) {
+                double[] first = ring.get(0);
+                double[] last = ring.get(ring.size() - 1);
+                if (first[0] == last[0] && first[1] == last[1]) {
+                    ring.remove(ring.size() - 1);
                 }
             }
-            index = close + 1;
+            return new GeoPolygon(ring);
+        } catch (Exception ex) {
+            return new GeoPolygon(List.of());
         }
-        if (ring.size() > 1) {
-            double[] first = ring.get(0);
-            double[] last = ring.get(ring.size() - 1);
-            if (first[0] == last[0] && first[1] == last[1]) {
-                ring.remove(ring.size() - 1);
-            }
-        }
-        return new GeoPolygon(ring);
     }
 
     public boolean contains(double latitude, double longitude, double bufferKm) {

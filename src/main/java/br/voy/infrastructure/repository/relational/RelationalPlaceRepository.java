@@ -121,16 +121,12 @@ public class RelationalPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Place> findPlacesByIds(List<Long> placeIds) {
         if (placeIds == null || placeIds.isEmpty()) {
             return List.of();
         }
-
-        List<Place> places = new ArrayList<>();
-        for (PlaceModel placeModel : placeJpaRepository.findAllById(placeIds)) {
-            places.add(placeModel.toDomain());
-        }
-        return places;
+        return toListWithPrincipalPhoto(placeJpaRepository.findAllById(placeIds));
     }
 
     @Override
@@ -351,10 +347,16 @@ public class RelationalPlaceRepository implements PlaceRepository {
     @Override
     public List<Place> findResolvablePlacesWithoutPhotosNear(
             double latitude, double longitude, int radiusMeters) {
-        double delta = radiusMeters / 111_320d;
+        double latDelta = radiusMeters / 111_320d;
+        double lonScale = Math.cos(Math.toRadians(latitude));
+        double lonDelta =
+                lonScale == 0d ? latDelta : radiusMeters / (111_320d * Math.abs(lonScale));
         return toListWithoutPhotos(
                 placeJpaRepository.findResolvableNear(
-                        latitude - delta, latitude + delta, longitude - delta, longitude + delta));
+                        latitude - latDelta,
+                        latitude + latDelta,
+                        longitude - lonDelta,
+                        longitude + lonDelta));
     }
 
     private List<Place> toListWithoutPhotos(List<PlaceModel> models) {

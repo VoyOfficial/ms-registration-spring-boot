@@ -226,6 +226,61 @@ class NearbyV2HttpPostgresTest {
                 "OSM",
                 jdbcTemplate.queryForObject(
                         "SELECT origin FROM registration.place WHERE id = ?", String.class, osmId));
+        assertEquals(
+                null,
+                jdbcTemplate.queryForObject(
+                        "SELECT expires_at FROM registration.place WHERE id = ?",
+                        java.sql.Timestamp.class,
+                        osmId));
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.420")
+                                .param("longitude", "-50.920")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[?(@.name=='Lago Reuse')].lastResort")
+                                .value(org.hamcrest.Matchers.hasItem(false)));
+    }
+
+    @Test
+    @DisplayName("Cafe and Cafe Colonial within 50 m stay separate rows")
+    void cafeAndCafeColonialStaySeparate() throws Exception {
+        jdbcTemplate.update(
+                "INSERT INTO registration.place "
+                        + "(name, address, latitude, longitude, origin, visibility, destination_id) "
+                        + "VALUES ('Cafe', 'Rua', -29.430, -50.930, 'OSM', 'PUBLISHED', "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))");
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Cafe Colonial")
+                                                .googlePlaceId("ChIJ-cafe-colonial")
+                                                .latitude(-29.430)
+                                                .longitude(-50.930)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.430")
+                                .param("longitude", "-50.930")
+                                .param("radius", "400"))
+                .andExpect(status().isOk());
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE name = 'Cafe'",
+                        Integer.class));
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE name = 'Cafe Colonial'",
+                        Integer.class));
     }
 
     @Test
@@ -434,7 +489,6 @@ class NearbyV2HttpPostgresTest {
                                         Place.builder()
                                                 .name("Google Extra")
                                                 .googlePlaceId("ChIJ-http-fallback")
-                                                .tripadvisorLocationId("d999")
                                                 .latitude(-29.512)
                                                 .longitude(-50.988)
                                                 .visibility(PlaceVisibility.PUBLISHED)

@@ -143,22 +143,22 @@ public class PlacePersistService {
                                     incoming.getGoogleExpiresAt() != null
                                             ? incoming.getGoogleExpiresAt()
                                             : current.getGoogleExpiresAt())
-                            .expiresAt(
-                                    incoming.getExpiresAt() != null
-                                            ? incoming.getExpiresAt()
-                                            : current.getExpiresAt())
+                            .expiresAt(current.getExpiresAt())
                             .origin(origin)
                             .build();
             Place saved = placeRepository.savePlace(updated);
             writeGoogleLink(saved);
             return saved;
         }
+        PlaceOrigin createdOrigin =
+                incoming.getOrigin() == null ? PlaceOrigin.GOOGLE : incoming.getOrigin();
         Place created =
                 incoming.toBuilder()
-                        .origin(
-                                incoming.getOrigin() == null
-                                        ? PlaceOrigin.GOOGLE
-                                        : incoming.getOrigin())
+                        .origin(createdOrigin)
+                        .expiresAt(
+                                createdOrigin == PlaceOrigin.GOOGLE
+                                        ? incoming.getExpiresAt()
+                                        : null)
                         .address(PlaceRowDefaults.address(incoming.getAddress()))
                         .build();
         Place saved = placeRepository.savePlace(assignDestination(created));
@@ -176,7 +176,6 @@ public class PlacePersistService {
             return Optional.empty();
         }
         String wanted = PlaceNameNormalizer.normalize(clipped);
-        String incomingNormalized = PlaceNameNormalizer.normalize(incoming.getName());
         for (Place candidate : named) {
             if (candidate.getMergedIntoId() != null) {
                 continue;
@@ -184,10 +183,12 @@ public class PlacePersistService {
             if (candidate.getOrigin() == PlaceOrigin.GOOGLE) {
                 continue;
             }
-            String candidateNormalized = PlaceNameNormalizer.normalize(candidate.getName());
-            if (!wanted.equals(candidateNormalized)
-                    && !incomingNormalized.startsWith(candidateNormalized)
-                    && !candidateNormalized.startsWith(wanted)) {
+            String candidateClipped = PlaceRowDefaults.name(candidate.getName());
+            String candidateNormalized = PlaceNameNormalizer.normalize(candidateClipped);
+            if (!wanted.equals(candidateNormalized)) {
+                continue;
+            }
+            if (!clipEquals(incoming.getName(), candidate.getName())) {
                 continue;
             }
             double kilometers =
@@ -202,6 +203,20 @@ public class PlacePersistService {
             }
         }
         return Optional.empty();
+    }
+
+    private static boolean clipEquals(String left, String right) {
+        String clippedLeft = PlaceRowDefaults.name(left);
+        String clippedRight = PlaceRowDefaults.name(right);
+        if (clippedLeft.equals(clippedRight)) {
+            return true;
+        }
+        return (left != null
+                        && left.length() > PlaceRowDefaults.NAME_LIMIT
+                        && clippedLeft.equals(PlaceRowDefaults.name(right)))
+                || (right != null
+                        && right.length() > PlaceRowDefaults.NAME_LIMIT
+                        && clippedRight.equals(PlaceRowDefaults.name(left)));
     }
 
     private void writeGoogleLink(Place place) {

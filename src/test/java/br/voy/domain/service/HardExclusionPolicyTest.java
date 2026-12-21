@@ -29,6 +29,7 @@ class HardExclusionPolicyTest {
                 policy.isExcluded(
                         Place.builder().permanentlyClosed(true).latitude(1).longitude(1).build()));
         assertTrue(policy.isExcluded(Place.builder().latitude(120).longitude(10).build()));
+        assertTrue(policy.isExcluded(Place.builder().latitude(0).longitude(0).build()));
         assertFalse(
                 policy.isExcluded(
                         Place.builder()

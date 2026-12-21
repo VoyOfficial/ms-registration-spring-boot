@@ -44,12 +44,17 @@ public class FsqOsPlacesAdapter extends FileOpenDataAdapter {
             if (externalId == null || name == null) {
                 continue;
             }
+            Double latitude = numericCoordinate(node.path("latitude"));
+            Double longitude = numericCoordinate(node.path("longitude"));
+            if (!usableCoordinates(latitude, longitude)) {
+                continue;
+            }
             records.add(
                     OpenPlaceRecord.builder()
                             .externalId(externalId)
                             .name(name)
-                            .latitude(node.path("latitude").asDouble())
-                            .longitude(node.path("longitude").asDouble())
+                            .latitude(latitude)
+                            .longitude(longitude)
                             .category(fsqCategory(node))
                             .address(
                                     firstText(

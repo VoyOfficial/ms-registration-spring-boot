@@ -71,7 +71,6 @@ class GoogleFallbackServiceTest {
                 Place.builder()
                         .name("New")
                         .googlePlaceId("ChIJ-new")
-                        .tripadvisorLocationId("d123")
                         .latitude(-29.37)
                         .longitude(-50.87)
                         .visibility(PlaceVisibility.PUBLISHED)

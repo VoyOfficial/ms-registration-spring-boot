@@ -176,7 +176,6 @@ class TripadvisorScoreAdapterTest {
         return Place.builder()
                 .name(name)
                 .googlePlaceId("g-" + name)
-                .tripadvisorLocationId(locationId)
                 .latitude(-29.37)
                 .longitude(-50.87)
                 .build();

@@ -57,12 +57,17 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
             if (!node.has("externalId")) {
                 continue;
             }
+            Double latitude = numericCoordinate(node.path("latitude"));
+            Double longitude = numericCoordinate(node.path("longitude"));
+            if (!usableCoordinates(latitude, longitude)) {
+                continue;
+            }
             records.add(
                     OpenPlaceRecord.builder()
                             .externalId(node.path("externalId").asText())
                             .name(node.path("name").asText())
-                            .latitude(node.path("latitude").asDouble())
-                            .longitude(node.path("longitude").asDouble())
+                            .latitude(latitude)
+                            .longitude(longitude)
                             .category(node.path("category").asText())
                             .address(textOrNull(node.path("address")))
                             .source(source)
@@ -106,6 +111,23 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
             }
         }
         return null;
+    }
+
+    protected static Double numericCoordinate(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull() || !node.isNumber()) {
+            return null;
+        }
+        return node.asDouble();
+    }
+
+    protected static boolean usableCoordinates(Double latitude, Double longitude) {
+        if (latitude == null || longitude == null) {
+            return false;
+        }
+        if (latitude == 0d && longitude == 0d) {
+            return false;
+        }
+        return latitude >= -90d && latitude <= 90d && longitude >= -180d && longitude <= 180d;
     }
 
     private static boolean hasChainHint(JsonNode node) {

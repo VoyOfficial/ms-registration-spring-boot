@@ -87,7 +87,11 @@ final class FsqOsParquetConverter {
         String name = firstText(row, "name");
         Double latitude = firstDouble(row, "latitude", "lat");
         Double longitude = firstDouble(row, "longitude", "lon", "lng");
-        if (externalId == null || name == null || latitude == null || longitude == null) {
+        if (externalId == null
+                || name == null
+                || latitude == null
+                || longitude == null
+                || (latitude == 0d && longitude == 0d)) {
             return null;
         }
         return OpenPlaceRecord.builder()

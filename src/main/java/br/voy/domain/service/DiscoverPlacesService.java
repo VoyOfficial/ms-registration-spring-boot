@@ -2,10 +2,13 @@ package br.voy.domain.service;
 
 import br.voy.domain.entity.Coordinates;
 import br.voy.domain.entity.Destination;
+import br.voy.domain.entity.DiscoverSnapshot;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlaceOrigin;
 import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
 import br.voy.domain.exception.PlaceSearchRangeExceededException;
+import br.voy.domain.ports.DiscoverSnapshotPort;
 import br.voy.domain.repository.DestinationRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.usecase.DiscoverPlacesUseCase;
@@ -32,7 +35,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     private final GoogleFallbackService googleFallbackService;
     private final HardExclusionPolicy hardExclusionPolicy;
     private final LocalRelevanceComparator localRelevanceComparator;
-    private final DiscoverSnapshotStore snapshotStore;
+    private final DiscoverSnapshotPort snapshotPort;
     private final int defaultRadiusMeters;
     private final int pageSize;
     private final double maxRadiusKm;
@@ -47,7 +50,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             GoogleFallbackService googleFallbackService,
             HardExclusionPolicy hardExclusionPolicy,
             LocalRelevanceComparator localRelevanceComparator,
-            DiscoverSnapshotStore snapshotStore,
+            DiscoverSnapshotPort snapshotPort,
             @Value("${voy.places.v2.default-radius-meters:10000}") int defaultRadiusMeters,
             @Value("${voy.services.places.nearbyPageSize:20}") int pageSize,
             @Value("${voy.services.places.limitMaxBoundingBox:50}") double maxRadiusKm,
@@ -59,7 +62,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         this.googleFallbackService = googleFallbackService;
         this.hardExclusionPolicy = hardExclusionPolicy;
         this.localRelevanceComparator = localRelevanceComparator;
-        this.snapshotStore = snapshotStore;
+        this.snapshotPort = snapshotPort;
         this.defaultRadiusMeters = defaultRadiusMeters;
         this.pageSize = pageSize;
         this.maxRadiusKm = maxRadiusKm;
@@ -113,7 +116,21 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         eligible.sort(
                 localRelevanceComparator.comparator(
                         place -> distanceKm(coordinates, place), place -> hotspotOf(place)));
-        return pageOf(eligible, 0, binding, null);
+        List<Long> frozen = new ArrayList<>();
+        for (Place place : eligible) {
+            if (place.getId() != null) {
+                frozen.add(place.getId());
+            }
+        }
+        long expires = System.currentTimeMillis() + paginationTtlSeconds * 1000L;
+        String key = frozen.size() > pageSize ? snapshotPort.put(frozen, expires) : "";
+        Map<Long, Place> overlay = new HashMap<>();
+        for (Place place : eligible) {
+            if (place.getId() != null) {
+                overlay.put(place.getId(), place);
+            }
+        }
+        return pageFrozen(frozen, 0, binding, key, expires, overlay);
     }
 
     private NearbyPlaces pageSnapshot(
@@ -129,11 +146,20 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         if (!binding.equals(state.binding())) {
             throw new InvalidDiscoverPaginationTokenException("query mismatch");
         }
-        List<Long> frozen = snapshotStore.get(state.snapshotKey(), System.currentTimeMillis());
-        if (frozen.isEmpty()) {
-            throw new InvalidDiscoverPaginationTokenException("expired snapshot");
-        }
-        return pageFrozen(frozen, state.offset(), binding, state.snapshotKey());
+        DiscoverSnapshot snapshot =
+                snapshotPort
+                        .get(state.snapshotKey(), System.currentTimeMillis())
+                        .orElseThrow(
+                                () ->
+                                        new InvalidDiscoverPaginationTokenException(
+                                                "expired snapshot"));
+        return pageFrozen(
+                snapshot.getPlaceIds(),
+                state.offset(),
+                binding,
+                snapshot.getId(),
+                snapshot.getExpiresAtEpochMillis(),
+                null);
     }
 
     private List<Place> loadEligible(Coordinates coordinates, int radius, String placeType) {
@@ -197,16 +223,20 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             List<Long> frozen,
             int offset,
             NearbyPaginationToken.QueryBinding binding,
-            String snapshotKey) {
+            String snapshotKey,
+            long expiresAtEpochMillis,
+            Map<Long, Place> overlay) {
         if (offset > frozen.size()) {
             offset = frozen.size();
         }
         int end = Math.min(offset + pageSize, frozen.size());
         List<Long> slice = frozen.subList(offset, end);
         Map<Long, Place> byId = new HashMap<>();
-        if (!slice.isEmpty()) {
+        if (overlay != null) {
+            byId.putAll(overlay);
+        } else if (!slice.isEmpty()) {
             for (Place place : placeRepository.findPlacesByIds(slice)) {
-                byId.put(place.getId(), place);
+                byId.put(place.getId(), googleFallbackService.attachScore(place));
             }
         }
         List<Place> page = new ArrayList<>();
@@ -222,37 +252,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             token =
                     DiscoverPaginationToken.encode(
                             new DiscoverPaginationToken.State(
-                                    binding,
-                                    end,
-                                    snapshotKey,
-                                    System.currentTimeMillis() + paginationTtlSeconds * 1000L));
-        }
-        return new NearbyPlaces(page, token);
-    }
-
-    private NearbyPlaces pageOf(
-            List<Place> eligible,
-            int offset,
-            NearbyPaginationToken.QueryBinding binding,
-            String snapshotKey) {
-        List<Long> frozen = new ArrayList<>();
-        for (Place place : eligible) {
-            if (place.getId() != null) {
-                frozen.add(place.getId());
-            }
-        }
-        if (offset > frozen.size()) {
-            offset = frozen.size();
-        }
-        int end = Math.min(offset + pageSize, frozen.size());
-        List<Place> page = new ArrayList<>(eligible.subList(offset, end));
-        String token = null;
-        if (end < frozen.size()) {
-            long expires = System.currentTimeMillis() + paginationTtlSeconds * 1000L;
-            String key = snapshotKey == null ? snapshotStore.put(frozen, expires) : snapshotKey;
-            token =
-                    DiscoverPaginationToken.encode(
-                            new DiscoverPaginationToken.State(binding, end, key, expires));
+                                    binding, end, snapshotKey, expiresAtEpochMillis));
         }
         return new NearbyPlaces(page, token);
     }
@@ -261,7 +261,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         boolean stale =
                 place.getGoogleExpiresAt() == null
                         || place.getGoogleExpiresAt().isBefore(LocalDateTime.now());
-        boolean lastResort = place.isLastResort() || place.getExpiresAt() != null;
+        boolean lastResort = place.isLastResort() || place.getOrigin() == PlaceOrigin.GOOGLE;
         return place.toBuilder().googleStale(stale).lastResort(lastResort).build();
     }
 

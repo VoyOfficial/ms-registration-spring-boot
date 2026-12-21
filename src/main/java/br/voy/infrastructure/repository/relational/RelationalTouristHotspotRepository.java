@@ -21,6 +21,19 @@ public class RelationalTouristHotspotRepository implements TouristHotspotReposit
     }
 
     @Override
+    public List<TouristHotspot> findByDestinationId(Long destinationId) {
+        List<TouristHotspot> hotspots = new ArrayList<>();
+        if (destinationId == null) {
+            return hotspots;
+        }
+        for (TouristHotspotModel model :
+                touristHotspotJpaRepository.findByDestinationId(destinationId)) {
+            hotspots.add(model.toDomain());
+        }
+        return hotspots;
+    }
+
+    @Override
     public List<TouristHotspot> findAll() {
         List<TouristHotspot> hotspots = new ArrayList<>();
         for (TouristHotspotModel model : touristHotspotJpaRepository.findAll()) {

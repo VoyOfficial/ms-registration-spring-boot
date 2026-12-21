@@ -53,12 +53,17 @@ public class CadasturAdapter extends FileOpenDataAdapter {
             if (externalId == null || name == null || lat == null || lon == null) {
                 continue;
             }
+            Double latitude = parseCoordinate(lat);
+            Double longitude = parseCoordinate(lon);
+            if (!usableCoordinates(latitude, longitude)) {
+                continue;
+            }
             records.add(
                     OpenPlaceRecord.builder()
                             .externalId(externalId)
                             .name(name)
-                            .latitude(Double.parseDouble(lat))
-                            .longitude(Double.parseDouble(lon))
+                            .latitude(latitude)
+                            .longitude(longitude)
                             .category(orEmpty(cell(cells, header, "categoria", "category", "tipo")))
                             .address(cell(cells, header, "endereco", "address"))
                             .source(PlaceSource.CADASTUR)
@@ -92,6 +97,14 @@ public class CadasturAdapter extends FileOpenDataAdapter {
 
     private static String orEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    private static Double parseCoordinate(String raw) {
+        try {
+            return Double.parseDouble(raw);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     static String[] splitCsv(String line) {

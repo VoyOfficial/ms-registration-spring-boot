@@ -158,12 +158,30 @@ public class GoogleFallbackService {
             }
             kept.add(
                     saved.toBuilder()
-                            .lastResort(true)
+                            .lastResort(saved.getOrigin() == PlaceOrigin.GOOGLE)
                             .tripadvisorScore(score)
                             .distanceOfLocal((float) (distanceKm * 1000d))
                             .build());
         }
         return kept;
+    }
+
+    public Place attachScore(Place place) {
+        if (place == null) {
+            return place;
+        }
+        String tripadvisorId = tripadvisorLocationId(place);
+        if (tripadvisorId == null || tripadvisorId.isBlank()) {
+            return place;
+        }
+        try {
+            var scored = tripadvisorPort.scoreOnly(tripadvisorId);
+            Double score = scored == null ? null : scored.orElse(null);
+            return place.toBuilder().tripadvisorScore(score).build();
+        } catch (RuntimeException ex) {
+            logger.warn("GOOGLE FALLBACK SERVICE - Tripadvisor score skipped: {}", ex.getMessage());
+            return place;
+        }
     }
 
     private String tripadvisorLocationId(Place saved) {
