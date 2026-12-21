@@ -21,6 +21,7 @@ Na V2, a lista de próximos lê a base própria. O Google entra só como último
 - [[2026-12-20-issue-67-lean-checks]]
 - [[2026-12-21-issue-67-owner-decisions]]
 - [[2026-12-21-issue-67-lean-checks-native-extracts]]
+- [[2026-12-21-issue-67-lean-checks-curator-chain]]
 
 ## Relacionado
 

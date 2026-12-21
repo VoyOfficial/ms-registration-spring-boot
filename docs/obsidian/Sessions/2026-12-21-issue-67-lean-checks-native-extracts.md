@@ -3,7 +3,7 @@ type: session
 date: 2026-12-21
 workitems: [ISSUE-67]
 tags: [session, place, nearby, v2, lean-checks]
-status: in-progress
+status: closed
 parent_workitem: [[ISSUE-67]]
 parent_session: [[2026-12-21-issue-67-owner-decisions]]
 ---
