@@ -4,7 +4,7 @@
 
 Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui sem estar no Criteria.
 
-- [x] C1: V26–V41 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
+- [x] C1: V26–V42 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado. V42 deixa `place_photos` única por `(place_id, photo_reference)`.
   - Prova: `./mvnw test -Dtest=V2SchemaMigrationTest,PlaceModelTest`
 - [x] C2: `place_source_link` é única por (source, external_id); IDs do Google existentes viram vínculos; Tripadvisor guarda só o Location ID em `place_tripadvisor_mapping`, preenchido na ingestão a partir de OSM/FSQ e corrigível pelo curador; sem mapeamento o fallback não chama o Tripadvisor.
   - Prova: `./mvnw test -Dtest=PlaceSourceLinkMigrationTest,DiscoverHttpPostgresTest,NearbyV2IngestHttpPostgresTest,NearbyV2AdminHttpPostgresTest,NearbyV2V1HttpPostgresTest,DiscoverSnapshotCapHttpPostgresTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=TripadvisorMappingIT`
@@ -18,10 +18,10 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw test -Dtest=LocalScoreCalculatorTest,LocalScoreRecomputeJobTest,NearbyV2MigratedSchemaTest,IsChainIngestionPostgresTest,CurationServiceTest`
 - [x] C7: Distância é filtro duro (raio real rechecado); ordem: locais por LocalScore → demais → "em observação" por hotspot/distância; exclusões duras valem em `/v1/places`, `/discover` e `/recommendations`; zonas `OSM_DERIVED` nascem do clustering OSM (attraction/viewpoint/museum/theme_park, single-link 300 m) sem lista manual nem seed.
   - Prova: `./mvnw test -Dtest=HardExclusionPolicyTest,LocalRelevanceComparatorTest,HardExclusionListsTest,DiscoverHttpPostgresTest,NearbyV2IngestHttpPostgresTest,NearbyV2AdminHttpPostgresTest,NearbyV2V1HttpPostgresTest,DiscoverSnapshotCapHttpPostgresTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=TouristHotspotDerivationIT`
-- [x] C8: TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar; linhas da base própria com coordenada 0,0 são geocodificadas por nome + cidade, sem descobrir lugar novo.
+- [x] C8: TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar e grava `permanently_closed`; linhas da base própria com coordenada 0,0 são geocodificadas por nome + cidade, sem descobrir lugar novo.
   - Prova: `./mvnw test -Dtest=GoogleRevalidationJobTest,GoogleRevalidationServiceTest,DiscoverPlacesServiceTest,PlacePersistServiceTest,NearbyV2MigratedSchemaTest,DiscoverHttpPostgresTest,NearbyV2IngestHttpPostgresTest,NearbyV2AdminHttpPostgresTest,NearbyV2V1HttpPostgresTest,DiscoverSnapshotCapHttpPostgresTest`
-- [x] C9: Página incompleta dispara o Google (primeiro) e o Tripadvisor (só nota, e só com Location ID mapeado); falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras e é persistido com expiração.
-  - Prova: `./mvnw test -Dtest=GoogleFallbackServiceTest,TripadvisorScoreAdapterTest,DiscoverPlacesServiceTest,DiscoverHttpPostgresTest,NearbyV2IngestHttpPostgresTest,NearbyV2AdminHttpPostgresTest,NearbyV2V1HttpPostgresTest,DiscoverSnapshotCapHttpPostgresTest`
+- [x] C9: Página incompleta dispara o Google (primeiro) e o Tripadvisor Terra (só nota, `X-API-Key`, `/locations/{id}?version=1`, e só com Location ID mapeado); fallback V2 usa 2 s / 3 s / 0 retries e o orçamento inteiro de 5 s; V1 permanece 5 s / 10 s / 1 retry; falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras, busca a foto da primeira página e é persistido com expiração.
+  - Prova: `./mvnw test -Dtest=GoogleFallbackServiceTest,TripadvisorScoreAdapterTest,PlacesApiClientTimeoutTest,GooglePlacesAdapterMockTest,GooglePlacesAdapterTest,DiscoverPlacesServiceTest,DiscoverHttpPostgresTest,NearbyV2FallbackHttpPostgresTest,NearbyV2IngestHttpPostgresTest,NearbyV2AdminHttpPostgresTest,NearbyV2V1HttpPostgresTest,DiscoverSnapshotCapHttpPostgresTest`
 - [x] C10: Quota por destino em tabela: Gramado/Canela 150/dia, pico 2,5×–3× (375–450), consumo atômico; destino sem quota não chama o Google.
   - Prova: `./mvnw test -Dtest=DestinationQuotaCalculatorTest,DestinationQuotaConcurrencyTest,DiscoverPlacesServiceTest`
 - [x] C11: Curador exige login (401/403); curadores nascem pelo endpoint de admin, sem seed; papel CURATOR sem linha ativa em `registration.curator` recebe 403; curadoria registrada em `place_curation`; curador pode corrigir o mapeamento Tripadvisor.
@@ -42,11 +42,12 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - Criteria 1–16 têm C1–C16.
 - As cinco decisões de 21/12/2026 estão no Problem, Flow, Impact, Criteria e Fase 7.
 - Não há lista "Pending owner decisions" para Tripadvisor, hotspots, dumps, cobertura ou `is_chain`.
-- Landing cita V36, V37, adapters nativos, job de zonas e o endpoint de correção Tripadvisor.
+- Landing cita V36, V37, V42, adapters nativos, job de zonas e o endpoint de correção Tripadvisor.
+- Round 8: Terra `X-API-Key`, contexto Google V2 2s/3s/0 retries, orçamento 5 s, foto da primeira página, upsert fill-in, pool Google de 8 threads, revalidação do flag fechado e mock adapter.
 
 ## Handoff
 
 - Plano: specs/67-v2-nearby-local-first/plan.md
-- Landing: migrations V26–V41; `Place` e modelos JPA; portas e repositórios novos; `DiscoverPlacesService`, `GoogleFallbackService`, `GoogleRevalidationService`, `LocalScoreCalculator`, `HardExclusionPolicy`, `LocalRelevanceComparator`, `EntityResolutionService`, `OpenDataIngestionService`, `CurationService`, `RecommendationSeedPolicy`, `CoverageReportService`, `TouristHotspotDerivationService`, `TripadvisorMappingService`; adapters OSM/FSQ OS/Cadastur; controllers `PlaceController` (`/discover`), `CuratorPlaceController`, `PlaceDedupAdminController`; 8 jobs `@Scheduled` atrás de `VOY_JOBS_ENABLED`
+- Landing: migrations V26–V42; `Place` e modelos JPA; portas e repositórios novos; `DiscoverPlacesService`, `GoogleFallbackService`, `GoogleRevalidationService`, `LocalScoreCalculator`, `HardExclusionPolicy`, `LocalRelevanceComparator`, `EntityResolutionService`, `OpenDataIngestionService`, `CurationService`, `RecommendationSeedPolicy`, `CoverageReportService`, `TouristHotspotDerivationService`, `TripadvisorMappingService`; adapters OSM/FSQ OS/Cadastur; `TripadvisorApiClient` Terra; `GooglePlacesAdapterMock`; controllers `PlaceController` (`/discover`), `CuratorPlaceController`, `PlaceDedupAdminController`; 8 jobs `@Scheduled` atrás de `VOY_JOBS_ENABLED`
 - Fora de escopo: dados first-party (saves, check-ins, avaliações próprias), sinais `localShare`/`saves` ativos, mudança do contrato V1 em produção (raio 5 km e paginação), app mobile, UI de curadoria, patrocínio dentro de `/discover`, Gate 2 E2E, revisão jurídica dos termos do Google, lista manual ou seed de `tourist_hotspot`
 - Verificador: `/speckit.verify` numa sessão que não implementou este código

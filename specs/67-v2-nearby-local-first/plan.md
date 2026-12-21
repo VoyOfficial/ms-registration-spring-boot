@@ -462,6 +462,7 @@ Funcionalidade: TTL de 30 dias e revalidação mensal sem deleção
     Quando o GoogleRevalidationJob roda
     Então ele busca detalhes pelo vínculo GOOGLE (respeitando a quota do destino)
     E atualiza só os campos do Google e google_synced_at / google_expires_at (+30 dias)
+    E grava permanently_closed quando o Google marca CLOSED_PERMANENTLY
     E origin e vínculos não mudam
     E se a chamada falhar, o lugar continua como está e entra na próxima execução
 
@@ -478,6 +479,12 @@ Funcionalidade: TTL de 30 dias e revalidação mensal sem deleção
 - `domain/usecase`: `DiscoverPlacesUseCase`; `domain/service`: `DiscoverPlacesService`, `GoogleFallbackService` (ordem Google → Tripadvisor score-only, timeout configurável, try/catch que sempre cai para o banco), `GoogleRevalidationService`, `DestinationResolver` (polígono + buffer).
 - `domain/ports`: `DestinationQuotaPort` (`tryConsume(destinationId, date)` atômico), `TripadvisorPort`; `GooglePlacesPort` já tem o necessário.
 - `infrastructure`: `JpaDestinationQuotaAdapter` (`INSERT … ON CONFLICT DO UPDATE … WHERE calls < limite RETURNING`), `TripadvisorApiClient` + adapter (+ mock), `jobs/GoogleRevalidationJob`.
+- Tripadvisor Terra: `TripadvisorApiClient` chama `https://terra.tripadvisor.com/api/locations/{id}?version=1` com header `X-API-Key`. Sem chave `key` na query.
+- Google V2 fallback usa um `GeoApiContext` próprio (connect 2 s, read 3 s, 0 retries). A V1 permanece em 5 s / 10 s / 1 retry.
+- O orçamento inteiro do fallback é `voy.places.fallback.timeout-ms` (default 5000), cobrindo Google, persistência, foto da primeira página e nota Tripadvisor. O pool Google do fallback tem 8 threads.
+- Resultado de último recurso na primeira página busca a foto de lista dentro do orçamento restante; se estourar, a linha segue e a foto grava depois.
+- Upsert preenche `principal_photo` e `google_types` quando a linha atual está vazia e grava `permanently_closed`.
+- `GooglePlacesAdapterMock` implementa `getNearbyPlacesWithoutPhotos` e `fetchListPhoto`.
 - `application`: `PlaceController` (`GET /discover`, flag `voy.places.v2.nearby-enabled` para `GET /v1/places`), campos aditivos em `PlaceResponse`, OpenAPI.
 - Testes: `DiscoverPlacesServiceTest`, `GoogleFallbackServiceTest` (falhas/timeout/quota), `DestinationQuotaAdapterIT` (concorrência), `GoogleRevalidationServiceTest`, `PlaceControllerIntegrationTest` (200/204/400), `ApiDocumentationValidatorTest`, `ArchitectureFitnessTest`.
 
@@ -552,7 +559,7 @@ Funcionalidade: Verificação de cobertura antes de lançar cada destino
 
 ---
 
-## Fase 7 — Decisões do dono de 21/12/2026 (V26–V41)
+## Fase 7 — Decisões do dono de 21/12/2026 (V26–V42)
 
 ```gherkin
 # language: pt
@@ -624,6 +631,7 @@ Funcionalidade: is_chain na ingestão
 **Landing**
 - `V36__tourist_hotspot_source.sql`: `tourist_hotspot.source` (`OSM_DERIVED`/`MANUAL`, default `MANUAL` nas linhas já existentes). Sem seed de zonas.
 - `V37__place_tripadvisor_mapping.sql`: `place_tripadvisor_mapping(place_id PK/FK, tripadvisor_location_id, origin, updated_at)`. Sem conteúdo/nota do Tripadvisor.
+- `V42__place_photos_unique_reference.sql`: índice único `(place_id, photo_reference)` em `place_photos` depois de apagar duplicatas, mantendo o menor `id`.
 - `domain`: `TouristHotspot.source`, `OpenPlaceRecord` (+ `chain`, `tripadvisorLocationId`), `TripadvisorMapping`, `TripadvisorMappingRepository`, `TouristHotspotDerivationService` (single-link 300 m), `TripadvisorMappingService`.
 - `infrastructure`: adapters nativos; `TouristHotspotDerivationJob` (`voy.jobs.tourist-hotspot.cron`, default `0 45 4 * * *`); persistência do mapeamento e de `source`.
 - `application`: `PUT /v1/curators/places/{placeId}/tripadvisor-mapping`.
@@ -631,15 +639,15 @@ Funcionalidade: is_chain na ingestão
 
 ## Criteria (cada item vira um check em `/speckit.lean-checks`)
 
-1. V26–V41 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
+1. V26–V42 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado. V42 deixa `place_photos` única por `(place_id, photo_reference)`.
 2. `place_source_link` é única por (source, external_id); IDs do Google existentes viram vínculos; Tripadvisor guarda só o Location ID na tabela `place_tripadvisor_mapping`, preenchida na ingestão a partir de OSM/FSQ e corrigível pelo curador; sem mapeamento o fallback não chama o Tripadvisor.
 3. `is_local` é campo dedicado em `place`; só vira `true` por prova de curador (first-party fora do MVP).
 4. OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); adapters de borda convertem arquivos nativos para o JSON simplificado; nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.
 5. Dedup: score ≥ 0,85 funde; 0,65 ≤ score < 0,85 entra na fila e fica oculto da API pública; < 0,65 mantém separado; enriquecimento do Google nunca cria linha duplicada e preserva a origem.
 6. LocalScore usa os seis sinais com pesos 0,30/0,25/0,15/0,10/0,10/0,10; `localShare` e `saves` valem 0 no MVP; nenhum sinal persistido deriva de dado do Google/Tripadvisor; `is_chain` entra em `hidden`/`value` e é preenchido só na ingestão (OSM `brand`/`brand:wikidata` ou FSQ OS `chains`; Cadastur sempre false; curadoria nunca grava).
 7. Distância é filtro duro (raio real rechecado); ordem: locais por LocalScore → demais → "em observação" por hotspot/distância; exclusões duras valem em `/v1/places`, `/discover` e `/recommendations`; zonas `OSM_DERIVED` nascem do clustering OSM (attraction/viewpoint/museum/theme_park, single-link 300 m) sem lista manual nem seed.
-8. TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar.
-9. Página incompleta dispara o Google (primeiro) e o Tripadvisor (só nota, e só com Location ID mapeado); falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras e é persistido com expiração.
+8. TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar e grava `permanently_closed` quando o Google marca o lugar como fechado.
+9. Página incompleta dispara o Google (primeiro) e o Tripadvisor Terra (só nota, header `X-API-Key`, `terra.tripadvisor.com/api/locations/{id}?version=1`, e só com Location ID mapeado); o fallback V2 usa contexto Google 2 s / 3 s / 0 retries e o orçamento inteiro de 5 s; a V1 permanece 5 s / 10 s / 1 retry; falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras, busca a foto da primeira página e é persistido com expiração.
 10. Quota por destino em tabela: Gramado/Canela 150/dia, pico 2,5×–3× (375–450), consumo atômico; destino sem quota não chama o Google.
 11. Curador exige login (401/403); curadores nascem pelo endpoint de admin, sem seed; curadoria registrada em `place_curation`; curador pode corrigir o mapeamento Tripadvisor.
 12. Raio padrão da V2 = 10 km; buffer de 3 km no polígono do destino; a V1 mantém 5 km e sua paginação.
@@ -670,5 +678,5 @@ Dados first-party (saves, check-ins, avaliações próprias), sinais `localShare
 9. **Servir dado stale >30 dias:** é a decisão registrada (stale-while-revalidate sem deleção); vale uma checagem jurídica à parte.
 
 ## Estrutura (resumo)
-**7 fases / 16 critérios** em sequência: (1) esquema e herança V1 (V26–V28) → (2) ingestão aberta + dedup (V29) → (3) curadores (V25 do login) → (4) LocalScore + exclusões duras + ordenação (V30) → (5) discover + quota + fallback Google/Tripadvisor + revalidação mensal (V31–V32) → (6) recomendações sponsored-only + seed V2.1 + cobertura pré-lançamento → (7) decisões de 21/12 (V36 zonas + source, V37 mapeamento Tripadvisor, adapters nativos, is_chain, selo com uma fonte).
+**7 fases / 16 critérios** em sequência: (1) esquema e herança V1 (V26–V28) → (2) ingestão aberta + dedup (V29) → (3) curadores (V25 do login) → (4) LocalScore + exclusões duras + ordenação (V30) → (5) discover + quota + fallback Google/Tripadvisor Terra + revalidação mensal (V31–V32, V42 fotos únicas) → (6) recomendações sponsored-only + seed V2.1 + cobertura pré-lançamento → (7) decisões de 21/12 (V36 zonas + source, V37 mapeamento Tripadvisor, adapters nativos, is_chain, selo com uma fonte).
 

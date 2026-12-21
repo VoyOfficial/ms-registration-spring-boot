@@ -56,6 +56,17 @@
 - [x] T025 Update `V2SchemaMigrationTest` to V37; OpenAPI on the new curator endpoint; i18n if needed
 - [x] T026 Run `./mvnw clean verify` with IT_DATASOURCE_* and keep Surefire/Failsafe green
 
+## Phase 9: Round 8 fallback bounds
+
+- [x] T027 Point `TripadvisorApiClient` at Terra (`X-API-Key`, `/locations/{id}?version=1`)
+- [x] T028 Keep V1 Google timeouts at 5s/10s/1 retry and give V2 fallback 2s/3s/0 retries
+- [x] T029 Bound the whole fallback path to `voy.places.fallback.timeout-ms` (5000) with an 8-thread Google pool
+- [x] T030 Fetch first-page last-resort photos inside the remaining budget
+- [x] T031 Fill blank `principal_photo` / `google_types` on upsert and persist the closed flag on revalidation
+- [x] T032 Add Flyway `V42__place_photos_unique_reference.sql`
+- [x] T033 Implement mock `getNearbyPlacesWithoutPhotos` and `fetchListPhoto`
+- [x] T034 Align plan/checks/tasks with Terra, V42 and the round 8 proofs
+
 ## Dependencies
 
 - Phase 2 after Phase 1
@@ -63,6 +74,7 @@
 - US2 mapping fill depends on US3 adapters emitting tripadvisor refs
 - US5 depends on US3 adapters emitting chain
 - Polish after all stories
+- Round 8 after polish
 
 ## Parallel opportunities
 
