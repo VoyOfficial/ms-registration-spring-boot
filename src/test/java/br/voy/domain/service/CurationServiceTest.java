@@ -75,12 +75,45 @@ class CurationServiceTest {
 
         assertTrue(saved.isLocal());
         assertEquals(PlaceOrigin.CURATOR, saved.getOrigin());
+        assertFalse(saved.isChain());
         ArgumentCaptor<PlaceCuration> curation = ArgumentCaptor.forClass(PlaceCuration.class);
         org.mockito.Mockito.verify(curationRepository).save(curation.capture());
         assertEquals(11L, curation.getValue().getPlaceId());
         assertEquals(3L, curation.getValue().getCuratorId());
         assertEquals("LOCAL", curation.getValue().getVerdict());
         assertEquals("family", curation.getValue().getNote());
+    }
+
+    @Test
+    @DisplayName("A curator create ignores an incoming chain flag")
+    void curatorCreateNeverWritesChain() {
+        givenActiveCurator(7L, 3L);
+        when(placeRepository.findPlacesByNameContaining("Cafe")).thenReturn(java.util.List.of());
+        when(placeRepository.savePlace(any()))
+                .thenAnswer(
+                        invocation ->
+                                ((Place) invocation.getArgument(0)).toBuilder().id(13L).build());
+        when(curationRepository.findByPlaceIdAndCuratorId(13L, 3L)).thenReturn(Optional.empty());
+
+        Place saved =
+                service.curate(
+                        Place.builder()
+                                .name("Cafe")
+                                .latitude(-29.37)
+                                .longitude(-50.87)
+                                .chain(true)
+                                .build(),
+                        "LOCAL",
+                        "family",
+                        null);
+
+        assertFalse(saved.isChain());
+        ArgumentCaptor<Place> persisted = ArgumentCaptor.forClass(Place.class);
+        org.mockito.Mockito.verify(placeRepository, org.mockito.Mockito.atLeastOnce())
+                .savePlace(persisted.capture());
+        for (Place written : persisted.getAllValues()) {
+            assertFalse(written.isChain());
+        }
     }
 
     @Test
@@ -91,6 +124,7 @@ class CurationServiceTest {
                         .id(4L)
                         .name("Cafe")
                         .origin(PlaceOrigin.OSM)
+                        .chain(true)
                         .latitude(-29.37)
                         .longitude(-50.87)
                         .build();
@@ -110,6 +144,7 @@ class CurationServiceTest {
         assertEquals(PlaceOrigin.OSM, saved.getOrigin());
         assertEquals(4L, saved.getId());
         assertTrue(saved.isLocal());
+        assertTrue(saved.isChain());
     }
 
     @Test
