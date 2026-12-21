@@ -87,6 +87,10 @@ class NearbyV2MigratedSchemaTest {
         assertEquals("false", environment.getProperty("voy.places.recommendations.seed.enabled"));
         assertEquals("0.8", environment.getProperty("voy.places.recommendations.seed.min-score"));
         assertEquals(Boolean.FALSE, recommendationSeedPolicy.isEnabled());
+        assertEquals("5000", environment.getProperty("voy.places.fallback.timeout-ms"));
+        assertEquals(
+                "https://terra.tripadvisor.com/api",
+                environment.getProperty("voy.places.tripadvisor.base-url"));
     }
 
     @Test

@@ -18,10 +18,12 @@ import br.voy.domain.exception.googlePlaces.RequestDeniedApiClientException;
 import br.voy.domain.ports.DestinationQuotaPort;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.ports.TripadvisorPort;
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -336,6 +338,63 @@ class GoogleFallbackServiceTest {
                         org.mockito.ArgumentMatchers.anyLong(),
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    @DisplayName("The Google fallback pool has eight threads")
+    void googleExecutorHasEightThreads() throws Exception {
+        Field field = GoogleFallbackService.class.getDeclaredField("googleExecutor");
+        field.setAccessible(true);
+        ThreadPoolExecutor pool = (ThreadPoolExecutor) field.get(service);
+        assertEquals(8, pool.getMaximumPoolSize());
+        service.shutdown();
+    }
+
+    @Test
+    @DisplayName("A slow list photo stays inside the fallback budget")
+    void slowPhotoDoesNotExceedFallbackBudget() {
+        when(destinationQuotaPort.tryConsume(
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
+        Place google =
+                Place.builder()
+                        .name("Photo Budget")
+                        .googlePlaceId("ChIJ-photo-budget")
+                        .principalPhoto("budget-ref")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new NearbyPlaces(List.of(google), null));
+        when(placePersistService.upsertPreservingOrigin(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(
+                        invocation ->
+                                ((Place) invocation.getArgument(0)).toBuilder().id(11L).build());
+        when(googlePlacesPort.fetchListPhoto("budget-ref"))
+                .thenAnswer(
+                        invocation -> {
+                            Thread.sleep(800);
+                            return br.voy.domain.entity.PlacePhoto.builder()
+                                    .photoReference("budget-ref")
+                                    .imageBase64("cGhvdG8=")
+                                    .build();
+                        });
+
+        long started = System.currentTimeMillis();
+        List<Place> saved =
+                service.supplement(destination(), new Coordinates(-29.37, -50.87), 10000, null);
+        long elapsed = System.currentTimeMillis() - started;
+
+        assertEquals(1, saved.size());
+        assertTrue(elapsed < 600);
+        service.shutdown();
     }
 
     private static Destination destination() {

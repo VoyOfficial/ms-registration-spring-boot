@@ -3,11 +3,13 @@ package br.voy.infrastructure.repository.relational;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class V2SchemaMigrationTest {
 
     @Test
-    @DisplayName("V26 through V41 keep every V1 place and mark it GOOGLE")
+    @DisplayName("V26 through V42 keep every V1 place and mark it GOOGLE")
     void inheritsV1RowsAsGoogle() throws Exception {
         NearbyV2PostgresSupport.recreateEmpty();
         NearbyV2PostgresSupport.migrateTo("25");
@@ -28,7 +30,7 @@ class V2SchemaMigrationTest {
             insert(connection, "ChIJ-nodate", null);
             int before = count(connection);
 
-            NearbyV2PostgresSupport.migrateTo("41");
+            NearbyV2PostgresSupport.migrateTo("42");
 
             assertEquals(before, count(connection));
             assertEquals(
@@ -55,6 +57,49 @@ class V2SchemaMigrationTest {
         }
     }
 
+    @Test
+    @DisplayName("V42 keeps one photo per place reference and rejects a duplicate")
+    void placePhotosAreUniquePerReference() throws Exception {
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("41");
+        try (Connection connection =
+                DriverManager.getConnection(
+                        NearbyV2PostgresSupport.jdbcUrl(),
+                        NearbyV2PostgresSupport.username(),
+                        NearbyV2PostgresSupport.password())) {
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude, origin, visibility) "
+                            + "VALUES ('ChIJ-photo-unique', 'Cafe', 'Rua Cafe', DATE '2026-01-01', 0, 0, 'GOOGLE', 'PUBLISHED')");
+            long placeId = googleRow(connection, "ChIJ-photo-unique");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place_photos (place_id, photo_reference) VALUES ("
+                            + placeId
+                            + ", 'dup-ref'), ("
+                            + placeId
+                            + ", 'dup-ref')");
+
+            NearbyV2PostgresSupport.migrateTo("42");
+
+            assertEquals(
+                    1,
+                    countWhere(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_photos WHERE place_id = "
+                                    + placeId
+                                    + " AND photo_reference = 'dup-ref'"));
+            assertThrows(
+                    SQLException.class,
+                    () ->
+                            execute(
+                                    connection,
+                                    "INSERT INTO registration.place_photos (place_id, photo_reference) VALUES ("
+                                            + placeId
+                                            + ", 'dup-ref')"));
+        }
+    }
+
     private static void insert(Connection connection, String googleId, LocalDate created)
             throws Exception {
         try (var statement =
@@ -73,6 +118,12 @@ class V2SchemaMigrationTest {
 
     private static int count(Connection connection) throws Exception {
         return countWhere(connection, "SELECT COUNT(*) FROM registration.place");
+    }
+
+    private static void execute(Connection connection, String sql) throws SQLException {
+        try (var statement = connection.createStatement()) {
+            statement.executeUpdate(sql);
+        }
     }
 
     private static int countWhere(Connection connection, String sql) throws Exception {
