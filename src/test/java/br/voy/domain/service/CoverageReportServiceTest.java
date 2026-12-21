@@ -34,6 +34,11 @@ class CoverageReportServiceTest {
         assertTrue(verified.getCoverageRates().contains("OSM=0.8"));
         assertTrue(service.allowsFallback(verified));
         assertTrue(service.allowsSeed(verified));
+
+        Destination oneSource = service.verify(unverified, Map.of("OSM", 0.4));
+        assertNotNull(oneSource.getCoverageVerifiedAt());
+        assertTrue(oneSource.getCoverageRates().contains("OSM=0.4"));
+        assertTrue(service.allowsFallback(oneSource));
     }
 
     @Test

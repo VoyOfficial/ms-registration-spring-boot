@@ -1,0 +1,27 @@
+{
+  "elements": [
+    {
+      "type": "node",
+      "id": 101,
+      "lat": -29.378,
+      "lon": -50.876,
+      "tags": {
+        "name": "Lago Negro",
+        "tourism": "attraction",
+        "brand": "Parque",
+        "ref:tripadvisor": "d111",
+        "addr:street": "Av. das Hortensias"
+      }
+    },
+    {
+      "type": "node",
+      "id": 102,
+      "lat": -29.379,
+      "lon": -50.877,
+      "tags": {
+        "name": "Mirante Vale",
+        "tourism": "viewpoint"
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "node/201",
+      "geometry": { "type": "Point", "coordinates": [-50.876, -29.378] },
+      "properties": {
+        "name": "Museu Geo",
+        "tourism": "museum",
+        "brand:wikidata": "Q1",
+        "tripadvisor": "d201",
+        "addr:street": "Rua Geo"
+      }
+    }
+  ]
+}

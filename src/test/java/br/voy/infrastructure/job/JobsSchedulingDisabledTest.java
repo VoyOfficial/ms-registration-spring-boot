@@ -29,5 +29,6 @@ class JobsSchedulingDisabledTest {
         assertTrue(context.getBeansOfType(GoogleRevalidationJob.class).size() == 1);
         assertTrue(context.getBeansOfType(CoverageReportJob.class).size() == 1);
         assertTrue(context.getBeansOfType(DestinationBackfillJob.class).size() == 1);
+        assertTrue(context.getBeansOfType(TouristHotspotDerivationJob.class).size() == 1);
     }
 }

@@ -26,7 +26,9 @@ class OpenDataIngestionBoundaryTest {
         for (String file : files) {
             String source = Files.readString(Path.of(file)).toLowerCase();
             assertFalse(source.contains("googleplaces"), file);
-            assertFalse(source.contains("tripadvisor"), file);
+            assertFalse(source.contains("tripadvisorport"), file);
+            assertFalse(source.contains("tripadvisorapiclient"), file);
+            assertFalse(source.contains("scoreonly"), file);
             assertFalse(source.contains("foursquare.com"), file);
             assertFalse(source.contains("places.googleapis"), file);
         }

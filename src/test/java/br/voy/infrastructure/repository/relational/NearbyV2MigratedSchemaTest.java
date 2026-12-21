@@ -318,7 +318,7 @@ class NearbyV2MigratedSchemaTest {
     }
 
     @Test
-    @DisplayName("Coverage stamps only a measurement that includes OSM, FSQ OS and Cadastur")
+    @DisplayName("Coverage stamps when one open source is present and skips an empty sample")
     void emptyCoverageDoesNotStamp() {
         String slug =
                 jdbcTemplate.queryForObject(
@@ -333,8 +333,12 @@ class NearbyV2MigratedSchemaTest {
         assertNull(verifiedAt(slug));
 
         coverageReportService.verifyAndStore(slug, Map.of("OSM", 0.4d));
-        assertNull(verifiedAt(slug));
+        assertNotNull(verifiedAt(slug));
 
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NULL, coverage_rates = NULL "
+                        + "WHERE slug = ?",
+                slug);
         coverageReportService.verifyAndStore(
                 slug, Map.of("OSM", 0.4d, "FSQ_OS", 0.5d, "CADASTUR", 0.6d));
         assertNotNull(verifiedAt(slug));

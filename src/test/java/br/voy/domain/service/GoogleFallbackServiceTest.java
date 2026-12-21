@@ -51,6 +51,7 @@ class GoogleFallbackServiceTest {
                         destinationQuotaPort,
                         placePersistService,
                         linkRepository,
+                        null,
                         new HardExclusionPolicy(),
                         new DestinationQuotaCalculator(),
                         200,

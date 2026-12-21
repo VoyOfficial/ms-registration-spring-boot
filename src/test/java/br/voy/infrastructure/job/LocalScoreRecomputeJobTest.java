@@ -43,7 +43,25 @@ class LocalScoreRecomputeJobTest {
 
         int updated =
                 new LocalScoreRecomputeJob(
-                                new LocalScoreCalculator(), repository, java.util.List::of)
+                                new LocalScoreCalculator(),
+                                repository,
+                                new br.voy.domain.repository.TouristHotspotRepository() {
+                                    @Override
+                                    public java.util.List<br.voy.domain.entity.TouristHotspot>
+                                            findAll() {
+                                        return java.util.List.of();
+                                    }
+
+                                    @Override
+                                    public br.voy.domain.entity.TouristHotspot save(
+                                            br.voy.domain.entity.TouristHotspot hotspot) {
+                                        return hotspot;
+                                    }
+
+                                    @Override
+                                    public void deleteOsmDerivedByDestinationId(
+                                            Long destinationId) {}
+                                })
                         .run();
 
         assertEquals(1, updated);

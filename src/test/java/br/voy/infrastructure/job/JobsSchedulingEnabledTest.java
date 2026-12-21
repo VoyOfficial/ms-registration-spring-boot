@@ -24,14 +24,14 @@ class JobsSchedulingEnabledTest {
     @Autowired private Environment environment;
 
     @Test
-    @DisplayName("The seven batch jobs are registered when voy.jobs.enabled is on")
-    void sevenJobsAreRegisteredWhenFlagIsOn() {
+    @DisplayName("The eight batch jobs are registered when voy.jobs.enabled is on")
+    void eightJobsAreRegisteredWhenFlagIsOn() {
         assertTrue(context.containsBean("jobsSchedulingConfig"));
         Set<String> scheduled =
                 scheduledTaskHolder.getScheduledTasks().stream()
                         .map(ScheduledTask::toString)
                         .collect(Collectors.toSet());
-        assertEquals(7, scheduledTaskHolder.getScheduledTasks().size());
+        assertEquals(8, scheduledTaskHolder.getScheduledTasks().size());
         assertTrue(scheduled.stream().anyMatch(name -> name.contains("OpenDataSyncJob")));
         assertTrue(scheduled.stream().anyMatch(name -> name.contains("CadasturSyncJob")));
         assertTrue(scheduled.stream().anyMatch(name -> name.contains("EntityResolutionJob")));
@@ -39,6 +39,8 @@ class JobsSchedulingEnabledTest {
         assertTrue(scheduled.stream().anyMatch(name -> name.contains("GoogleRevalidationJob")));
         assertTrue(scheduled.stream().anyMatch(name -> name.contains("CoverageReportJob")));
         assertTrue(scheduled.stream().anyMatch(name -> name.contains("DestinationBackfillJob")));
+        assertTrue(
+                scheduled.stream().anyMatch(name -> name.contains("TouristHotspotDerivationJob")));
     }
 
     @Test
@@ -48,6 +50,7 @@ class JobsSchedulingEnabledTest {
         assertEquals("0 30 3 * * *", environment.getProperty("voy.jobs.cadastur-sync.cron"));
         assertEquals("0 0 4 * * *", environment.getProperty("voy.jobs.entity-resolution.cron"));
         assertEquals("0 30 4 * * *", environment.getProperty("voy.jobs.destination-backfill.cron"));
+        assertEquals("0 45 4 * * *", environment.getProperty("voy.jobs.tourist-hotspot.cron"));
         assertEquals("0 0 5 * * *", environment.getProperty("voy.jobs.local-score.cron"));
         assertEquals("0 30 5 * * *", environment.getProperty("voy.jobs.coverage-report.cron"));
         assertEquals("0 0 2 1 * *", environment.getProperty("voy.jobs.google-revalidation.cron"));
