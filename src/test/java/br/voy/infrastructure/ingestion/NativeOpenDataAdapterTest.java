@@ -147,6 +147,21 @@ class NativeOpenDataAdapterTest {
     }
 
     @Test
+    @DisplayName("OSM brand:wikidata marks the place as a chain")
+    void osmBrandWikidataMarksChain() throws Exception {
+        java.nio.file.Path overpass = java.nio.file.Files.createTempFile("osm-wikidata-", ".json");
+        java.nio.file.Files.writeString(
+                overpass,
+                "{\"elements\":[{\"type\":\"node\",\"id\":501,\"lat\":-29.37,\"lon\":-50.87,"
+                        + "\"tags\":{\"name\":\"Wiki Chain\",\"tourism\":\"attraction\","
+                        + "\"brand:wikidata\":\"Q38076\"}}]}");
+        List<OpenPlaceRecord> records = new OsmExtractAdapter(overpass.toString()).readAll();
+        assertEquals(1, records.size());
+        assertTrue(records.get(0).isChain());
+        java.nio.file.Files.deleteIfExists(overpass);
+    }
+
+    @Test
     @DisplayName("Simplified JSON extracts still load")
     void simplifiedJsonStillLoads() {
         assertEquals(

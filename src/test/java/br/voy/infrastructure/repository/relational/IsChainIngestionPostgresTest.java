@@ -197,6 +197,22 @@ class IsChainIngestionPostgresTest {
         assertEquals(Boolean.TRUE, chain("Lago Negro"));
     }
 
+    @Test
+    @DisplayName("OSM brand:wikidata sets is_chain on the migrated schema")
+    void osmBrandWikidataSetsChain() throws Exception {
+        java.nio.file.Path overpass =
+                java.nio.file.Files.createTempFile("osm-wikidata-ingest-", ".json");
+        java.nio.file.Files.writeString(
+                overpass,
+                "{\"elements\":[{\"type\":\"node\",\"id\":501,\"lat\":-29.382,\"lon\":-50.878,"
+                        + "\"tags\":{\"name\":\"Wiki Chain Cafe\",\"tourism\":\"attraction\","
+                        + "\"brand:wikidata\":\"Q38076\"}}]}");
+        openDataIngestionService.ingest(
+                new OsmExtractAdapter(overpass.toString()).readAll(), GRAMADO, 3);
+        assertEquals(Boolean.TRUE, chain("Wiki Chain Cafe"));
+        java.nio.file.Files.deleteIfExists(overpass);
+    }
+
     private Boolean chain(String name) {
         return jdbcTemplate.queryForObject(
                 "SELECT is_chain FROM registration.place WHERE name = ? AND origin IN ('OSM','FSQ_OS','CADASTUR')",
