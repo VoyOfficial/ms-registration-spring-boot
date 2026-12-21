@@ -41,7 +41,7 @@ class OpenDataIngestionServiceTest {
     void ingestIsIdempotentAndKeepsOrigin() {
         MemoryPlaces memory = new MemoryPlaces();
         OpenDataIngestionService service = new OpenDataIngestionService(memory, memory.links());
-        GeoPolygon polygon = GeoPolygon.parse(SQUARE);
+        GeoPolygon polygon = br.voy.testsupport.GeoJsonPolygons.parse(SQUARE);
         OpenPlaceRecord osm =
                 OpenPlaceRecord.builder()
                         .externalId("node/1")
@@ -73,7 +73,7 @@ class OpenDataIngestionServiceTest {
     void reingestKeepsCuratorLocalFlag() {
         MemoryPlaces memory = new MemoryPlaces();
         OpenDataIngestionService service = new OpenDataIngestionService(memory, memory.links());
-        GeoPolygon polygon = GeoPolygon.parse(SQUARE);
+        GeoPolygon polygon = br.voy.testsupport.GeoJsonPolygons.parse(SQUARE);
         OpenPlaceRecord osm =
                 OpenPlaceRecord.builder()
                         .externalId("node/local")
@@ -109,7 +109,9 @@ class OpenDataIngestionServiceTest {
                         .source(PlaceSource.OSM)
                         .build();
 
-        assertEquals(0, service.ingest(List.of(far), GeoPolygon.parse(SQUARE), 3));
+        assertEquals(
+                0,
+                service.ingest(List.of(far), br.voy.testsupport.GeoJsonPolygons.parse(SQUARE), 3));
         verify(placeRepository, never()).savePlace(any());
     }
 
@@ -128,7 +130,7 @@ class OpenDataIngestionServiceTest {
                         .source(PlaceSource.FSQ_OS)
                         .build();
 
-        service.ingest(List.of(fsq), GeoPolygon.parse(SQUARE), 3);
+        service.ingest(List.of(fsq), br.voy.testsupport.GeoJsonPolygons.parse(SQUARE), 3);
 
         assertEquals(PlaceOrigin.FSQ_OS, memory.places.get(1L).getOrigin());
         assertEquals(-28.5, memory.places.get(1L).getLatitude());

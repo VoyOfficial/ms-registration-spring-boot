@@ -9,6 +9,11 @@ public interface GooglePlacesPort {
     NearbyPlaces getNearbyPlaces(
             Coordinates coordinates, Integer radius, String placeType, String nextPageToken);
 
+    default NearbyPlaces getNearbyPlacesWithoutPhotos(
+            Coordinates coordinates, Integer radius, String placeType, String nextPageToken) {
+        return getNearbyPlaces(coordinates, radius, placeType, nextPageToken);
+    }
+
     PlaceDetails getPlaceDetails(String placeId);
 
     PlaceDetails getPlaceFromText(String placeName, String city);

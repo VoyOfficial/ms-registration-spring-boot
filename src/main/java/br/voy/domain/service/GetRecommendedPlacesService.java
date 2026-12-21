@@ -71,7 +71,9 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
                         .sorted(rankingThenDistance())
                         .map(scored -> scored.place)
                         .collect(Collectors.toList());
-        return finish(ordered);
+        double radius =
+                (range != null && range >= 0) ? range : INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM;
+        return finish(ordered, userLatitude, userLongitude, radius);
     }
 
     @Override
@@ -93,12 +95,17 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
                 findActiveRecommendedPlaces(
                         userLatitude, userLongitude, range, offset + effectivePageSize + 1);
 
+        double seedRadius =
+                (range != null && range >= 0) ? range : INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM;
         List<Place> orderedPlaces =
                 finish(
                         scoredPlaces.stream()
                                 .sorted(rankingThenDistance())
                                 .map(scored -> scored.place)
-                                .collect(Collectors.toList()));
+                                .collect(Collectors.toList()),
+                        userLatitude,
+                        userLongitude,
+                        seedRadius);
 
         int totalPlaces = orderedPlaces.size();
         if (offset < 0) {
@@ -186,7 +193,8 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
         return hardExclusionPolicy != null && hardExclusionPolicy.isExcluded(place);
     }
 
-    private List<Place> finish(List<Place> places) {
+    private List<Place> finish(
+            List<Place> places, Double latitude, Double longitude, double radiusKm) {
         if (!seedEnabled()) {
             return places;
         }
@@ -194,7 +202,8 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
         for (Place place : places) {
             tagged.add(place.toBuilder().recommendationType("SPONSORED").build());
         }
-        tagged.addAll(recommendationSeedPolicy.select(places));
+        int radiusMeters = (int) Math.round(radiusKm * 1000d);
+        tagged.addAll(recommendationSeedPolicy.select(places, latitude, longitude, radiusMeters));
         if (tagged.isEmpty()) {
             throw new RecommendedPlacesNotFoundException();
         }

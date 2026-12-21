@@ -41,6 +41,9 @@ public interface PlaceRepository {
 
     List<Place> findByLocalScoreGreaterThan(BigDecimal minScore);
 
+    List<Place> findByLocalScoreGreaterThanNear(
+            BigDecimal minScore, double latitude, double longitude, int radiusMeters);
+
     List<Place> findResolvablePlaces();
 
     default List<Place> findResolvablePlacesWithoutPhotos() {

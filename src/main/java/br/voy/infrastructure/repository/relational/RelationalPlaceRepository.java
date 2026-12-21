@@ -324,6 +324,18 @@ public class RelationalPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<Place> findByLocalScoreGreaterThanNear(
+            BigDecimal minScore, double latitude, double longitude, int radiusMeters) {
+        if (minScore == null) {
+            return List.of();
+        }
+        return toListWithPrincipalPhoto(
+                placeJpaRepository.findByLocalScoreGreaterThanNear(
+                        minScore, latitude, longitude, radiusMeters));
+    }
+
+    @Override
     public List<Place> findResolvablePlaces() {
         return toListWithPrincipalPhoto(placeJpaRepository.findResolvable());
     }

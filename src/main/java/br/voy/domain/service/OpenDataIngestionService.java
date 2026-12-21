@@ -7,6 +7,7 @@ import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceSource;
 import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.entity.PlaceVisibility;
+import br.voy.domain.ports.GeoJsonPolygonPort;
 import br.voy.domain.ports.OpenDataSourcePort;
 import br.voy.domain.repository.DestinationRepository;
 import br.voy.domain.repository.PlaceRepository;
@@ -29,10 +30,11 @@ public class OpenDataIngestionService {
     private final DestinationAssignment destinationAssignment;
     private final TripadvisorMappingService tripadvisorMappingService;
     private final TransactionTemplate transactionTemplate;
+    private final GeoJsonPolygonPort geoJsonPolygonPort;
 
     public OpenDataIngestionService(
             PlaceRepository placeRepository, PlaceSourceLinkRepository linkRepository) {
-        this(placeRepository, linkRepository, null, List.of(), null, null, null, null);
+        this(placeRepository, linkRepository, null, List.of(), null, null, null, null, null);
     }
 
     public OpenDataIngestionService(
@@ -50,6 +52,7 @@ public class OpenDataIngestionService {
                 entityResolutionService,
                 destinationAssignment,
                 null,
+                null,
                 null);
     }
 
@@ -62,7 +65,8 @@ public class OpenDataIngestionService {
             EntityResolutionService entityResolutionService,
             DestinationAssignment destinationAssignment,
             TripadvisorMappingService tripadvisorMappingService,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            GeoJsonPolygonPort geoJsonPolygonPort) {
         this.placeRepository = placeRepository;
         this.linkRepository = linkRepository;
         this.destinationRepository = destinationRepository;
@@ -72,6 +76,7 @@ public class OpenDataIngestionService {
         this.tripadvisorMappingService = tripadvisorMappingService;
         this.transactionTemplate =
                 transactionManager == null ? null : new TransactionTemplate(transactionManager);
+        this.geoJsonPolygonPort = geoJsonPolygonPort;
     }
 
     public int sync(String destinationSlug) {
@@ -87,7 +92,7 @@ public class OpenDataIngestionService {
                 destinationRepository
                         .findBySlug(destinationSlug)
                         .orElseThrow(() -> new IllegalArgumentException("destination missing"));
-        GeoPolygon polygon = GeoPolygon.parse(destination.getPolygonGeoJson());
+        GeoPolygon polygon = geoJsonPolygonPort.parse(destination.getPolygonGeoJson());
         double buffer = destination.getBufferKm() == null ? 3d : destination.getBufferKm();
         int created = 0;
         for (OpenDataSourcePort source : sources) {

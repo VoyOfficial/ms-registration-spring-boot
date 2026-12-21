@@ -300,7 +300,7 @@ class NearbyV2MigratedSchemaTest {
                         published("Observation Row", "lookout", false, -29.52, -51.02).toBuilder()
                                 .inObservation(true)
                                 .build());
-        when(googlePlacesPort.getNearbyPlaces(any(), any(), any(), any()))
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), any(), any(), any()))
                 .thenReturn(
                         new NearbyPlaces(
                                 List.of(

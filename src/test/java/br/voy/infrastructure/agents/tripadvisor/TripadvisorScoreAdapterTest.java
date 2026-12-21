@@ -55,6 +55,12 @@ class TripadvisorScoreAdapterTest {
                             new TripadvisorApiClient(
                                     "test-key", base, java.net.http.HttpClient.newHttpClient()));
             assertEquals(4.8, adapter.scoreOnly("dHigh").orElseThrow());
+            assertEquals(
+                    "http://example/d1/details?key=***",
+                    TripadvisorApiClient.maskedDetailsUrl("http://example", "d1", "secret-key"));
+            org.junit.jupiter.api.Assertions.assertFalse(
+                    TripadvisorApiClient.maskedDetailsUrl("http://example", "d1", "secret-key")
+                            .contains("secret-key"));
 
             AtomicReference<Place> saved = new AtomicReference<>();
             java.util.concurrent.atomic.AtomicLong ids =

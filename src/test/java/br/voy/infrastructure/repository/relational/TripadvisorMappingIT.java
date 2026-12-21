@@ -76,7 +76,7 @@ class TripadvisorMappingIT {
                 new OsmExtractAdapter("classpath:opendata/osm-overpass.json").readAll();
         openDataIngestionService.ingest(
                 nativeOsm,
-                br.voy.domain.entity.GeoPolygon.parse(
+                br.voy.testsupport.GeoJsonPolygons.parse(
                         "{\"type\":\"Polygon\",\"coordinates\":[[[-51.05,-29.55],[-50.70,-29.55],[-50.70,-29.20],[-51.05,-29.20],[-51.05,-29.55]]]}"),
                 3);
 
@@ -124,7 +124,7 @@ class TripadvisorMappingIT {
                 .andExpect(status().isUnprocessableEntity());
         openDataIngestionService.ingest(
                 nativeOsm,
-                br.voy.domain.entity.GeoPolygon.parse(
+                br.voy.testsupport.GeoJsonPolygons.parse(
                         "{\"type\":\"Polygon\",\"coordinates\":[[[-51.05,-29.55],[-50.70,-29.55],[-50.70,-29.20],[-51.05,-29.20],[-51.05,-29.55]]]}"),
                 3);
         assertEquals(
@@ -154,7 +154,7 @@ class TripadvisorMappingIT {
 
         jdbcTemplate.update(
                 "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
                 .thenReturn(
                         new NearbyPlaces(
                                 List.of(
@@ -170,7 +170,7 @@ class TripadvisorMappingIT {
                 destination(), new br.voy.domain.entity.Coordinates(-29.378, -50.876), 1000, null);
         verify(tripadvisorPort, never()).scoreOnly(any());
 
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
                 .thenReturn(
                         new NearbyPlaces(
                                 List.of(

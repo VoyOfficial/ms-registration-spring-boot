@@ -8,6 +8,7 @@ import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceOrigin;
 import br.voy.domain.exception.DiscoverSnapshotUnavailableException;
 import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
+import br.voy.domain.exception.InvalidDiscoverRadiusException;
 import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.ports.DiscoverSnapshotPort;
 import br.voy.domain.ports.LocalScoreSignalsPort;
@@ -79,7 +80,10 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     public NearbyPlaces discover(
             Coordinates coordinates, Integer radiusMeters, String placeType, String nextPageToken) {
         int radius = radiusMeters == null ? defaultRadiusMeters : radiusMeters;
-        if (radius <= 0 || radius > maxRadiusKm * 1000d) {
+        if (radius <= 0) {
+            throw new InvalidDiscoverRadiusException();
+        }
+        if (radius > maxRadiusKm * 1000d) {
             throw new PlaceSearchRangeExceededException(maxRadiusKm);
         }
         NearbyPaginationToken.QueryBinding binding =
@@ -200,7 +204,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             if (place.getId() != null) {
                 indexById.put(place.getId(), combined.size());
             }
-            if (hardExclusionPolicy.isExcluded(place)) {
+            if (hardExclusionPolicy.isExcluded(place) || !matchesType(place, placeType)) {
                 continue;
             }
             if (distanceKm(coordinates, place) > radiusKm) {
@@ -228,12 +232,17 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         if (overlay != null) {
             byId.putAll(overlay);
         } else if (!slice.isEmpty()) {
-            for (Place place : placeRepository.findPlacesByIds(slice)) {
-                Place scored =
-                        lastResortIds.contains(place.getId())
-                                ? googleFallbackService.attachScore(place)
-                                : place;
-                byId.put(place.getId(), scored);
+            List<Place> loaded = placeRepository.findPlacesByIds(slice);
+            List<Place> lastResortPlaces = new ArrayList<>();
+            for (Place place : loaded) {
+                if (lastResortIds.contains(place.getId())) {
+                    lastResortPlaces.add(place);
+                } else {
+                    byId.put(place.getId(), place);
+                }
+            }
+            for (Place scored : googleFallbackService.attachScores(lastResortPlaces)) {
+                byId.put(scored.getId(), scored);
             }
         }
         List<Place> page = new ArrayList<>();

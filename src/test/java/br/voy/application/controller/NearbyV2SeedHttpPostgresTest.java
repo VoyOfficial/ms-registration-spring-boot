@@ -85,4 +85,26 @@ class NearbyV2SeedHttpPostgresTest {
         assertEquals(1, body.split("Fonte do Amor Eterno", -1).length - 1);
         assertTrue(body.indexOf("Fonte do Amor Eterno") < body.indexOf("Seed Local"));
     }
+
+    @Test
+    @DisplayName("Seed excludes a far-away high-score place outside the request radius")
+    void seedExcludesFarHighScorePlace() throws Exception {
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        jdbcTemplate.update(
+                "INSERT INTO registration.place "
+                        + "(name, address, latitude, longitude, origin, is_local, em_observacao, visibility, local_score, destination_id, status) "
+                        + "VALUES ('Far Seed', 'Rua', -23.550, -46.633, 'CURATOR', TRUE, FALSE, 'PUBLISHED', 0.990, "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'), FALSE)");
+        MvcResult result =
+                mockMvc.perform(
+                                get("/v1/places/recommendations")
+                                        .param("latitude", "-29.378")
+                                        .param("longitude", "-50.875")
+                                        .param("range", "10")
+                                        .param("pageSize", "20"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        assertTrue(!result.getResponse().getContentAsString().contains("Far Seed"));
+    }
 }

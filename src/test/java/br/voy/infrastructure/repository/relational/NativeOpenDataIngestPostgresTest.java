@@ -21,7 +21,7 @@ import org.springframework.test.context.DynamicPropertySource;
 class NativeOpenDataIngestPostgresTest {
 
     private static final GeoPolygon GRAMADO =
-            GeoPolygon.parse(
+            br.voy.testsupport.GeoJsonPolygons.parse(
                     "{\"type\":\"Polygon\",\"coordinates\":[[[-51.05,-29.55],[-50.70,-29.55],[-50.70,-29.20],[-51.05,-29.20],[-51.05,-29.55]]]}");
 
     @DynamicPropertySource

@@ -118,6 +118,12 @@ public class MapPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    public List<Place> findByLocalScoreGreaterThanNear(
+            BigDecimal minScore, double latitude, double longitude, int radiusMeters) {
+        return List.of();
+    }
+
+    @Override
     public List<Place> findResolvablePlaces() {
         List<Place> resolvable = new ArrayList<>();
         for (Place place : places.values()) {

@@ -107,7 +107,10 @@ public class PlaceResponse {
             example = "4.5")
     private Double tripadvisorScore;
 
-    @Schema(description = "True when a Google expiry exists and has passed", example = "false")
+    @Schema(
+            description =
+                    "True when the row has Google provenance and google_expires_at is null or already past",
+            example = "false")
     private Boolean googleStale;
 
     public PlaceResponse() {}

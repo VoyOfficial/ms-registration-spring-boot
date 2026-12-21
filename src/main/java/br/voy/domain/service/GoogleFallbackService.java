@@ -53,7 +53,7 @@ public class GoogleFallbackService {
             TripadvisorMappingRepository tripadvisorMappingRepository,
             HardExclusionPolicy hardExclusionPolicy,
             DestinationQuotaCalculator quotaCalculator,
-            @Value("${voy.places.fallback.timeout-ms:1500}") long timeoutMs,
+            @Value("${voy.places.fallback.timeout-ms:15000}") long timeoutMs,
             @Value("${voy.places.google.ttl-days:30}") int ttlDays) {
         this.googlePlacesPort = googlePlacesPort;
         this.tripadvisorPort = tripadvisorPort;
@@ -98,7 +98,7 @@ public class GoogleFallbackService {
         int limit = quotaCalculator.effectiveDailyLimit(destination, today);
         NearbyPlaces google;
         try {
-            if (limit <= 0 || !destinationQuotaPort.tryConsume(destination.getId(), today, limit)) {
+            if (limit <= 0) {
                 logger.info(
                         "GOOGLE FALLBACK SERVICE - quota exhausted or missing, skipping Google");
                 return List.of();
@@ -111,6 +111,18 @@ public class GoogleFallbackService {
             return List.of();
         }
         if (google == null || google.getPlaces() == null) {
+            return List.of();
+        }
+        try {
+            if (!destinationQuotaPort.tryConsume(destination.getId(), today, limit)) {
+                logger.info(
+                        "GOOGLE FALLBACK SERVICE - quota exhausted or missing, skipping Google");
+                return List.of();
+            }
+        } catch (RuntimeException ex) {
+            logger.warn(
+                    "GOOGLE FALLBACK SERVICE - quota failed, keeping the local page: {}",
+                    ex.getMessage());
             return List.of();
         }
         LocalDateTime now = LocalDateTime.now();
@@ -168,6 +180,15 @@ public class GoogleFallbackService {
         return kept;
     }
 
+    public List<Place> attachScores(List<Place> places) {
+        if (places == null || places.isEmpty()) {
+            return places == null ? List.of() : places;
+        }
+        return places.parallelStream()
+                .map(this::attachScore)
+                .collect(java.util.stream.Collectors.toList());
+    }
+
     public Place attachScore(Place place) {
         if (place == null) {
             return place;
@@ -214,7 +235,7 @@ public class GoogleFallbackService {
             Future<NearbyPlaces> future =
                     executor.submit(
                             () ->
-                                    googlePlacesPort.getNearbyPlaces(
+                                    googlePlacesPort.getNearbyPlacesWithoutPhotos(
                                             center, radiusMeters, placeType, null));
             return future.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException ex) {

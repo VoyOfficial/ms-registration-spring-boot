@@ -218,7 +218,13 @@ public class Place {
                 .googleTypes(joinGoogleTypes(placeSearchResult))
                 .latitude(latitude)
                 .longitude(longitude)
+                .permanentlyClosed(closedPermanently(placeSearchResult))
                 .build();
+    }
+
+    private static boolean closedPermanently(PlacesSearchResult placeSearchResult) {
+        return placeSearchResult.businessStatus != null
+                && "CLOSED_PERMANENTLY".equals(placeSearchResult.businessStatus);
     }
 
     public static Place toNearbyPlace(PlacesSearchResult placeSearchResult, String apiKey) {

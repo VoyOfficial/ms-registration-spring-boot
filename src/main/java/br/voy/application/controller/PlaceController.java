@@ -497,7 +497,7 @@ public class PlaceController {
     @ApiResponse(
             responseCode = "400",
             description =
-                    "Missing latitude or longitude, or radius is not positive or above the limit",
+                    "Missing latitude or longitude, radius is not positive (error.places.discover.radius.invalid), or radius is above the limit",
             content = @Content(schema = @Schema(implementation = DefaultResponse.class)))
     @ApiResponse(
             responseCode = "422",

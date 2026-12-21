@@ -83,7 +83,9 @@ class DiscoverSnapshotPostgresTest {
                 new DiscoverPlacesService(
                         placeRepository,
                         destinationRepository,
-                        new DestinationResolver(),
+                        new DestinationResolver(
+                                new br.voy.infrastructure.repository.relational
+                                        .JacksonGeoJsonPolygonAdapter()),
                         googleFallbackService,
                         new HardExclusionPolicy(),
                         new LocalRelevanceComparator(),
@@ -111,6 +113,11 @@ class DiscoverSnapshotPostgresTest {
         jdbcTemplate.update(
                 "INSERT INTO registration.discover_snapshot (id, place_ids, last_resort_ids, expires_at) VALUES ('bad', 'nope', '', NOW() + INTERVAL '1 hour')");
         assertTrue(snapshotAdapter.get("bad", System.currentTimeMillis()).isEmpty());
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.discover_snapshot WHERE id = 'bad'",
+                        Integer.class));
     }
 
     @Test

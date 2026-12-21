@@ -7,48 +7,25 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceVisibility;
-import br.voy.domain.ports.GooglePlacesPort;
-import br.voy.domain.ports.TripadvisorPort;
-import br.voy.domain.service.CoverageReportService;
-import br.voy.domain.service.OpenDataIngestionService;
-import br.voy.infrastructure.job.CadasturSyncJob;
-import br.voy.infrastructure.job.GoogleRevalidationJob;
-import br.voy.infrastructure.job.LocalScoreRecomputeJob;
-import br.voy.infrastructure.job.OpenDataSyncJob;
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
-import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.crypto.MACSigner;
-import com.nimbusds.jwt.JWTClaimsSet;
-import com.nimbusds.jwt.SignedJWT;
-import java.time.Instant;
-import java.util.Date;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class NearbyV2HttpPostgresTest {
-
-    private static final String HMAC_SECRET = "voy-jwt-hmac-secret-test-32bytes";
+class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
@@ -57,44 +34,6 @@ class NearbyV2HttpPostgresTest {
 
     static {
         NearbyV2PostgresSupport.recreateAndMigrate();
-    }
-
-    @Autowired private MockMvc mockMvc;
-    @Autowired private JdbcTemplate jdbcTemplate;
-    @Autowired private OpenDataSyncJob openDataSyncJob;
-    @Autowired private CadasturSyncJob cadasturSyncJob;
-    @Autowired private LocalScoreRecomputeJob localScoreRecomputeJob;
-    @Autowired private CoverageReportService coverageReportService;
-    @Autowired private OpenDataIngestionService openDataIngestionService;
-    @Autowired private GoogleRevalidationJob googleRevalidationJob;
-
-    @MockBean private GooglePlacesPort googlePlacesPort;
-    @MockBean private TripadvisorPort tripadvisorPort;
-
-    @org.junit.jupiter.api.BeforeEach
-    void stubGoogle() {
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
-                .thenReturn(new NearbyPlaces(List.of(), null));
-        org.mockito.Mockito.clearInvocations(tripadvisorPort);
-    }
-
-    @Test
-    @DisplayName("Open-data jobs ingest OSM, FSQ OS and Cadastur onto the migrated schema")
-    void ingestJobsPersistOpenData() {
-        int osmFsq = openDataSyncJob.run("gramado-canela");
-        int cadastur = cadasturSyncJob.run("gramado-canela");
-        assertTrue(osmFsq >= 2);
-        assertTrue(cadastur >= 1);
-        assertEquals(
-                1,
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place WHERE name = 'Pousada Serra'",
-                        Integer.class));
-        assertEquals(
-                1,
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place_source_link WHERE source = 'CADASTUR' AND external_id = 'cad-1'",
-                        Integer.class));
     }
 
     @Test
@@ -133,13 +72,17 @@ class NearbyV2HttpPostgresTest {
                                 .param("latitude", "-29.378")
                                 .param("longitude", "-50.875")
                                 .param("radius", "0"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(
+                        jsonPath("$.message").value("Radius must be a positive number of meters."));
         mockMvc.perform(
                         get("/v1/places/discover")
                                 .param("latitude", "-29.378")
                                 .param("longitude", "-50.875")
                                 .param("radius", "-10"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(
+                        jsonPath("$.message").value("Radius must be a positive number of meters."));
     }
 
     @Test
@@ -291,7 +234,7 @@ class NearbyV2HttpPostgresTest {
                 "INSERT INTO registration.place_tripadvisor_mapping (place_id, tripadvisor_location_id, origin) VALUES (?, 'dLow', 'OSM')",
                 lowId);
         stampCoverage();
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
                 .thenReturn(
                         new NearbyPlaces(
                                 List.of(
@@ -369,62 +312,6 @@ class NearbyV2HttpPostgresTest {
     }
 
     @Test
-    @DisplayName("Discover returns 503 when the snapshot cap blocks a next page")
-    void snapshotCapReturnsServiceUnavailable() throws Exception {
-        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
-        for (int i = 0; i < br.voy.domain.ports.DiscoverSnapshotPort.MAX_SNAPSHOTS; i++) {
-            jdbcTemplate.update(
-                    "INSERT INTO registration.discover_snapshot (id, place_ids, last_resort_ids, expires_at) VALUES (?, '1', '', NOW() + INTERVAL '1 hour')",
-                    "cap-" + i);
-        }
-        for (int i = 0; i < 21; i++) {
-            insertPlace("Cap Place " + i, -29.250 - (i * 0.0001), -50.750, true, false, 0.9);
-        }
-        mockMvc.perform(
-                        get("/v1/places/discover")
-                                .param("latitude", "-29.250")
-                                .param("longitude", "-50.750")
-                                .param("radius", "2000"))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(
-                        jsonPath("$.message")
-                                .value(
-                                        "Discover pagination is temporarily unavailable because the snapshot store is full. Retry shortly."));
-        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
-    }
-
-    @Test
-    @DisplayName("A full snapshot cap still serves a complete first page")
-    void snapshotCapAllowsCompleteFirstPage() throws Exception {
-        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
-        for (int i = 0; i < br.voy.domain.ports.DiscoverSnapshotPort.MAX_SNAPSHOTS; i++) {
-            jdbcTemplate.update(
-                    "INSERT INTO registration.discover_snapshot (id, place_ids, last_resort_ids, expires_at) VALUES (?, '1', '', NOW() + INTERVAL '1 hour')",
-                    "full-" + i);
-        }
-        for (int i = 0; i < 20; i++) {
-            insertPlace("Cap Complete " + i, -29.180 - (i * 0.0001), -50.680, true, false, 0.9);
-        }
-        MvcResult page =
-                mockMvc.perform(
-                                get("/v1/places/discover")
-                                        .param("latitude", "-29.180")
-                                        .param("longitude", "-50.680")
-                                        .param("radius", "800"))
-                        .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.places.length()").value(20))
-                        .andReturn();
-        String nextPageToken =
-                new com.fasterxml.jackson.databind.ObjectMapper()
-                        .readTree(page.getResponse().getContentAsString())
-                        .path("nextPageToken")
-                        .asText();
-        assertTrue(
-                nextPageToken == null || nextPageToken.isBlank() || "null".equals(nextPageToken));
-        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
-    }
-
-    @Test
     @DisplayName("A V1 GOOGLE base row is not lastResort on discover pages")
     void v1GoogleRowIsNotLastResort() throws Exception {
         for (int i = 0; i < 21; i++) {
@@ -478,7 +365,7 @@ class NearbyV2HttpPostgresTest {
                             .visibility(PlaceVisibility.PUBLISHED)
                             .build());
         }
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
                 .thenReturn(new NearbyPlaces(google, null));
         MvcResult first =
                 mockMvc.perform(
@@ -630,7 +517,7 @@ class NearbyV2HttpPostgresTest {
     void googleFailureKeepsDatabasePage() throws Exception {
         insertPlace("Db Survives", -29.520, -50.990, true, false, 0.7);
         stampCoverage();
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
                 .thenThrow(new IllegalStateException("google down"));
 
         mockMvc.perform(
@@ -668,7 +555,7 @@ class NearbyV2HttpPostgresTest {
                                                 org.hamcrest.Matchers.hasItem(
                                                         "Should Not Appear"))));
         org.mockito.Mockito.verify(googlePlacesPort, org.mockito.Mockito.never())
-                .getNearbyPlaces(any(), anyInt(), any(), any());
+                .getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any());
         assertEquals(
                 0,
                 jdbcTemplate.queryForObject(
@@ -677,8 +564,8 @@ class NearbyV2HttpPostgresTest {
     }
 
     @Test
-    @DisplayName("Tripadvisor failure still returns 200 with database rows")
-    void tripadvisorFailureKeepsDatabasePage() throws Exception {
+    @DisplayName("Unmapped fallback persists Google rows without calling Tripadvisor")
+    void unmappedFallbackPersistsWithoutTripadvisor() throws Exception {
         insertPlace("Db Only", -29.512, -50.988, true, false, 0.7);
         stampCoverage();
         stubGooglePlace("Google Extra", "ChIJ-http-fallback", -29.512, -50.988);
@@ -709,81 +596,6 @@ class NearbyV2HttpPostgresTest {
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'place' AND column_name LIKE '%tripadvisor%'",
                         Integer.class));
-    }
-
-    @Test
-    @DisplayName("Empty coverage sample does not stamp coverage_verified_at")
-    void emptyCoverageDoesNotOpenFallback() {
-        jdbcTemplate.update(
-                "INSERT INTO registration.destination (slug, name, buffer_km, default_radius_km) "
-                        + "VALUES ('empty-sample', 'Empty', 3, 10)");
-        coverageReportService.measureAndStore("empty-sample");
-        assertEquals(
-                null,
-                jdbcTemplate.queryForObject(
-                        "SELECT coverage_verified_at FROM registration.destination WHERE slug = 'empty-sample'",
-                        java.time.LocalDateTime.class));
-    }
-
-    @Test
-    @DisplayName("Dedup resolve KEEP_SEPARATE and a second resolve returns 409")
-    void dedupResolveHttp() throws Exception {
-        Long adminId = insertAdmin();
-        long a = insertPlace("Dedup A", -29.40, -50.90, false, false, null);
-        long b = insertPlace("Dedup B", -29.40, -50.90, false, false, null);
-        long low = Math.min(a, b);
-        long high = Math.max(a, b);
-        Long candidateId =
-                jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place_dedup_candidate "
-                                + "(place_a_id, place_b_id, place_low_id, place_high_id, score, state) "
-                                + "VALUES (?, ?, ?, ?, 0.70, 'PENDING_REVIEW') RETURNING id",
-                        Long.class,
-                        a,
-                        b,
-                        low,
-                        high);
-        mockMvc.perform(
-                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"decision\":\"KEEP_SEPARATE\"}"))
-                .andExpect(status().isUnauthorized());
-        Long stranger = insertUser("No Admin", "54000000000993", "10987654323");
-        mockMvc.perform(
-                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
-                                .header("X-User-Token", jwt(stranger))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"decision\":\"KEEP_SEPARATE\"}"))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(
-                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
-                                .header("X-User-Token", jwt(adminId))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"decision\":\"KEEP_SEPARATE\"}"))
-                .andExpect(status().isOk());
-        mockMvc.perform(
-                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
-                                .header("X-User-Token", jwt(adminId))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"decision\":\"MERGE\"}"))
-                .andExpect(status().isConflict());
-    }
-
-    @Test
-    @DisplayName("CURATOR role without an active curator row is forbidden")
-    void curatorRoleWithoutActiveRowIsForbidden() throws Exception {
-        Long userId = insertUser("Role Only", "54000000000991", "10987654321");
-        jdbcTemplate.update(
-                "INSERT INTO registration.user_role (user_id, role_id) "
-                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
-                userId);
-        mockMvc.perform(
-                        post("/v1/curators/places")
-                                .header("X-User-Token", jwt(userId))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        "{\"name\":\"No Row Cafe\",\"latitude\":-29.37,\"longitude\":-50.87}"))
-                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -835,170 +647,136 @@ class NearbyV2HttpPostgresTest {
     }
 
     @Test
-    @DisplayName("V1 nearby still paginates")
-    void v1PaginationStillWorks() throws Exception {
-        for (int i = 0; i < 21; i++) {
-            insertPlace("V1 Page " + i, -29.378 + (i * 0.0001), -50.875, false, false, null);
-        }
-        MvcResult first =
-                mockMvc.perform(
-                                get("/v1/places")
-                                        .param("latitude", "-29.378")
-                                        .param("longitude", "-50.875")
-                                        .param("radius", "5000"))
-                        .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.nextPageToken").isNotEmpty())
-                        .andReturn();
-        assertTrue(first.getResponse().getContentAsString().contains("nextPageToken"));
-    }
-
-    @Test
-    @DisplayName("Google enrichment writes a GOOGLE source link and geocodes missing coordinates")
-    void enrichmentAndGeocodeUseGoogleLink() {
-        geocodeOwnBaseRowWithoutGoogleId();
-        Long id =
-                jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility) "
-                                + "VALUES ('Missing Coords', 'Rua', 0, 0, 'OSM', 'ChIJ-geocode', 'PUBLISHED') RETURNING id",
-                        Long.class);
+    @DisplayName("A typed discover request does not append an off-type last-resort row")
+    void typedDiscoverDropsOffTypeFallback() throws Exception {
+        insertPlace("Local Viewpoint", -29.455, -50.955, true, false, 0.9);
         jdbcTemplate.update(
-                "INSERT INTO registration.place_source_link (place_id, source, external_id) VALUES (?, 'GOOGLE', 'ChIJ-geocode')",
-                id);
-        when(googlePlacesPort.getPlaceFromText(any(), any()))
-                .thenReturn(
-                        br.voy.domain.entity.PlaceDetails.builder()
-                                .latitude(-29.378)
-                                .longitude(-50.875)
-                                .build());
-        when(googlePlacesPort.getPlaceDetails("ChIJ-geocode"))
-                .thenReturn(
-                        br.voy.domain.entity.PlaceDetails.builder()
-                                .rating(4.0f)
-                                .address("Rua Nova")
-                                .build());
-        jdbcTemplate.update(
-                "UPDATE registration.place SET destination_id = (SELECT id FROM registration.destination WHERE slug = 'gramado-canela'), "
-                        + "google_expires_at = NOW() - INTERVAL '2 days' WHERE id = ?",
-                id);
-        googleRevalidationJob.run();
-        Double lat =
-                jdbcTemplate.queryForObject(
-                        "SELECT latitude FROM registration.place WHERE id = ?", Double.class, id);
-        assertTrue(lat != 0d);
-        assertEquals(
-                1,
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place_source_link WHERE place_id = ? AND source = 'GOOGLE'",
-                        Integer.class,
-                        id));
-    }
-
-    private void geocodeOwnBaseRowWithoutGoogleId() {
-        Long id =
-                jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place (name, address, city, latitude, longitude, origin, visibility, destination_id) "
-                                + "VALUES ('Pousada Sem Coord', 'Rua', 'Gramado', 0, 0, 'CADASTUR', 'PUBLISHED', "
-                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
-                        Long.class);
-        int before =
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place", Integer.class);
-        when(googlePlacesPort.getPlaceFromText("Pousada Sem Coord", "Gramado"))
-                .thenReturn(
-                        br.voy.domain.entity.PlaceDetails.builder()
-                                .latitude(-29.379)
-                                .longitude(-50.876)
-                                .build());
-        googleRevalidationJob.run();
-        assertEquals(
-                before,
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place", Integer.class));
-        assertEquals(
-                -29.379,
-                jdbcTemplate.queryForObject(
-                        "SELECT latitude FROM registration.place WHERE id = ?", Double.class, id));
-        assertEquals(
-                "CADASTUR",
-                jdbcTemplate.queryForObject(
-                        "SELECT origin FROM registration.place WHERE id = ?", String.class, id));
-        assertEquals(
-                null,
-                jdbcTemplate.queryForObject(
-                        "SELECT google_place_id FROM registration.place WHERE id = ?",
-                        String.class,
-                        id));
-    }
-
-    private void stampCoverage() {
-        jdbcTemplate.update(
-                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
-    }
-
-    private void stubGooglePlace(String name, String googlePlaceId, double lat, double lon) {
-        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                "UPDATE registration.place SET category = 'viewpoint' WHERE name = 'Local Viewpoint'");
+        stampCoverage();
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
                 .thenReturn(
                         new NearbyPlaces(
                                 List.of(
                                         Place.builder()
-                                                .name(name)
-                                                .googlePlaceId(googlePlaceId)
-                                                .latitude(lat)
-                                                .longitude(lon)
+                                                .name("Off Type Cafe")
+                                                .googlePlaceId("ChIJ-off-type")
+                                                .latitude(-29.455)
+                                                .longitude(-50.955)
+                                                .category("restaurant")
+                                                .googleTypes("restaurant")
                                                 .visibility(PlaceVisibility.PUBLISHED)
                                                 .build()),
                                 null));
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.455")
+                                .param("longitude", "-50.955")
+                                .param("radius", "800")
+                                .param("placeType", "viewpoint"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Local Viewpoint")))
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem("Off Type Cafe"))));
     }
 
-    private long insertPlace(
-            String name, double lat, double lon, boolean local, boolean observation, Double score) {
-        return jdbcTemplate.queryForObject(
-                "INSERT INTO registration.place "
-                        + "(name, address, latitude, longitude, origin, is_local, em_observacao, visibility, local_score, destination_id) "
-                        + "VALUES (?, 'Rua', ?, ?, 'OSM', ?, ?, 'PUBLISHED', ?, "
-                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
-                Long.class,
-                name,
-                lat,
-                lon,
-                local,
-                observation,
-                score);
+    @Test
+    @DisplayName("A permanently closed Google fallback row is not persisted or returned")
+    void closedFallbackRowIsDropped() throws Exception {
+        insertPlace("Open Local", -29.465, -50.965, true, false, 0.8);
+        stampCoverage();
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Closed Resort")
+                                                .googlePlaceId("ChIJ-closed")
+                                                .latitude(-29.465)
+                                                .longitude(-50.965)
+                                                .permanentlyClosed(true)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.465")
+                                .param("longitude", "-50.965")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem("Closed Resort"))));
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-closed'",
+                        Integer.class));
     }
 
-    private Long insertAdmin() {
-        Long userId = insertUser("Admin", "54000000000992", "10987654322");
+    @Test
+    @DisplayName("A mapped Tripadvisor failure still returns the last-resort page")
+    void mappedTripadvisorFailureKeepsLastResortPage() throws Exception {
+        stampCoverage();
+        stubGooglePlace("Mapped Fallback", "ChIJ-mapped-ta", -29.475, -50.975);
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.475")
+                                .param("longitude", "-50.975")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        Long placeId =
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM registration.place WHERE google_place_id = 'ChIJ-mapped-ta'",
+                        Long.class);
         jdbcTemplate.update(
-                "INSERT INTO registration.user_role (user_id, role_id) "
-                        + "SELECT ?, id FROM registration.role WHERE name = 'ADMIN'",
-                userId);
-        return userId;
+                "INSERT INTO registration.place_tripadvisor_mapping (place_id, tripadvisor_location_id, origin) VALUES (?, 'dFail', 'GOOGLE')",
+                placeId);
+        when(tripadvisorPort.scoreOnly("dFail")).thenThrow(new IllegalStateException("ta down"));
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.475")
+                                .param("longitude", "-50.975")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Mapped Fallback")));
     }
 
-    private Long insertUser(String name, String phone, String cpf) {
-        return jdbcTemplate.queryForObject(
-                "INSERT INTO registration.\"user\" "
-                        + "(name, surname, phone, date_birth, sex, marital_status, city, state, cpf, occupation) "
-                        + "VALUES (?, 'Silva', ?, TIMESTAMP '1990-01-01', 'MALE', 'SINGLE', 'City', 'RS', ?, 'Guide') "
-                        + "RETURNING id",
-                Long.class,
-                name,
-                phone,
-                cpf);
-    }
-
-    private static String jwt(Long userId) throws Exception {
-        SignedJWT signed =
-                new SignedJWT(
-                        new JWSHeader(JWSAlgorithm.HS256),
-                        new JWTClaimsSet.Builder()
-                                .claim("userId", userId)
-                                .issuer("voy-ms-registration")
-                                .audience("voy-app")
-                                .issueTime(Date.from(Instant.now().minusSeconds(60)))
-                                .expirationTime(Date.from(Instant.now().plusSeconds(3600)))
-                                .build());
-        signed.sign(new MACSigner(HMAC_SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        return signed.serialize();
+    @Test
+    @DisplayName("Slow photo download does not drop persisted fallback rows")
+    void slowPhotoFetchStillPersistsFallback() throws Exception {
+        insertPlace("Photo Local", -29.485, -50.985, true, false, 0.7);
+        stampCoverage();
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenAnswer(
+                        invocation -> {
+                            Thread.sleep(3000);
+                            return new NearbyPlaces(List.of(), null);
+                        });
+        stubGooglePlace("Photo Fallback", "ChIJ-photo-fallback", -29.485, -50.985);
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.485")
+                                .param("longitude", "-50.985")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Photo Fallback")));
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-photo-fallback'",
+                        Integer.class));
+        org.mockito.Mockito.verify(googlePlacesPort, org.mockito.Mockito.never())
+                .getNearbyPlaces(any(), anyInt(), any(), any());
     }
 }

@@ -28,7 +28,9 @@ class RecommendationSeedPolicyTest {
     @DisplayName("Seed keeps only local places strictly above 0.8 when coverage is verified")
     void strictCutoffAndCoverage() {
         whenCovered();
-        org.mockito.Mockito.when(placeRepository.findByLocalScoreGreaterThan(new BigDecimal("0.8")))
+        org.mockito.Mockito.when(
+                        placeRepository.findByLocalScoreGreaterThanNear(
+                                new BigDecimal("0.8"), -29.37, -50.87, 10000))
                 .thenReturn(
                         List.of(
                                 scored(1L, "0.81"),
@@ -36,7 +38,7 @@ class RecommendationSeedPolicyTest {
                                 scored(3L, "0.90").toBuilder().local(false).build()));
         RecommendationSeedPolicy policy = policy(true, 5);
 
-        List<Place> seed = policy.select(List.of(sponsored(), sponsored()));
+        List<Place> seed = policy.select(List.of(sponsored(), sponsored()), -29.37, -50.87, 10000);
 
         assertEquals(1, seed.size());
         assertEquals(1L, seed.get(0).getId());
@@ -48,11 +50,13 @@ class RecommendationSeedPolicyTest {
     void seedDoesNotRepeatSponsoredPlace() {
         whenCovered();
         Place sponsoredLocal = scored(1L, "0.91");
-        org.mockito.Mockito.when(placeRepository.findByLocalScoreGreaterThan(new BigDecimal("0.8")))
+        org.mockito.Mockito.when(
+                        placeRepository.findByLocalScoreGreaterThanNear(
+                                new BigDecimal("0.8"), -29.37, -50.87, 10000))
                 .thenReturn(List.of(sponsoredLocal, scored(4L, "0.92")));
         RecommendationSeedPolicy policy = policy(true, 5);
 
-        List<Place> seed = policy.select(List.of(sponsoredLocal));
+        List<Place> seed = policy.select(List.of(sponsoredLocal), -29.37, -50.87, 10000);
 
         assertEquals(1, seed.size());
         assertEquals(4L, seed.get(0).getId());
@@ -62,8 +66,8 @@ class RecommendationSeedPolicyTest {
     @DisplayName("Enough sponsored places or a disabled flag produce no seed")
     void seedDisappearsWhenInventoryIsEnough() {
         RecommendationSeedPolicy enabled = policy(true, 1);
-        assertTrue(enabled.select(List.of(sponsored())).isEmpty());
-        assertTrue(policy(false, 5).select(List.of()).isEmpty());
+        assertTrue(enabled.select(List.of(sponsored()), -29.37, -50.87, 10000).isEmpty());
+        assertTrue(policy(false, 5).select(List.of(), -29.37, -50.87, 10000).isEmpty());
     }
 
     @Test
@@ -71,11 +75,13 @@ class RecommendationSeedPolicyTest {
     void seedRequiresCoverageSeal() {
         org.mockito.Mockito.when(destinationRepository.findById(9L))
                 .thenReturn(Optional.of(Destination.builder().id(9L).build()));
-        org.mockito.Mockito.when(placeRepository.findByLocalScoreGreaterThan(new BigDecimal("0.8")))
+        org.mockito.Mockito.when(
+                        placeRepository.findByLocalScoreGreaterThanNear(
+                                new BigDecimal("0.8"), -29.37, -50.87, 10000))
                 .thenReturn(List.of(scored(1L, "0.91")));
         RecommendationSeedPolicy policy = policy(true, 5);
 
-        assertTrue(policy.select(List.of(sponsored())).isEmpty());
+        assertTrue(policy.select(List.of(sponsored()), -29.37, -50.87, 10000).isEmpty());
     }
 
     private void whenCovered() {

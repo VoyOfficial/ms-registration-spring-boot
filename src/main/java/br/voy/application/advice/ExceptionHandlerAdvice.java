@@ -12,6 +12,7 @@ import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.InvalidCredentialsException;
 import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
+import br.voy.domain.exception.InvalidDiscoverRadiusException;
 import br.voy.domain.exception.InvalidUserException;
 import br.voy.domain.exception.PlaceAlreadyExistsException;
 import br.voy.domain.exception.PlacePageSizeExceededException;
@@ -617,6 +618,18 @@ public class ExceptionHandlerAdvice {
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "Service Unavailable",
                 DiscoverSnapshotUnavailableException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(InvalidDiscoverRadiusException.class)
+    public final ResponseEntity<DefaultResponse<String>> handleInvalidDiscoverRadiusException(
+            InvalidDiscoverRadiusException ex) {
+        var message =
+                messageSource.getMessage(
+                        InvalidDiscoverRadiusException.MESSAGE_KEY,
+                        null,
+                        LocaleContextHolder.getLocale());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new DefaultResponse<>(message, null));
     }
 
     @ExceptionHandler(InvalidDiscoverPaginationTokenException.class)

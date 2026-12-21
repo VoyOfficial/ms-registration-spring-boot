@@ -43,11 +43,23 @@ public class RecommendationSeedPolicy {
     }
 
     public List<Place> select(List<Place> sponsored) {
+        return select(sponsored, null, null, null);
+    }
+
+    public List<Place> select(
+            List<Place> sponsored, Double latitude, Double longitude, Integer radiusMeters) {
         if (!enabled || sponsored.size() >= minimumSponsored) {
             return List.of();
         }
         List<Place> seed = new ArrayList<>();
-        List<Place> candidates = placeRepository.findByLocalScoreGreaterThan(minScore);
+        List<Place> candidates;
+        if (latitude != null && longitude != null && radiusMeters != null && radiusMeters > 0) {
+            candidates =
+                    placeRepository.findByLocalScoreGreaterThanNear(
+                            minScore, latitude, longitude, radiusMeters);
+        } else {
+            candidates = placeRepository.findByLocalScoreGreaterThan(minScore);
+        }
         if (candidates == null) {
             return List.of();
         }

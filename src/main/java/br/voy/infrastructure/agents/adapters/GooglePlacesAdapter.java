@@ -54,6 +54,31 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
         return new NearbyPlaces(places, response.nextPageToken);
     }
 
+    @Override
+    public NearbyPlaces getNearbyPlacesWithoutPhotos(
+            Coordinates coordinates, Integer radius, String placeType, String nextPageToken) {
+
+        logger.info(
+                "GOOGLE PLACES API ADAPTER - STARTING NEARBY SEARCH WITHOUT PHOTOS - Coordinates: {}, Radius: {}, PlaceType: {}",
+                coordinates,
+                radius,
+                placeType);
+
+        LatLng latLng = new LatLng(coordinates.getLatitude(), coordinates.getLongitude());
+        PlaceType placeTypeEnum = createPlaceTypeEnum(placeType);
+
+        var response =
+                placesApiClient.searchForNearbyPlaces(latLng, radius, placeTypeEnum, nextPageToken);
+
+        var places = mapResultsWithoutPhotos(response.results);
+
+        logger.info(
+                "GOOGLE PLACES API ADAPTER - FINISH NEARBY SEARCH WITHOUT PHOTOS - Places: {}",
+                places.size());
+
+        return new NearbyPlaces(places, response.nextPageToken);
+    }
+
     private Place processPlaceResult(PlacesSearchResult result) {
         Place basePlace = Place.toNearbyPlace(result);
 
@@ -75,6 +100,13 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
                 .parallel()
                 .map(this::processPlaceResult)
                 .collect(Collectors.toList());
+    }
+
+    private List<Place> mapResultsWithoutPhotos(PlacesSearchResult[] results) {
+        if (results == null || results.length == 0) {
+            return List.of();
+        }
+        return Arrays.stream(results).map(Place::toNearbyPlace).collect(Collectors.toList());
     }
 
     private Place enrichPlaceWithPhotos(Place basePlace, List<PlacePhoto> photos) {
@@ -164,7 +196,15 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
 
         return Optional.ofNullable(placeType)
                 .filter(placeTypeString -> !placeTypeString.isEmpty())
-                .map(placeTypeString -> PlaceType.valueOf(placeTypeString.toUpperCase()))
+                .map(this::placeTypeOrNull)
                 .orElse(null);
+    }
+
+    private PlaceType placeTypeOrNull(String placeType) {
+        try {
+            return PlaceType.valueOf(placeType.toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 }

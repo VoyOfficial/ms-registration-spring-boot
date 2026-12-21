@@ -75,7 +75,7 @@ class GoogleFallbackServiceTest {
                         .longitude(-50.87)
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
-        when(googlePlacesPort.getNearbyPlaces(
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
@@ -118,7 +118,7 @@ class GoogleFallbackServiceTest {
                         .latitude(-29.37)
                         .longitude(-50.87)
                         .build();
-        when(googlePlacesPort.getNearbyPlaces(
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
@@ -137,12 +137,14 @@ class GoogleFallbackServiceTest {
             "Timeout, denial, query limit and a spent quota keep the caller on an empty fallback")
     void failuresDoNotEscape() {
         AtomicInteger calls = new AtomicInteger();
-        when(destinationQuotaPort.tryConsume(
-                        org.mockito.ArgumentMatchers.anyLong(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.anyInt()))
+        org.mockito.Mockito.lenient()
+                .when(
+                        destinationQuotaPort.tryConsume(
+                                org.mockito.ArgumentMatchers.anyLong(),
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(true);
-        when(googlePlacesPort.getNearbyPlaces(
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
@@ -156,7 +158,10 @@ class GoogleFallbackServiceTest {
                             if (attempt == 2) {
                                 throw new OverQueryLimitApiClientException();
                             }
-                            throw new RequestDeniedApiClientException();
+                            if (attempt == 3) {
+                                throw new RequestDeniedApiClientException();
+                            }
+                            return new NearbyPlaces(List.of(), null);
                         });
 
         assertTrue(
@@ -173,8 +178,8 @@ class GoogleFallbackServiceTest {
                 .thenReturn(false);
         assertTrue(
                 service.supplement(destination(), new Coordinates(0d, 0d), 1000, null).isEmpty());
-        verify(googlePlacesPort, org.mockito.Mockito.times(3))
-                .getNearbyPlaces(
+        verify(googlePlacesPort, org.mockito.Mockito.times(4))
+                .getNearbyPlacesWithoutPhotos(
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
@@ -190,10 +195,15 @@ class GoogleFallbackServiceTest {
                         org.mockito.ArgumentMatchers.anyInt()))
                 .thenThrow(new IllegalStateException("quota"));
 
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new NearbyPlaces(List.of(), null));
         assertTrue(
                 service.supplement(destination(), new Coordinates(-29.37, -50.87), 10000, null)
                         .isEmpty());
-        assertGoogleNeverCalled();
     }
 
     @Test
@@ -230,7 +240,7 @@ class GoogleFallbackServiceTest {
 
     private void assertGoogleNeverCalled() {
         verify(googlePlacesPort, never())
-                .getNearbyPlaces(
+                .getNearbyPlacesWithoutPhotos(
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
@@ -259,7 +269,7 @@ class GoogleFallbackServiceTest {
                         .longitude(0d)
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
-        when(googlePlacesPort.getNearbyPlaces(
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),

@@ -34,7 +34,10 @@ class DestinationPolygonBackfillMigrationTest {
             NearbyV2PostgresSupport.migrateTo("35");
 
             Destination destination = destination(connection);
-            DestinationResolver resolver = new DestinationResolver();
+            DestinationResolver resolver =
+                    new DestinationResolver(
+                            new br.voy.infrastructure.repository.relational
+                                    .JacksonGeoJsonPolygonAdapter());
             assertEquals(
                     resolver.resolve(-29.378, -50.875, List.of(destination)) != null,
                     destinationId(connection, inside) != null);

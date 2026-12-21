@@ -90,6 +90,9 @@ class HardExclusionListsTest {
         org.mockito.Mockito.lenient()
                 .when(googleFallbackService.attachScore(any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+        org.mockito.Mockito.lenient()
+                .when(googleFallbackService.attachScores(org.mockito.ArgumentMatchers.anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         when(placeRepository.findPlacesWithinBoundingBox(any()))
                 .thenReturn(Optional.of(List.of(hidden, visible)));
         when(googlePlacesPort.getNearbyPlaces(any(), any(), any(), any()))
@@ -141,12 +144,14 @@ class HardExclusionListsTest {
         return new DiscoverPlacesService(
                 placeRepository,
                 destinationRepository,
-                new DestinationResolver(),
+                new DestinationResolver(
+                        new br.voy.infrastructure.repository.relational
+                                .JacksonGeoJsonPolygonAdapter()),
                 googleFallbackService,
                 new HardExclusionPolicy(),
                 new LocalRelevanceComparator(),
                 new br.voy.testsupport.DiscoverSnapshotStore(),
-                new br.voy.infrastructure.repository.relational.JacksonLocalScoreSignalsAdapter(),
+                new br.voy.testsupport.MapLocalScoreSignals(),
                 10000,
                 20,
                 50d,

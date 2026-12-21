@@ -58,6 +58,23 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
     List<PlaceModel> findByLocalScoreGreaterThan(@Param("minScore") BigDecimal minScore);
 
     @Query(
+            value =
+                    "SELECT * FROM registration.place p "
+                            + "WHERE p.local_score > :minScore "
+                            + "AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') "
+                            + "AND p.merged_into_id IS NULL "
+                            + "AND p.latitude != 0 AND p.longitude != 0 "
+                            + "AND (6371000 * acos(cos(radians(:latitude)) * cos(radians(p.latitude)) * "
+                            + "cos(radians(p.longitude) - radians(:longitude)) + sin(radians(:latitude)) * "
+                            + "sin(radians(p.latitude)))) <= :radiusInMeters",
+            nativeQuery = true)
+    List<PlaceModel> findByLocalScoreGreaterThanNear(
+            @Param("minScore") BigDecimal minScore,
+            @Param("latitude") double latitude,
+            @Param("longitude") double longitude,
+            @Param("radiusInMeters") int radiusInMeters);
+
+    @Query(
             "SELECT p FROM PlaceModel p WHERE p.mergedIntoId IS NULL AND (p.visibility IS NULL OR p.visibility <> 'PENDING_REVIEW')")
     List<PlaceModel> findResolvable();
 

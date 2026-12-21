@@ -43,13 +43,14 @@ class DiscoverPlacesServiceTest {
                 new DiscoverPlacesService(
                         placeRepository,
                         destinationRepository,
-                        new DestinationResolver(),
+                        new DestinationResolver(
+                                new br.voy.infrastructure.repository.relational
+                                        .JacksonGeoJsonPolygonAdapter()),
                         googleFallbackService,
                         new HardExclusionPolicy(),
                         new LocalRelevanceComparator(),
                         new br.voy.testsupport.DiscoverSnapshotStore(),
-                        new br.voy.infrastructure.repository.relational
-                                .JacksonLocalScoreSignalsAdapter(),
+                        new br.voy.testsupport.MapLocalScoreSignals(),
                         10000,
                         20,
                         50d,
@@ -57,6 +58,9 @@ class DiscoverPlacesServiceTest {
                         1800L);
         org.mockito.Mockito.lenient()
                 .when(googleFallbackService.attachScore(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        org.mockito.Mockito.lenient()
+                .when(googleFallbackService.attachScores(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         org.mockito.Mockito.lenient()
                 .when(placeRepository.findPlacesByIds(org.mockito.ArgumentMatchers.anyList()))

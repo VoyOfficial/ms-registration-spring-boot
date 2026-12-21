@@ -100,7 +100,12 @@ class SponsoredOnlyRecommendationTest {
                         .build();
         when(placeRepository.findPlacesWithinBoundingBox(any()))
                 .thenReturn(Optional.of(List.of(sponsor)));
-        when(placeRepository.findByLocalScoreGreaterThan(any())).thenReturn(List.of(seed));
+        when(placeRepository.findByLocalScoreGreaterThanNear(
+                        any(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(seed));
         when(destinationRepository.findById(9L))
                 .thenReturn(
                         Optional.of(
@@ -155,7 +160,12 @@ class SponsoredOnlyRecommendationTest {
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
         when(placeRepository.findPlacesWithinBoundingBox(any())).thenReturn(Optional.empty());
-        when(placeRepository.findByLocalScoreGreaterThan(any())).thenReturn(List.of(seed));
+        when(placeRepository.findByLocalScoreGreaterThanNear(
+                        any(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(seed));
         when(destinationRepository.findById(9L))
                 .thenReturn(
                         Optional.of(

@@ -101,7 +101,7 @@ voy:
       destination-buffer-km: 3
       nearby-enabled: false
     fallback:
-      timeout-ms: 1500
+      timeout-ms: 15000
     discover:
       snapshot-max: ${VOY_PLACES_DISCOVER_SNAPSHOT_MAX:200}
     dedup:

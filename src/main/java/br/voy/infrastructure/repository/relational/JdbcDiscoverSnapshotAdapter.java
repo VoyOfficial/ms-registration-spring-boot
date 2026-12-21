@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,6 +21,7 @@ public class JdbcDiscoverSnapshotAdapter implements DiscoverSnapshotPort {
 
     static final long SNAPSHOT_LOCK_KEY = 670041L;
 
+    private final Logger logger = LoggerFactory.getLogger(this.getClass());
     private final JdbcTemplate jdbcTemplate;
     private final int maxSnapshots;
 
@@ -79,6 +82,9 @@ public class JdbcDiscoverSnapshotAdapter implements DiscoverSnapshotPort {
                                                 rows.getTimestamp("expires_at").getTime())
                                         .build();
                             } catch (RuntimeException ex) {
+                                logger.warn(
+                                        "DISCOVER SNAPSHOT - corrupt snapshot row id={}",
+                                        rows.getString("id"));
                                 return null;
                             }
                         },
