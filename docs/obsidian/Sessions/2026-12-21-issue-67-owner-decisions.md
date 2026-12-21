@@ -25,4 +25,4 @@ Fechar as cinco decisões do dono no plano, nos checks e no código: zonas OSM, 
 
 ## Próximo passo
 
-`/speckit.verify` numa sessão independente. Sem pull request.
+Lean-checks desta implementação: [[2026-12-21-issue-67-lean-checks-native-extracts]]. `/speckit.verify` numa sessão independente. Sem pull request.

@@ -10,8 +10,8 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw test -Dtest=PlaceSourceLinkMigrationTest,NearbyV2HttpPostgresTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=TripadvisorMappingIT`
 - [x] C3: `is_local` é campo dedicado em `place`; só vira `true` por prova de curador (first-party fora do MVP).
   - Prova: `./mvnw test -Dtest=CurationServiceTest,OpenDataIngestionServiceTest,IsLocalProvenanceTest,NearbyV2MigratedSchemaTest`
-- [x] C4: OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); adapters de borda convertem arquivos nativos para o JSON simplificado; nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.
-  - Prova: `./mvnw test -Dtest=NearbyV2OpenDataIngestPostgresTest,OpenDataIngestionBoundaryTest,NativeOpenDataAdapterTest`
+- [x] C4: OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); adapters de borda convertem arquivos nativos (Overpass JSON, GeoJSON, OSM PBF, FSQ OS JSON, FSQ OS Parquet, Cadastur CSV) para o JSON simplificado; nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.
+  - Prova: `./mvnw test -Dtest=NearbyV2OpenDataIngestPostgresTest,OpenDataIngestionBoundaryTest,NativeOpenDataAdapterTest,NativeOpenDataIngestPostgresTest`
 - [x] C5: Dedup: score ≥ 0,85 funde; 0,65 ≤ score < 0,85 entra na fila e fica oculto da API pública; < 0,65 mantém separado; enriquecimento do Google nunca cria linha duplicada e preserva a origem.
   - Prova: `./mvnw test -Dtest=EntityResolutionFlowTest,EntityResolutionServiceTest,PlaceUpsertOriginTest,NearbyV2MigratedSchemaTest,NearbyV2HttpPostgresTest`
 - [x] C6: LocalScore usa os seis sinais com pesos 0,30/0,25/0,15/0,10/0,10/0,10; `localShare` e `saves` valem 0 no MVP; nenhum sinal persistido deriva de dado do Google/Tripadvisor; `is_chain` entra em `hidden`/`value` e é preenchido só na ingestão (OSM `brand`/`brand:wikidata` ou FSQ OS `chains`; Cadastur sempre false; curadoria nunca grava).
