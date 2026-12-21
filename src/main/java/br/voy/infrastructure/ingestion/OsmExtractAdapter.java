@@ -6,7 +6,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -20,8 +22,7 @@ public class OsmExtractAdapter extends FileOpenDataAdapter {
     @Override
     protected List<OpenPlaceRecord> parse(byte[] payload) {
         if (looksLikePbf(payload)) {
-            throw new IllegalStateException(
-                    "OSM PBF extracts must be converted to Overpass JSON or GeoJSON before ingest");
+            return OsmPbfConverter.parse(payload, location());
         }
         try {
             JsonNode root = mapper().readTree(payload);
@@ -107,31 +108,67 @@ public class OsmExtractAdapter extends FileOpenDataAdapter {
     }
 
     static String osmCategory(JsonNode tags) {
-        String tourism = textOrNull(tags.path("tourism"));
+        return osmCategory(tagMap(tags));
+    }
+
+    static String osmCategory(Map<String, String> tags) {
+        String tourism = blankToNull(tags.get("tourism"));
         if (tourism != null) {
             return tourism;
         }
-        String amenity = textOrNull(tags.path("amenity"));
+        String amenity = blankToNull(tags.get("amenity"));
         if (amenity != null) {
             return amenity;
         }
-        String shop = textOrNull(tags.path("shop"));
+        String shop = blankToNull(tags.get("shop"));
         return shop == null ? "" : shop;
     }
 
     static boolean osmChain(JsonNode tags) {
-        return textOrNull(tags.path("brand")) != null
-                || textOrNull(tags.path("brand:wikidata")) != null;
+        return osmChain(tagMap(tags));
+    }
+
+    static boolean osmChain(Map<String, String> tags) {
+        return blankToNull(tags.get("brand")) != null
+                || blankToNull(tags.get("brand:wikidata")) != null;
     }
 
     static String osmTripadvisor(JsonNode tags) {
-        return firstText(tags.path("ref:tripadvisor"), tags.path("tripadvisor"));
+        return osmTripadvisor(tagMap(tags));
+    }
+
+    static String osmTripadvisor(Map<String, String> tags) {
+        String ref = blankToNull(tags.get("ref:tripadvisor"));
+        return ref != null ? ref : blankToNull(tags.get("tripadvisor"));
+    }
+
+    static String osmAddress(Map<String, String> tags) {
+        String full = blankToNull(tags.get("addr:full"));
+        return full != null ? full : blankToNull(tags.get("addr:street"));
     }
 
     private static String osmAddress(JsonNode tags) {
-        String street = textOrNull(tags.path("addr:street"));
-        String full = textOrNull(tags.path("addr:full"));
-        return full != null ? full : street;
+        return osmAddress(tagMap(tags));
+    }
+
+    private static Map<String, String> tagMap(JsonNode tags) {
+        Map<String, String> mapped = new LinkedHashMap<>();
+        if (tags == null || tags.isMissingNode() || tags.isNull()) {
+            return mapped;
+        }
+        tags.fields()
+                .forEachRemaining(
+                        entry -> {
+                            String value = textOrNull(entry.getValue());
+                            if (value != null) {
+                                mapped.put(entry.getKey(), value);
+                            }
+                        });
+        return mapped;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     private static boolean looksLikePbf(byte[] payload) {
@@ -139,7 +176,7 @@ public class OsmExtractAdapter extends FileOpenDataAdapter {
             return false;
         }
         String head =
-                new String(payload, 0, Math.min(payload.length, 16), StandardCharsets.ISO_8859_1);
+                new String(payload, 0, Math.min(payload.length, 64), StandardCharsets.ISO_8859_1);
         return head.contains("OSMHeader");
     }
 }

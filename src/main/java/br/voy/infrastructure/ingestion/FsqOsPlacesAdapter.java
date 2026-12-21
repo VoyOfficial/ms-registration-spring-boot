@@ -20,8 +20,7 @@ public class FsqOsPlacesAdapter extends FileOpenDataAdapter {
     @Override
     protected List<OpenPlaceRecord> parse(byte[] payload) {
         if (looksLikeParquet(payload)) {
-            throw new IllegalStateException(
-                    "FSQ OS Parquet extracts must be converted to JSON before ingest");
+            return FsqOsParquetConverter.parse(payload, location());
         }
         try {
             JsonNode root = mapper().readTree(payload);

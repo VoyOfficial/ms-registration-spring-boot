@@ -135,6 +135,23 @@
             <version>9.5.1</version>
         </dependency>
 
+        <!-- Native open-data extracts converted at the adapter edge (OSM PBF, FSQ OS Parquet). -->
+        <dependency>
+            <groupId>org.openstreetmap.osmosis</groupId>
+            <artifactId>osmosis-core</artifactId>
+            <version>0.49.2</version>
+        </dependency>
+        <dependency>
+            <groupId>org.openstreetmap.osmosis</groupId>
+            <artifactId>osmosis-pbf</artifactId>
+            <version>0.49.2</version>
+        </dependency>
+        <dependency>
+            <groupId>blue.strategic.parquet</groupId>
+            <artifactId>parquet-floor</artifactId>
+            <version>1.48</version>
+        </dependency>
+
         <!--  Google Maps Integration - Places API -->
         <dependency>
             <groupId>com.google.maps</groupId>
