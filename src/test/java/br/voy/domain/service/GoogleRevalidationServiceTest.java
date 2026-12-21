@@ -48,12 +48,13 @@ class GoogleRevalidationServiceTest {
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(true);
-        when(googlePlacesPort.getPlaceDetails("ChIJ-1"))
+        when(googlePlacesPort.getPlaceDetailsWithoutPhotos("ChIJ-1"))
                 .thenReturn(
                         PlaceDetails.builder()
                                 .rating(4.1f)
                                 .userRatingsTotal(12)
                                 .address("Rua")
+                                .permanentlyClosed(true)
                                 .build());
         when(placePersistService.upsertPreservingOrigin(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -64,6 +65,7 @@ class GoogleRevalidationServiceTest {
         assertEquals(PlaceOrigin.OSM, updated.getOrigin());
         assertEquals(4.1f, updated.getRating());
         assertEquals(4L, updated.getId());
+        org.junit.jupiter.api.Assertions.assertTrue(updated.isPermanentlyClosed());
         verify(placePersistService).upsertPreservingOrigin(org.mockito.ArgumentMatchers.any());
     }
 
@@ -85,7 +87,7 @@ class GoogleRevalidationServiceTest {
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(true);
-        when(googlePlacesPort.getPlaceDetails("ChIJ-1"))
+        when(googlePlacesPort.getPlaceDetailsWithoutPhotos("ChIJ-1"))
                 .thenThrow(new IllegalStateException("down"));
         GoogleRevalidationService service = service();
 
@@ -117,7 +119,8 @@ class GoogleRevalidationServiceTest {
         GoogleRevalidationService service = service();
 
         assertSame(place, service.revalidate(place));
-        verify(googlePlacesPort, never()).getPlaceDetails(org.mockito.ArgumentMatchers.any());
+        verify(googlePlacesPort, never())
+                .getPlaceDetailsWithoutPhotos(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -128,7 +131,8 @@ class GoogleRevalidationServiceTest {
         GoogleRevalidationService service = service();
 
         assertSame(place, service.revalidate(place));
-        verify(googlePlacesPort, never()).getPlaceDetails(org.mockito.ArgumentMatchers.any());
+        verify(googlePlacesPort, never())
+                .getPlaceDetailsWithoutPhotos(org.mockito.ArgumentMatchers.any());
     }
 
     private GoogleRevalidationService service() {

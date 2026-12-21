@@ -95,7 +95,8 @@ class DiscoverSnapshotPostgresTest {
                         20,
                         50d,
                         6371d,
-                        1800L);
+                        1800L,
+                        5000L);
         NearbyPlaces second =
                 restarted.discover(
                         new Coordinates(-29.340, -50.840), 2000, null, first.getNextTokenPage());

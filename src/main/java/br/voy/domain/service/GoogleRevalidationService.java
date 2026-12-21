@@ -84,7 +84,7 @@ public class GoogleRevalidationService {
             return place;
         }
         try {
-            PlaceDetails details = googlePlacesPort.getPlaceDetails(googleId);
+            PlaceDetails details = googlePlacesPort.getPlaceDetailsWithoutPhotos(googleId);
             if (details == null) {
                 return place;
             }
@@ -97,6 +97,8 @@ public class GoogleRevalidationService {
                                     details.getAddress() != null
                                             ? details.getAddress()
                                             : place.getAddress())
+                            .permanentlyClosed(
+                                    details.isPermanentlyClosed() || place.isPermanentlyClosed())
                             .googleSyncedAt(now)
                             .googleExpiresAt(now.plusDays(ttlDays))
                             .origin(place.getOrigin())

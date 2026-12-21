@@ -96,7 +96,8 @@ class GooglePlacesAdapterTest {
     void unknownPlaceTypeDoesNotThrow() {
         PlacesSearchResponse response = new PlacesSearchResponse();
         response.results = new PlacesSearchResult[] {};
-        when(placesApiClient.searchForNearbyPlaces(any(), any(), nullable(PlaceType.class), any()))
+        when(placesApiClient.searchForNearbyPlacesForFallback(
+                        any(), any(), nullable(PlaceType.class), any()))
                 .thenReturn(response);
 
         adapter.getNearbyPlacesWithoutPhotos(
@@ -105,7 +106,7 @@ class GooglePlacesAdapterTest {
                 new Coordinates(-29.38, -50.87), 5000, "theme_park", null);
 
         verify(placesApiClient, org.mockito.Mockito.times(2))
-                .searchForNearbyPlaces(any(), any(), nullable(PlaceType.class), any());
+                .searchForNearbyPlacesForFallback(any(), any(), nullable(PlaceType.class), any());
     }
 
     @Test
@@ -121,7 +122,7 @@ class GooglePlacesAdapterTest {
         result.photos = new Photo[] {photo};
         PlacesSearchResponse response = new PlacesSearchResponse();
         response.results = new PlacesSearchResult[] {result};
-        when(placesApiClient.searchForNearbyPlaces(any(), any(), any(), any()))
+        when(placesApiClient.searchForNearbyPlacesForFallback(any(), any(), any(), any()))
                 .thenReturn(response);
 
         long started = System.currentTimeMillis();
@@ -139,7 +140,7 @@ class GooglePlacesAdapterTest {
         PlacesSearchResult result = searchResult("closed-place", "Closed", null);
         result.businessStatus = "CLOSED_PERMANENTLY";
         PlacesSearchResponse response = responseOf(result);
-        when(placesApiClient.searchForNearbyPlaces(any(), any(), any(), any()))
+        when(placesApiClient.searchForNearbyPlacesForFallback(any(), any(), any(), any()))
                 .thenReturn(response);
 
         var nearby =

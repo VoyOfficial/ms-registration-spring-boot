@@ -55,6 +55,8 @@ public class PlacesApiClient {
 
     private final GeoApiContext context;
 
+    private final GeoApiContext fallbackContext;
+
     private final String apiKey;
 
     private final ExecutorService photoDownloadExecutor;
@@ -62,6 +64,15 @@ public class PlacesApiClient {
     public PlacesApiClient(@Value("${places.api.key}") String apiKey) {
         this.apiKey = apiKey;
         this.context =
+                new GeoApiContext.Builder()
+                        .apiKey(apiKey)
+                        .connectTimeout(5, TimeUnit.SECONDS)
+                        .readTimeout(10, TimeUnit.SECONDS)
+                        .writeTimeout(10, TimeUnit.SECONDS)
+                        .retryTimeout(15, TimeUnit.SECONDS)
+                        .maxRetries(1)
+                        .build();
+        this.fallbackContext =
                 new GeoApiContext.Builder()
                         .apiKey(apiKey)
                         .connectTimeout(2, TimeUnit.SECONDS)
@@ -82,6 +93,9 @@ public class PlacesApiClient {
         }
         if (context != null) {
             context.shutdown();
+        }
+        if (fallbackContext != null) {
+            fallbackContext.shutdown();
         }
     }
 
@@ -106,6 +120,19 @@ public class PlacesApiClient {
         }
 
         logger.info("PLACES API CLIENT - Search For Nearby Places");
+        return awaitPlacesSearchResponse("Search For Nearby Places", false, request::await);
+    }
+
+    public PlacesSearchResponse searchForNearbyPlacesForFallback(
+            LatLng latLng, Integer radius, PlaceType placeType, String nextPageToken) {
+        var request =
+                PlacesApi.nearbySearchQuery(fallbackContext, latLng)
+                        .language("en")
+                        .radius(radius)
+                        .type(placeType);
+        if (nextPageToken != null && !nextPageToken.isEmpty()) {
+            request = request.pageToken(nextPageToken);
+        }
         return awaitPlacesSearchResponse("Search For Nearby Places", false, request::await);
     }
 

@@ -23,8 +23,7 @@ public class TripadvisorApiClient {
     @Autowired
     public TripadvisorApiClient(
             @Value("${voy.places.tripadvisor.api-key:}") String apiKey,
-            @Value(
-                            "${voy.places.tripadvisor.base-url:https://api.content.tripadvisor.com/api/v1/location}")
+            @Value("${voy.places.tripadvisor.base-url:https://terra.tripadvisor.com/api}")
                     String baseUrl) {
         this(
                 apiKey,
@@ -45,7 +44,7 @@ public class TripadvisorApiClient {
         try {
             HttpRequest request =
                     HttpRequest.newBuilder(URI.create(detailsUrl(baseUrl, locationId)))
-                            .header("key", apiKey)
+                            .header("X-API-Key", apiKey)
                             .timeout(Duration.ofSeconds(2))
                             .GET()
                             .build();
@@ -64,11 +63,7 @@ public class TripadvisorApiClient {
     }
 
     static String detailsUrl(String baseUrl, String locationId) {
-        return baseUrl + "/" + locationId + "/details";
-    }
-
-    static String maskedDetailsUrl(String baseUrl, String locationId) {
-        return detailsUrl(baseUrl, locationId);
+        return baseUrl + "/locations/" + locationId + "?version=1";
     }
 
     Optional<Double> ratingFromJson(String body) {
@@ -76,8 +71,12 @@ public class TripadvisorApiClient {
             return Optional.empty();
         }
         try {
-            JsonNode rating = objectMapper.readTree(body).get("rating");
-            if (rating == null || rating.isNull()) {
+            JsonNode root = objectMapper.readTree(body);
+            JsonNode rating = root.path("traveler_ratings").path("overall").path("rating");
+            if (rating.isMissingNode() || rating.isNull()) {
+                rating = root.get("rating");
+            }
+            if (rating == null || rating.isMissingNode() || rating.isNull()) {
                 return Optional.empty();
             }
             return Optional.of(rating.asDouble());

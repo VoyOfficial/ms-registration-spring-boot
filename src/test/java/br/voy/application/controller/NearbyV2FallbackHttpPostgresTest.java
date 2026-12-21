@@ -189,7 +189,10 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 .andExpect(status().isOk())
                 .andExpect(
                         jsonPath("$.places[*].name")
-                                .value(org.hamcrest.Matchers.hasItem("Photo Fallback")));
+                                .value(org.hamcrest.Matchers.hasItem("Photo Fallback")))
+                .andExpect(
+                        jsonPath("$.places[?(@.name=='Photo Fallback')].photo")
+                                .value(org.hamcrest.Matchers.hasItem("cGhvdG8=")));
         assertTrue(waitForPhoto("ChIJ-photo-fallback"));
     }
 
@@ -266,6 +269,38 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-off-type-persist'",
                         Integer.class));
+    }
+
+    @Test
+    @DisplayName("A Google timeout still consumes the reserved quota")
+    void timeoutKeepsQuotaConsumed() throws Exception {
+        stampCoverage();
+        Destination destination = destination();
+        clearUsage(destination.getId());
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenAnswer(
+                        invocation -> {
+                            Thread.sleep(6000);
+                            return new NearbyPlaces(List.of(), null);
+                        });
+
+        googleFallbackService.supplement(destination, new Coordinates(-29.461, -50.961), 800, null);
+
+        assertEquals(1, usage(destination.getId()));
+    }
+
+    @Test
+    @DisplayName("A Google failure still consumes the reserved quota")
+    void failureKeepsQuotaConsumed() {
+        stampCoverage();
+        Destination destination = destination();
+        clearUsage(destination.getId());
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenThrow(new IllegalStateException("google down"));
+
+        googleFallbackService.supplement(destination, new Coordinates(-29.471, -50.971), 800, null);
+
+        assertEquals(1, usage(destination.getId()));
     }
 
     private Destination destination() {

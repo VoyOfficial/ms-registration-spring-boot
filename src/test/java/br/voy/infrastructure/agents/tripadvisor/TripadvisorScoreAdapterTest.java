@@ -36,19 +36,23 @@ class TripadvisorScoreAdapterTest {
         java.util.concurrent.atomic.AtomicReference<String> query =
                 new java.util.concurrent.atomic.AtomicReference<>();
         server.createContext(
-                "/dHigh/details",
+                "/locations/dHigh",
                 exchange -> {
-                    header.set(exchange.getRequestHeaders().getFirst("key"));
+                    header.set(exchange.getRequestHeaders().getFirst("X-API-Key"));
                     query.set(exchange.getRequestURI().getQuery());
-                    byte[] body = "{\"rating\":4.8}".getBytes(StandardCharsets.UTF_8);
+                    byte[] body =
+                            "{\"traveler_ratings\":{\"overall\":{\"rating\":4.8}}}"
+                                    .getBytes(StandardCharsets.UTF_8);
                     exchange.sendResponseHeaders(200, body.length);
                     exchange.getResponseBody().write(body);
                     exchange.close();
                 });
         server.createContext(
-                "/dLow/details",
+                "/locations/dLow",
                 exchange -> {
-                    byte[] body = "{\"rating\":3.1}".getBytes(StandardCharsets.UTF_8);
+                    byte[] body =
+                            "{\"traveler_ratings\":{\"overall\":{\"rating\":3.1}}}"
+                                    .getBytes(StandardCharsets.UTF_8);
                     exchange.sendResponseHeaders(200, body.length);
                     exchange.getResponseBody().write(body);
                     exchange.close();
@@ -62,9 +66,9 @@ class TripadvisorScoreAdapterTest {
                                     "test-key", base, java.net.http.HttpClient.newHttpClient()));
             assertEquals(4.8, adapter.scoreOnly("dHigh").orElseThrow());
             assertEquals("test-key", header.get());
-            org.junit.jupiter.api.Assertions.assertNull(query.get());
+            assertEquals("version=1", query.get());
             assertEquals(
-                    "http://example/d1/details",
+                    "http://example/locations/d1?version=1",
                     TripadvisorApiClient.detailsUrl("http://example", "d1"));
             org.junit.jupiter.api.Assertions.assertFalse(
                     TripadvisorApiClient.detailsUrl("http://example", "d1").contains("key="));

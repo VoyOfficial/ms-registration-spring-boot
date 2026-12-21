@@ -53,12 +53,19 @@ class DiscoverPlacesServiceTest {
                         20,
                         50d,
                         6371d,
-                        1800L);
+                        1800L,
+                        5000L);
         org.mockito.Mockito.lenient()
                 .when(googleFallbackService.attachScore(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         org.mockito.Mockito.lenient()
                 .when(googleFallbackService.attachScores(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        org.mockito.Mockito.lenient()
+                .when(
+                        googleFallbackService.attachScores(
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.anyLong()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         org.mockito.Mockito.lenient()
                 .when(placeRepository.findPlacesByIds(org.mockito.ArgumentMatchers.anyList()))

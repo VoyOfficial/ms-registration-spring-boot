@@ -104,6 +104,7 @@ voy:
       timeout-ms: 5000
     tripadvisor:
       api-key: ${TRIPADVISOR_API_KEY:}
+      base-url: ${TRIPADVISOR_BASE_URL:https://terra.tripadvisor.com/api}
     discover:
       snapshot-max: ${VOY_PLACES_DISCOVER_SNAPSHOT_MAX:200}
     dedup:

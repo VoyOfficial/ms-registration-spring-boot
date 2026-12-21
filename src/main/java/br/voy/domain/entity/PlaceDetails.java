@@ -27,6 +27,7 @@ public class PlaceDetails {
     // https://developers.google.com/maps/documentation/places/web-service/photos?hl=pt-br
     private Double latitude;
     private Double longitude;
+    private boolean permanentlyClosed;
 
     public static PlaceDetails toPlaceDetailsByGoogle(
             com.google.maps.model.PlaceDetails placeDetails) {
@@ -48,6 +49,7 @@ public class PlaceDetails {
                 .address(placeDetails.formattedAddress)
                 .latitude(placeDetails.geometry.location.lat)
                 .longitude(placeDetails.geometry.location.lng)
+                .permanentlyClosed(closedPermanently(placeDetails))
                 .build();
     }
 
@@ -72,7 +74,14 @@ public class PlaceDetails {
                 .address(placeDetails.formattedAddress)
                 .latitude(placeDetails.geometry.location.lat)
                 .longitude(placeDetails.geometry.location.lng)
+                .permanentlyClosed(closedPermanently(placeDetails))
                 .build();
+    }
+
+    private static boolean closedPermanently(com.google.maps.model.PlaceDetails placeDetails) {
+        return placeDetails.permanentlyClosed
+                || (placeDetails.businessStatus != null
+                        && "CLOSED_PERMANENTLY".equals(placeDetails.businessStatus));
     }
 
     private static String getAbout(com.google.maps.model.PlaceDetails placeDetails) {

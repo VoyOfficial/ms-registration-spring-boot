@@ -145,6 +145,14 @@ public class PlacePersistService {
                                             : current.getGoogleExpiresAt())
                             .expiresAt(current.getExpiresAt())
                             .origin(origin)
+                            .principalPhoto(
+                                    firstText(
+                                            current.getPrincipalPhoto(),
+                                            incoming.getPrincipalPhoto()))
+                            .googleTypes(
+                                    firstText(current.getGoogleTypes(), incoming.getGoogleTypes()))
+                            .permanentlyClosed(
+                                    incoming.isPermanentlyClosed() || current.isPermanentlyClosed())
                             .build();
             Place saved = placeRepository.savePlace(updated);
             writeGoogleLink(saved);

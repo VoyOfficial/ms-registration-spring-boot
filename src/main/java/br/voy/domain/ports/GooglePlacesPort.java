@@ -16,6 +16,10 @@ public interface GooglePlacesPort {
 
     PlaceDetails getPlaceDetails(String placeId);
 
+    default PlaceDetails getPlaceDetailsWithoutPhotos(String placeId) {
+        return getPlaceDetails(placeId);
+    }
+
     PlaceDetails getPlaceFromText(String placeName, String city);
 
     NearbyPlaces textSearch(

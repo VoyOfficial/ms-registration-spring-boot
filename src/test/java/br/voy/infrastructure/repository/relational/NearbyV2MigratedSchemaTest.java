@@ -211,27 +211,68 @@ class NearbyV2MigratedSchemaTest {
                         + "google_expires_at) VALUES ('Legacy Google', 'Rua Velha', -29.40, -50.90, "
                         + "'ChIJ-schema-expired', 'GOOGLE', FALSE, FALSE, 'PUBLISHED', FALSE, FALSE, "
                         + "NOW() - INTERVAL '2 days')");
-        when(googlePlacesPort.getPlaceDetails("ChIJ-schema-expired"))
+        when(googlePlacesPort.getPlaceDetailsWithoutPhotos("ChIJ-schema-expired"))
                 .thenReturn(
                         PlaceDetails.builder()
                                 .rating(4.2f)
                                 .address("Rua Nova")
                                 .userRatingsTotal(3)
+                                .permanentlyClosed(true)
                                 .build());
 
         int refreshed = new GoogleRevalidationJob(googleRevalidationService, placeRepository).run();
 
         assertTrue(refreshed >= 1);
         jdbcTemplate.query(
-                "SELECT destination_id, rating, google_expires_at > NOW() AS fresh "
+                "SELECT destination_id, rating, google_expires_at > NOW() AS fresh, permanently_closed "
                         + "FROM registration.place WHERE google_place_id = 'ChIJ-schema-expired'",
                 rs -> {
                     assertTrue(rs.next());
                     assertNotNull(rs.getObject("destination_id"));
                     assertEquals(4.2f, rs.getFloat("rating"));
                     assertTrue(rs.getBoolean("fresh"));
+                    assertTrue(rs.getBoolean("permanently_closed"));
                     return null;
                 });
+    }
+
+    @Test
+    @DisplayName("Upsert copies blank photo and types and writes a Google closed flag")
+    void upsertFillsBlankGoogleFields() {
+        Long id =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, google_place_id, origin, visibility, permanently_closed) "
+                                + "VALUES ('Blank Fields', 'Rua', -29.37, -50.87, 'ChIJ-blank-fields', 'GOOGLE', 'PUBLISHED', FALSE) RETURNING id",
+                        Long.class);
+        placePersistService.upsertPreservingOrigin(
+                Place.builder()
+                        .googlePlaceId("ChIJ-blank-fields")
+                        .name("Blank Fields")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .principalPhoto("blank-ref")
+                        .googleTypes("cafe")
+                        .permanentlyClosed(true)
+                        .origin(PlaceOrigin.GOOGLE)
+                        .build());
+        assertEquals(
+                "blank-ref",
+                jdbcTemplate.queryForObject(
+                        "SELECT principal_photo FROM registration.place WHERE id = ?",
+                        String.class,
+                        id));
+        assertEquals(
+                "cafe",
+                jdbcTemplate.queryForObject(
+                        "SELECT google_types FROM registration.place WHERE id = ?",
+                        String.class,
+                        id));
+        assertEquals(
+                Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        id));
     }
 
     @Test

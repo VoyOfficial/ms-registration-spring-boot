@@ -45,6 +45,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     private final double maxRadiusKm;
     private final double earthRadiusKm;
     private final long paginationTtlSeconds;
+    private final long fallbackTimeoutMs;
 
     @Autowired
     public DiscoverPlacesService(
@@ -60,7 +61,8 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             @Value("${voy.services.places.nearbyPageSize:20}") int pageSize,
             @Value("${voy.services.places.limitMaxBoundingBox:50}") double maxRadiusKm,
             @Value("${voy.services.places.earthRadiusKM:6371.0}") double earthRadiusKm,
-            @Value("${voy.security.pagination.ttl-seconds:1800}") long paginationTtlSeconds) {
+            @Value("${voy.security.pagination.ttl-seconds:1800}") long paginationTtlSeconds,
+            @Value("${voy.places.fallback.timeout-ms:5000}") long fallbackTimeoutMs) {
         this.placeRepository = placeRepository;
         this.destinationRepository = destinationRepository;
         this.destinationResolver = destinationResolver;
@@ -74,6 +76,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         this.maxRadiusKm = maxRadiusKm;
         this.earthRadiusKm = earthRadiusKm;
         this.paginationTtlSeconds = paginationTtlSeconds;
+        this.fallbackTimeoutMs = fallbackTimeoutMs;
     }
 
     @Override
@@ -89,8 +92,9 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         NearbyPaginationToken.QueryBinding binding =
                 NearbyPaginationToken.bindingOf(
                         coordinates.getLatitude(), coordinates.getLongitude(), radius, placeType);
+        long started = System.currentTimeMillis();
         if (nextPageToken != null && !nextPageToken.isBlank()) {
-            return pageSnapshot(binding, nextPageToken);
+            return pageSnapshot(binding, nextPageToken, started);
         }
         List<Place> eligible = loadEligible(coordinates, radius, placeType);
         if (eligible.size() < pageSize) {
@@ -120,11 +124,12 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                             .put(frozen, lastResortIds, expires)
                             .orElseThrow(DiscoverSnapshotUnavailableException::new);
         }
-        return pageFrozen(frozen, 0, binding, key, expires, overlay, new HashSet<>(lastResortIds));
+        return pageFrozen(
+                frozen, 0, binding, key, expires, overlay, new HashSet<>(lastResortIds), started);
     }
 
     private NearbyPlaces pageSnapshot(
-            NearbyPaginationToken.QueryBinding binding, String nextPageToken) {
+            NearbyPaginationToken.QueryBinding binding, String nextPageToken, long started) {
         DiscoverPaginationToken.State state;
         try {
             state = DiscoverPaginationToken.decode(nextPageToken, System.currentTimeMillis());
@@ -154,7 +159,8 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                 snapshot.getId(),
                 snapshot.getExpiresAtEpochMillis(),
                 null,
-                lastResort);
+                lastResort,
+                started);
     }
 
     private List<Place> loadEligible(Coordinates coordinates, int radius, String placeType) {
@@ -222,7 +228,8 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             String snapshotKey,
             long expiresAtEpochMillis,
             Map<Long, Place> overlay,
-            Set<Long> lastResortIds) {
+            Set<Long> lastResortIds,
+            long started) {
         if (offset > frozen.size()) {
             offset = frozen.size();
         }
@@ -241,7 +248,8 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                     byId.put(place.getId(), place);
                 }
             }
-            for (Place scored : googleFallbackService.attachScores(lastResortPlaces)) {
+            long remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
+            for (Place scored : googleFallbackService.attachScores(lastResortPlaces, remaining)) {
                 byId.put(scored.getId(), scored);
             }
         }

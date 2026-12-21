@@ -154,6 +154,7 @@ class HardExclusionListsTest {
                 20,
                 50d,
                 6371d,
-                1800L);
+                1800L,
+                5000L);
     }
 }

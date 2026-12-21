@@ -68,7 +68,8 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
         PlaceType placeTypeEnum = createPlaceTypeEnum(placeType);
 
         var response =
-                placesApiClient.searchForNearbyPlaces(latLng, radius, placeTypeEnum, nextPageToken);
+                placesApiClient.searchForNearbyPlacesForFallback(
+                        latLng, radius, placeTypeEnum, nextPageToken);
 
         var places = mapResultsWithoutPhotos(response.results);
 
@@ -96,7 +97,10 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
         if (results == null || results.length == 0) {
             return List.of();
         }
-        return Arrays.stream(results).map(this::processPlaceResult).collect(Collectors.toList());
+        return Arrays.stream(results)
+                .parallel()
+                .map(this::processPlaceResult)
+                .collect(Collectors.toList());
     }
 
     private List<Place> mapResultsWithoutPhotos(PlacesSearchResult[] results) {
@@ -171,6 +175,12 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
                 place.getName());
 
         return place;
+    }
+
+    @Override
+    public PlaceDetails getPlaceDetailsWithoutPhotos(String placeId) {
+        var response = placesApiClient.getPlaceDetails(placeId);
+        return PlaceDetails.toPlaceDetailsByGoogle(response);
     }
 
     @Override
