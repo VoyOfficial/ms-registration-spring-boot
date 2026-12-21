@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 import br.voy.domain.entity.GeoPolygon;
+import br.voy.domain.entity.OpenPlaceRecord;
 import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlaceSource;
 import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.service.CurationService;
@@ -16,6 +18,7 @@ import br.voy.domain.service.OpenDataIngestionService;
 import br.voy.infrastructure.ingestion.CadasturAdapter;
 import br.voy.infrastructure.ingestion.FsqOsPlacesAdapter;
 import br.voy.infrastructure.ingestion.OsmExtractAdapter;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -152,6 +155,46 @@ class IsChainIngestionPostgresTest {
                         "SELECT is_chain FROM registration.place WHERE id = ?",
                         Boolean.class,
                         created.getId()));
+    }
+
+    @Test
+    @DisplayName("Reingest updates is_chain from the open source on the migrated schema")
+    void reingestUpdatesChainFromSource() {
+        openDataIngestionService.ingest(
+                new OsmExtractAdapter("classpath:opendata/osm-overpass.json").readAll(),
+                GRAMADO,
+                3);
+        assertEquals(Boolean.TRUE, chain("Lago Negro"));
+
+        openDataIngestionService.ingest(
+                List.of(
+                        OpenPlaceRecord.builder()
+                                .externalId("node/101")
+                                .name("Lago Negro")
+                                .latitude(-29.378)
+                                .longitude(-50.876)
+                                .category("attraction")
+                                .source(PlaceSource.OSM)
+                                .chain(false)
+                                .build()),
+                GRAMADO,
+                3);
+        assertEquals(Boolean.FALSE, chain("Lago Negro"));
+
+        openDataIngestionService.ingest(
+                List.of(
+                        OpenPlaceRecord.builder()
+                                .externalId("node/101")
+                                .name("Lago Negro")
+                                .latitude(-29.378)
+                                .longitude(-50.876)
+                                .category("attraction")
+                                .source(PlaceSource.OSM)
+                                .chain(true)
+                                .build()),
+                GRAMADO,
+                3);
+        assertEquals(Boolean.TRUE, chain("Lago Negro"));
     }
 
     private Boolean chain(String name) {
