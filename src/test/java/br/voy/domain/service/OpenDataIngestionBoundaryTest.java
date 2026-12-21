@@ -20,6 +20,8 @@ class OpenDataIngestionBoundaryTest {
                         "src/main/java/br/voy/infrastructure/ingestion/FsqOsPlacesAdapter.java",
                         "src/main/java/br/voy/infrastructure/ingestion/CadasturAdapter.java",
                         "src/main/java/br/voy/infrastructure/ingestion/FileOpenDataAdapter.java",
+                        "src/main/java/br/voy/infrastructure/ingestion/OsmPbfConverter.java",
+                        "src/main/java/br/voy/infrastructure/ingestion/FsqOsParquetConverter.java",
                         "src/main/java/br/voy/infrastructure/job/OpenDataSyncJob.java",
                         "src/main/java/br/voy/infrastructure/job/CadasturSyncJob.java",
                         "src/main/java/br/voy/infrastructure/job/EntityResolutionJob.java");

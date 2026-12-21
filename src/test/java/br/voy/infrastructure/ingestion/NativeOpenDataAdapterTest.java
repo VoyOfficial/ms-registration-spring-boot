@@ -66,6 +66,37 @@ class NativeOpenDataAdapterTest {
     }
 
     @Test
+    @DisplayName("OSM PBF becomes the simplified contract with brand and tripadvisor")
+    void osmPbfMapsNativeFields() throws Exception {
+        List<OpenPlaceRecord> records =
+                new OsmExtractAdapter(NativeOpenDataFixtures.osmPbf().toString()).readAll();
+
+        assertEquals(2, records.size());
+        OpenPlaceRecord attraction = records.get(0);
+        assertEquals("node/301", attraction.getExternalId());
+        assertEquals("Lago PBF", attraction.getName());
+        assertEquals("attraction", attraction.getCategory());
+        assertTrue(attraction.isChain());
+        assertEquals("d301", attraction.getTripadvisorLocationId());
+        assertEquals("viewpoint", records.get(1).getCategory());
+        assertFalse(records.get(1).isChain());
+    }
+
+    @Test
+    @DisplayName("FSQ OS Parquet marks chain when chains is non-empty")
+    void fsqParquetMapsChains() throws Exception {
+        List<OpenPlaceRecord> records =
+                new FsqOsPlacesAdapter(NativeOpenDataFixtures.fsqParquet().toString()).readAll();
+
+        assertEquals(2, records.size());
+        assertEquals("fsq-parquet-1", records.get(0).getExternalId());
+        assertEquals("Bakery", records.get(0).getCategory());
+        assertTrue(records.get(0).isChain());
+        assertEquals("d401", records.get(0).getTripadvisorLocationId());
+        assertFalse(records.get(1).isChain());
+    }
+
+    @Test
     @DisplayName("Simplified JSON extracts still load")
     void simplifiedJsonStillLoads() {
         assertEquals(
