@@ -107,6 +107,9 @@ public class PlaceResponse {
             example = "4.5")
     private Double tripadvisorScore;
 
+    @Schema(description = "True when a Google expiry exists and has passed", example = "false")
+    private Boolean googleStale;
+
     public PlaceResponse() {}
 
     public PlaceResponse(Place place) {
@@ -140,6 +143,7 @@ public class PlaceResponse {
         this.inObservation = place.isInObservation();
         this.recommendationType = place.getRecommendationType();
         this.tripadvisorScore = place.getTripadvisorScore();
+        this.googleStale = place.isGoogleStale();
     }
 
     public static PlaceResponse fromDomain(Place place) {
@@ -170,6 +174,7 @@ public class PlaceResponse {
                 .inObservation(place.isInObservation())
                 .recommendationType(place.getRecommendationType())
                 .tripadvisorScore(place.getTripadvisorScore())
+                .googleStale(place.isGoogleStale())
                 .build();
     }
 
@@ -197,6 +202,7 @@ public class PlaceResponse {
                 .inObservation(place.isInObservation())
                 .recommendationType(place.getRecommendationType())
                 .tripadvisorScore(place.getTripadvisorScore())
+                .googleStale(place.isGoogleStale())
                 .build();
     }
 

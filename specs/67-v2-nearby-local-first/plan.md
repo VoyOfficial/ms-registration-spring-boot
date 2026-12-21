@@ -631,7 +631,7 @@ Funcionalidade: is_chain na ingestão
 
 ## Criteria (cada item vira um check em `/speckit.lean-checks`)
 
-1. V26–V37 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
+1. V26–V41 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
 2. `place_source_link` é única por (source, external_id); IDs do Google existentes viram vínculos; Tripadvisor guarda só o Location ID na tabela `place_tripadvisor_mapping`, preenchida na ingestão a partir de OSM/FSQ e corrigível pelo curador; sem mapeamento o fallback não chama o Tripadvisor.
 3. `is_local` é campo dedicado em `place`; só vira `true` por prova de curador (first-party fora do MVP).
 4. OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); adapters de borda convertem arquivos nativos para o JSON simplificado; nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.

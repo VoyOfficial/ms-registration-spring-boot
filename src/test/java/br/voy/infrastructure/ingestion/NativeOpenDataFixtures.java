@@ -56,6 +56,27 @@ public final class NativeOpenDataFixtures {
         return file;
     }
 
+    public static Path osmPbfWithZeroNode() throws IOException {
+        Path file = Files.createTempFile("osm-zero-", ".osm.pbf");
+        try (OutputStream output = Files.newOutputStream(file)) {
+            BlockOutputStream blocks = new BlockOutputStream(output);
+            OsmosisSerializer serializer = new OsmosisSerializer(blocks);
+            serializer.initialize(Map.of());
+            serializer.process(
+                    new NodeContainer(
+                            node(301L, -29.378, -50.876, List.of(new Tag("name", "Lago PBF")))));
+            serializer.process(
+                    new NodeContainer(
+                            node(302L, -29.379, -50.877, List.of(new Tag("name", "Mirante PBF")))));
+            serializer.process(
+                    new NodeContainer(node(303L, 0d, 0d, List.of(new Tag("name", "Zero PBF")))));
+            serializer.complete();
+            blocks.close();
+        }
+        file.toFile().deleteOnExit();
+        return file;
+    }
+
     public static Path fsqParquet() throws IOException {
         Path file = Files.createTempFile("fsq-os-native-", ".parquet");
         MessageType schema =
@@ -103,6 +124,64 @@ public final class NativeOpenDataFixtures {
                             -50.862,
                             "address",
                             "Rua Livre",
+                            "labels",
+                            List.of("Bakery"),
+                            "chains",
+                            List.of(),
+                            "tripadvisor_id",
+                            ""));
+        }
+        file.toFile().deleteOnExit();
+        return file;
+    }
+
+    public static Path fsqParquetBadCoordinate() throws IOException {
+        Path file = Files.createTempFile("fsq-os-bad-", ".parquet");
+        MessageType schema =
+                MessageTypeParser.parseMessageType(
+                        "message fsq {"
+                                + " required binary fsq_place_id (UTF8);"
+                                + " required binary name (UTF8);"
+                                + " required binary latitude (UTF8);"
+                                + " required binary longitude (UTF8);"
+                                + " optional binary address (UTF8);"
+                                + " repeated binary fsq_category_labels (UTF8);"
+                                + " repeated binary chains (UTF8);"
+                                + " optional binary tripadvisor_id (UTF8);"
+                                + "}");
+        try (ParquetWriter<Map<String, Object>> writer =
+                ParquetWriter.writeFile(
+                        schema, file.toFile(), NativeOpenDataFixtures::writeFsqRow)) {
+            writer.write(
+                    Map.of(
+                            "fsq_place_id",
+                            "fsq-parquet-bad",
+                            "name",
+                            "Bad Coord",
+                            "latitude",
+                            "not-a-number",
+                            "longitude",
+                            "-50.861",
+                            "address",
+                            "Rua Bad",
+                            "labels",
+                            List.of("Bakery"),
+                            "chains",
+                            List.of(),
+                            "tripadvisor_id",
+                            ""));
+            writer.write(
+                    Map.of(
+                            "fsq_place_id",
+                            "fsq-parquet-ok",
+                            "name",
+                            "Good Coord",
+                            "latitude",
+                            "-29.361",
+                            "longitude",
+                            "-50.861",
+                            "address",
+                            "Rua Ok",
                             "labels",
                             List.of("Bakery"),
                             "chains",

@@ -10,7 +10,9 @@ import br.voy.infrastructure.repository.jpa.DestinationJpaRepository;
 import br.voy.infrastructure.repository.jpa.DestinationPeakPeriodJpaRepository;
 import br.voy.infrastructure.repository.jpa.DestinationQuotaJpaRepository;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
@@ -26,9 +28,24 @@ public class RelationalDestinationRepository implements DestinationRepository {
 
     @Override
     public List<Destination> findAll() {
+        List<DestinationModel> models = destinationJpaRepository.findAll();
+        Map<Long, DestinationQuotaModel> quotas = new HashMap<>();
+        for (DestinationQuotaModel quota : destinationQuotaJpaRepository.findAll()) {
+            quotas.put(quota.getDestinationId(), quota);
+        }
+        Map<Long, List<PeakPeriod>> peaks = new HashMap<>();
+        for (DestinationPeakPeriodModel period : destinationPeakPeriodJpaRepository.findAll()) {
+            peaks.computeIfAbsent(period.getDestinationId(), key -> new ArrayList<>())
+                    .add(period.toDomain());
+        }
         List<Destination> destinations = new ArrayList<>();
-        for (DestinationModel model : destinationJpaRepository.findAll()) {
-            destinations.add(toDomain(model));
+        for (DestinationModel model : models) {
+            DestinationQuotaModel quota = quotas.get(model.getId());
+            destinations.add(
+                    model.toDomain(
+                            quota == null ? null : quota.getDailyGoogleCalls(),
+                            quota == null ? null : quota.getPeakMultiplier(),
+                            peaks.getOrDefault(model.getId(), List.of())));
         }
         return destinations;
     }

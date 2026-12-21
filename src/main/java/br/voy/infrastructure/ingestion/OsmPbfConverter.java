@@ -169,6 +169,9 @@ final class OsmPbfConverter {
                 lat = center[0];
                 lon = center[1];
             }
+            if (!FileOpenDataAdapter.usableCoordinates(lat, lon)) {
+                return null;
+            }
             return OpenPlaceRecord.builder()
                     .externalId(externalId)
                     .name(name)

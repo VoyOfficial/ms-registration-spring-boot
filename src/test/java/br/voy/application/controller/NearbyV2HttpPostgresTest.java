@@ -75,6 +75,7 @@ class NearbyV2HttpPostgresTest {
     void stubGoogle() {
         when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
                 .thenReturn(new NearbyPlaces(List.of(), null));
+        org.mockito.Mockito.clearInvocations(tripadvisorPort);
     }
 
     @Test
@@ -163,12 +164,6 @@ class NearbyV2HttpPostgresTest {
         assertTrue(body.indexOf("Local Cafe") < body.indexOf("Other Shop"));
         assertTrue(body.indexOf("Other Shop") < body.indexOf("Hotspot Trap"));
 
-        mockMvc.perform(
-                        get("/v1/places")
-                                .param("latitude", "-29.378")
-                                .param("longitude", "-50.875")
-                                .param("radius", "5000"))
-                .andExpect(status().isOk());
         MvcResult recommendations =
                 mockMvc.perform(
                                 get("/v1/places/recommendations")
@@ -341,6 +336,106 @@ class NearbyV2HttpPostgresTest {
         String body = result.getResponse().getContentAsString();
         assertTrue(body.indexOf("Ta High") < body.indexOf("Ta Low"));
         assertTrue(body.contains("4.9"));
+    }
+
+    @Test
+    @DisplayName("An expired Google row is still served by GET nearby")
+    void expiredGoogleRowStillServedByGet() throws Exception {
+        jdbcTemplate.update(
+                "INSERT INTO registration.place "
+                        + "(name, address, latitude, longitude, origin, google_place_id, google_expires_at, visibility, destination_id) "
+                        + "VALUES ('Stale Google', 'Rua', -29.200, -50.700, 'GOOGLE', 'ChIJ-stale-http', NOW() - INTERVAL '2 days', 'PUBLISHED', "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))");
+        mockMvc.perform(
+                        get("/v1/places")
+                                .param("latitude", "-29.200")
+                                .param("longitude", "-50.700")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Stale Google")));
+    }
+
+    @Test
+    @DisplayName("A V1 GOOGLE base row is not lastResort on discover pages")
+    void v1GoogleRowIsNotLastResort() throws Exception {
+        for (int i = 0; i < 21; i++) {
+            jdbcTemplate.update(
+                    "INSERT INTO registration.place "
+                            + "(name, address, latitude, longitude, origin, google_place_id, visibility, local_score, is_local, destination_id) "
+                            + "VALUES (?, 'Rua', ?, -50.800, 'GOOGLE', ?, 'PUBLISHED', 0.95, TRUE, "
+                            + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))",
+                    "V1 Google " + i,
+                    -29.310 - (i * 0.0001),
+                    "ChIJ-v1-" + i);
+        }
+        MvcResult first =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.310")
+                                        .param("longitude", "-50.800")
+                                        .param("radius", "2000"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.places[0].lastResort").value(false))
+                        .andReturn();
+        String token =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(first.getResponse().getContentAsString())
+                        .path("nextPageToken")
+                        .asText();
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.310")
+                                .param("longitude", "-50.800")
+                                .param("radius", "2000")
+                                .param("nextPageToken", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.places[0].lastResort").value(false));
+        org.mockito.Mockito.verify(tripadvisorPort, org.mockito.Mockito.never())
+                .scoreOnly(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    @DisplayName("A real fallback row stays lastResort on page 1 and page 2")
+    void fallbackRowIsLastResortOnBothPages() throws Exception {
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        List<Place> google = new java.util.ArrayList<>();
+        for (int i = 0; i < 21; i++) {
+            google.add(
+                    Place.builder()
+                            .name("Fallback Page " + i)
+                            .googlePlaceId("ChIJ-fb-" + i)
+                            .latitude(-29.300 - (i * 0.0001))
+                            .longitude(-50.790)
+                            .visibility(PlaceVisibility.PUBLISHED)
+                            .build());
+        }
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenReturn(new NearbyPlaces(google, null));
+        MvcResult first =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.300")
+                                        .param("longitude", "-50.790")
+                                        .param("radius", "1500"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.places[0].lastResort").value(true))
+                        .andReturn();
+        String token =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(first.getResponse().getContentAsString())
+                        .path("nextPageToken")
+                        .asText();
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.300")
+                                .param("longitude", "-50.790")
+                                .param("radius", "1500")
+                                .param("nextPageToken", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.places[0].lastResort").value(true));
     }
 
     @Test

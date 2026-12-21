@@ -153,7 +153,11 @@ final class FsqOsParquetConverter {
             }
             String text = stringify(value);
             if (text != null && !text.isBlank()) {
-                return Double.parseDouble(text);
+                try {
+                    return Double.parseDouble(text);
+                } catch (NumberFormatException ex) {
+                    return null;
+                }
             }
         }
         return null;

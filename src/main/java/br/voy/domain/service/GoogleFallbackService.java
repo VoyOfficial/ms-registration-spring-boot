@@ -158,7 +158,7 @@ public class GoogleFallbackService {
             }
             kept.add(
                     saved.toBuilder()
-                            .lastResort(saved.getOrigin() == PlaceOrigin.GOOGLE)
+                            .lastResort(saved.getExpiresAt() != null)
                             .tripadvisorScore(score)
                             .distanceOfLocal((float) (distanceKm * 1000d))
                             .build());

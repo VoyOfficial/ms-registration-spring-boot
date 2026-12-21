@@ -113,6 +113,40 @@ class NativeOpenDataAdapterTest {
     }
 
     @Test
+    @DisplayName("OSM Overpass and PBF skip unusable 0,0 coordinates")
+    void osmSkipsUnusableCoordinates() throws Exception {
+        java.nio.file.Path overpass = java.nio.file.Files.createTempFile("osm-zero-", ".json");
+        java.nio.file.Files.writeString(
+                overpass,
+                "{\"elements\":[{\"type\":\"node\",\"id\":1,\"lat\":0,\"lon\":0,\"tags\":{\"name\":\"Zero\"}},"
+                        + "{\"type\":\"node\",\"id\":2,\"lat\":-29.37,\"lon\":-50.87,\"tags\":{\"name\":\"Kept\"}}]}");
+        List<OpenPlaceRecord> overpassRecords =
+                new OsmExtractAdapter(overpass.toString()).readAll();
+        assertEquals(1, overpassRecords.size());
+        assertEquals("Kept", overpassRecords.get(0).getName());
+        java.nio.file.Files.deleteIfExists(overpass);
+
+        java.nio.file.Path pbf = NativeOpenDataFixtures.osmPbfWithZeroNode();
+        List<OpenPlaceRecord> pbfRecords = new OsmExtractAdapter(pbf.toString()).readAll();
+        assertEquals(2, pbfRecords.size());
+        assertTrue(
+                pbfRecords.stream()
+                        .noneMatch(
+                                record ->
+                                        record.getLatitude() == 0d && record.getLongitude() == 0d));
+    }
+
+    @Test
+    @DisplayName("FSQ OS Parquet skips a record whose coordinate is not a number")
+    void fsqParquetSkipsBadCoordinate() throws Exception {
+        List<OpenPlaceRecord> records =
+                new FsqOsPlacesAdapter(NativeOpenDataFixtures.fsqParquetBadCoordinate().toString())
+                        .readAll();
+        assertEquals(1, records.size());
+        assertEquals("fsq-parquet-ok", records.get(0).getExternalId());
+    }
+
+    @Test
     @DisplayName("Simplified JSON extracts still load")
     void simplifiedJsonStillLoads() {
         assertEquals(

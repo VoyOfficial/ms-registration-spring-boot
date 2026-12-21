@@ -1,4 +1,4 @@
-package br.voy.domain.service;
+package br.voy.testsupport;
 
 import br.voy.domain.entity.DiscoverSnapshot;
 import br.voy.domain.ports.DiscoverSnapshotPort;
@@ -10,28 +10,25 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class DiscoverSnapshotStore implements DiscoverSnapshotPort {
 
-    static final int MAX_SNAPSHOTS = 200;
-    static final int MAX_IDS = 500;
-
     private final Map<String, DiscoverSnapshot> snapshots = new ConcurrentHashMap<>();
 
     @Override
-    public String put(List<Long> placeIds, long expiresAtEpochMillis) {
+    public Optional<String> put(
+            List<Long> placeIds, List<Long> lastResortIds, long expiresAtEpochMillis) {
         purgeExpired(System.currentTimeMillis());
-        enforceCap();
+        if (snapshots.size() >= MAX_SNAPSHOTS) {
+            return Optional.empty();
+        }
         String key = UUID.randomUUID().toString();
-        List<Long> capped =
-                placeIds == null
-                        ? List.of()
-                        : List.copyOf(placeIds.subList(0, Math.min(placeIds.size(), MAX_IDS)));
         snapshots.put(
                 key,
                 DiscoverSnapshot.builder()
                         .id(key)
-                        .placeIds(capped)
+                        .placeIds(copy(placeIds))
+                        .lastResortIds(copy(lastResortIds))
                         .expiresAtEpochMillis(expiresAtEpochMillis)
                         .build());
-        return key;
+        return Optional.of(key);
     }
 
     @Override
@@ -40,10 +37,7 @@ public class DiscoverSnapshotStore implements DiscoverSnapshotPort {
             return Optional.empty();
         }
         DiscoverSnapshot snapshot = snapshots.get(key);
-        if (snapshot == null) {
-            return Optional.empty();
-        }
-        if (snapshot.getExpiresAtEpochMillis() <= nowEpochMillis) {
+        if (snapshot == null || snapshot.getExpiresAtEpochMillis() <= nowEpochMillis) {
             snapshots.remove(key);
             return Optional.empty();
         }
@@ -57,24 +51,14 @@ public class DiscoverSnapshotStore implements DiscoverSnapshotPort {
                 .removeIf(entry -> entry.getValue().getExpiresAtEpochMillis() <= nowEpochMillis);
     }
 
-    int size() {
+    public int size() {
         return snapshots.size();
     }
 
-    private void enforceCap() {
-        while (snapshots.size() >= MAX_SNAPSHOTS) {
-            String oldest = null;
-            long oldestExpiry = Long.MAX_VALUE;
-            for (DiscoverSnapshot snapshot : snapshots.values()) {
-                if (snapshot.getExpiresAtEpochMillis() < oldestExpiry) {
-                    oldestExpiry = snapshot.getExpiresAtEpochMillis();
-                    oldest = snapshot.getId();
-                }
-            }
-            if (oldest == null) {
-                return;
-            }
-            snapshots.remove(oldest);
+    private static List<Long> copy(List<Long> ids) {
+        if (ids == null) {
+            return List.of();
         }
+        return List.copyOf(ids.subList(0, Math.min(ids.size(), MAX_IDS)));
     }
 }

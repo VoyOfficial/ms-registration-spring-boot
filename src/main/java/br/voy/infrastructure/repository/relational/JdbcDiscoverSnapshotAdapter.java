@@ -3,18 +3,17 @@ package br.voy.infrastructure.repository.relational;
 import br.voy.domain.entity.DiscoverSnapshot;
 import br.voy.domain.ports.DiscoverSnapshotPort;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class JdbcDiscoverSnapshotAdapter implements DiscoverSnapshotPort {
-
-    static final int MAX_SNAPSHOTS = 200;
-    static final int MAX_IDS = 500;
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -23,20 +22,26 @@ public class JdbcDiscoverSnapshotAdapter implements DiscoverSnapshotPort {
     }
 
     @Override
-    public String put(List<Long> placeIds, long expiresAtEpochMillis) {
+    @Transactional
+    public Optional<String> put(
+            List<Long> placeIds, List<Long> lastResortIds, long expiresAtEpochMillis) {
+        jdbcTemplate.execute(
+                "LOCK TABLE registration.discover_snapshot IN SHARE ROW EXCLUSIVE MODE");
         purgeExpired(System.currentTimeMillis());
-        enforceCap();
+        Integer count =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.discover_snapshot", Integer.class);
+        if (count != null && count >= MAX_SNAPSHOTS) {
+            return Optional.empty();
+        }
         String id = UUID.randomUUID().toString();
-        List<Long> capped =
-                placeIds == null
-                        ? List.of()
-                        : placeIds.subList(0, Math.min(placeIds.size(), MAX_IDS));
         jdbcTemplate.update(
-                "INSERT INTO registration.discover_snapshot (id, place_ids, expires_at) VALUES (?, ?, ?)",
+                "INSERT INTO registration.discover_snapshot (id, place_ids, last_resort_ids, expires_at) VALUES (?, ?, ?, ?)",
                 id,
-                join(capped),
-                new Timestamp(expiresAtEpochMillis));
-        return id;
+                join(cap(placeIds)),
+                join(cap(lastResortIds)),
+                Timestamp.from(Instant.ofEpochMilli(expiresAtEpochMillis)));
+        return Optional.of(id);
     }
 
     @Override
@@ -46,16 +51,22 @@ public class JdbcDiscoverSnapshotAdapter implements DiscoverSnapshotPort {
         }
         List<DiscoverSnapshot> found =
                 jdbcTemplate.query(
-                        "SELECT id, place_ids, expires_at FROM registration.discover_snapshot WHERE id = ?",
-                        (rows, index) ->
-                                DiscoverSnapshot.builder()
+                        "SELECT id, place_ids, last_resort_ids, expires_at FROM registration.discover_snapshot WHERE id = ?",
+                        (rows, index) -> {
+                            try {
+                                return DiscoverSnapshot.builder()
                                         .id(rows.getString("id"))
                                         .placeIds(split(rows.getString("place_ids")))
+                                        .lastResortIds(split(rows.getString("last_resort_ids")))
                                         .expiresAtEpochMillis(
                                                 rows.getTimestamp("expires_at").getTime())
-                                        .build(),
+                                        .build();
+                            } catch (RuntimeException ex) {
+                                return null;
+                            }
+                        },
                         key);
-        if (found.isEmpty()) {
+        if (found.isEmpty() || found.get(0) == null) {
             return Optional.empty();
         }
         DiscoverSnapshot snapshot = found.get(0);
@@ -67,23 +78,18 @@ public class JdbcDiscoverSnapshotAdapter implements DiscoverSnapshotPort {
     }
 
     @Override
+    @Transactional
     public void purgeExpired(long nowEpochMillis) {
         jdbcTemplate.update(
                 "DELETE FROM registration.discover_snapshot WHERE expires_at <= ?",
-                new Timestamp(nowEpochMillis));
+                Timestamp.from(Instant.ofEpochMilli(nowEpochMillis)));
     }
 
-    private void enforceCap() {
-        Integer count =
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.discover_snapshot", Integer.class);
-        if (count == null || count < MAX_SNAPSHOTS) {
-            return;
+    private static List<Long> cap(List<Long> ids) {
+        if (ids == null) {
+            return List.of();
         }
-        jdbcTemplate.update(
-                "DELETE FROM registration.discover_snapshot WHERE id IN ("
-                        + "SELECT id FROM registration.discover_snapshot ORDER BY expires_at ASC LIMIT ?)",
-                count - MAX_SNAPSHOTS + 1);
+        return ids.subList(0, Math.min(ids.size(), MAX_IDS));
     }
 
     private static String join(List<Long> ids) {

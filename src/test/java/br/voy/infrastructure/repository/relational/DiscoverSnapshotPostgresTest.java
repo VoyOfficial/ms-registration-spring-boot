@@ -89,19 +89,31 @@ class DiscoverSnapshotPostgresTest {
                 "INSERT INTO registration.discover_snapshot (id, place_ids, expires_at) VALUES ('old', '1,2', NOW() - INTERVAL '1 hour')");
         assertTrue(snapshotAdapter.get("old", System.currentTimeMillis()).isEmpty());
         assertTrue(snapshotAdapter.get("missing", System.currentTimeMillis()).isEmpty());
+        jdbcTemplate.update(
+                "INSERT INTO registration.discover_snapshot (id, place_ids, last_resort_ids, expires_at) VALUES ('bad', 'nope', '', NOW() + INTERVAL '1 hour')");
+        assertTrue(snapshotAdapter.get("bad", System.currentTimeMillis()).isEmpty());
     }
 
     @Test
     @DisplayName("The snapshot store caps retained rows")
     void capEnforced() {
         jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
-        for (int i = 0; i < JdbcDiscoverSnapshotAdapter.MAX_SNAPSHOTS + 3; i++) {
-            snapshotAdapter.put(List.of((long) i), System.currentTimeMillis() + 60_000L + i);
+        String first =
+                snapshotAdapter
+                        .put(List.of(1L), List.of(), System.currentTimeMillis() + 60_000L)
+                        .orElseThrow();
+        for (int i = 1; i < br.voy.domain.ports.DiscoverSnapshotPort.MAX_SNAPSHOTS; i++) {
+            snapshotAdapter.put(List.of((long) i), List.of(), System.currentTimeMillis() + 60_000L);
         }
+        assertTrue(
+                snapshotAdapter
+                        .put(List.of(99L), List.of(), System.currentTimeMillis() + 60_000L)
+                        .isEmpty());
+        assertTrue(snapshotAdapter.get(first, System.currentTimeMillis()).isPresent());
         Integer count =
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.discover_snapshot", Integer.class);
-        assertTrue(count <= JdbcDiscoverSnapshotAdapter.MAX_SNAPSHOTS);
+        assertEquals(br.voy.domain.ports.DiscoverSnapshotPort.MAX_SNAPSHOTS, count);
         snapshotAdapter.purgeExpired(System.currentTimeMillis() + 120_000L);
         assertEquals(
                 0,

@@ -10,5 +10,6 @@ public class DiscoverSnapshot {
 
     private final String id;
     private final List<Long> placeIds;
+    private final List<Long> lastResortIds;
     private final long expiresAtEpochMillis;
 }

@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class V2SchemaMigrationTest {
 
     @Test
-    @DisplayName("V26 through V40 keep every V1 place and mark it GOOGLE")
+    @DisplayName("V26 through V41 keep every V1 place and mark it GOOGLE")
     void inheritsV1RowsAsGoogle() throws Exception {
         NearbyV2PostgresSupport.recreateEmpty();
         NearbyV2PostgresSupport.migrateTo("25");
@@ -28,7 +28,7 @@ class V2SchemaMigrationTest {
             insert(connection, "ChIJ-nodate", null);
             int before = count(connection);
 
-            NearbyV2PostgresSupport.migrateTo("40");
+            NearbyV2PostgresSupport.migrateTo("41");
 
             assertEquals(before, count(connection));
             assertEquals("ChIJ-kept", googleId(connection, googleRow(connection, "ChIJ-kept")));

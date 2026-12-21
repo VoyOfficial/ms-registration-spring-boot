@@ -88,7 +88,6 @@ public class Place {
     private String recommendationType;
     private Double tripadvisorScore;
 
-    /** Keeps the constructor the V1 tests already call. New fields stay at their defaults. */
     public Place(
             Long id,
             String googlePlaceId,

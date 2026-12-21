@@ -27,7 +27,7 @@ class PlaceSourceLinkMigrationTest {
                     connection,
                     "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude) "
                             + "VALUES ('ChIJ-abc', 'Cafe', 'Rua Cafe', DATE '2026-01-01', 0, 0)");
-            NearbyV2PostgresSupport.migrateTo("40");
+            NearbyV2PostgresSupport.migrateTo("41");
 
             assertEquals(
                     1,

@@ -56,7 +56,7 @@ public class OsmExtractAdapter extends FileOpenDataAdapter {
                 lat = center.path("lat").asDouble(Double.NaN);
                 lon = center.path("lon").asDouble(Double.NaN);
             }
-            if (Double.isNaN(lat) || Double.isNaN(lon)) {
+            if (!usableCoordinates(lat, lon)) {
                 continue;
             }
             String type = element.path("type").asText("node");

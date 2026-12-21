@@ -145,9 +145,11 @@ class HardExclusionListsTest {
                 googleFallbackService,
                 new HardExclusionPolicy(),
                 new LocalRelevanceComparator(),
+                new br.voy.testsupport.DiscoverSnapshotStore(),
                 10000,
                 20,
                 50d,
-                6371d);
+                6371d,
+                1800L);
     }
 }

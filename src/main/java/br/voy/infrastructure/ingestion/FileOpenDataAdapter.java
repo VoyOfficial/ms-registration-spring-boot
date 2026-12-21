@@ -120,6 +120,10 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
         return node.asDouble();
     }
 
+    protected static boolean usableCoordinates(double latitude, double longitude) {
+        return usableCoordinates(Double.valueOf(latitude), Double.valueOf(longitude));
+    }
+
     protected static boolean usableCoordinates(Double latitude, Double longitude) {
         if (latitude == null || longitude == null) {
             return false;

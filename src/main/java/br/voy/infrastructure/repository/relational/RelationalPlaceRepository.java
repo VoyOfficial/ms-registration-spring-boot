@@ -250,6 +250,7 @@ public class RelationalPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Place> findNearbyPlacesByCoordinates(
             double latitude, double longitude, int radiusInMeters) {
 
