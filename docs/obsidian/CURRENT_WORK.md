@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Owner decisions of 21/12 are in the plan and implemented (OSM hotspot derivation, Tripadvisor mapping, native adapters including OSM PBF and FSQ OS Parquet, one-source coverage seal, `is_chain` at ingest). Lean-checks closed proof gaps for the coverage seal, Google failure 200, and curator seed. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-21-issue-67-lean-checks-coverage-seal]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Round 8 moved Tripadvisor to Terra (`X-API-Key`), split the V2 Google fallback context, bounded the 5 s fallback budget, and added V42 unique `place_photos`. Lean-checks aligned plan/checks/tasks and closed the remaining proof gaps. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-21-issue-67-lean-checks-round-8]].
 
 ## Blocked
 
