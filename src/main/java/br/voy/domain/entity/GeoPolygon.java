@@ -3,7 +3,6 @@ package br.voy.domain.entity;
 import java.util.ArrayList;
 import java.util.List;
 
-/** GeoJSON polygon (outer ring) with a kilometer buffer, without PostGIS. */
 public final class GeoPolygon {
 
     private static final double METERS_PER_DEGREE_LAT = 111_320d;

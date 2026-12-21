@@ -81,9 +81,10 @@ public class OsmExtractAdapter extends FileOpenDataAdapter {
         List<OpenPlaceRecord> records = new ArrayList<>();
         for (JsonNode feature : features) {
             JsonNode properties = feature.path("properties");
-            JsonNode coordinates = feature.path("geometry").path("coordinates");
+            JsonNode geometry = feature.path("geometry");
             String name = firstText(properties.path("name"), properties.path("name:en"));
-            if (name == null || !coordinates.isArray() || coordinates.size() < 2) {
+            double[] point = geometryPoint(geometry);
+            if (name == null || point == null) {
                 continue;
             }
             String externalId =
@@ -95,8 +96,8 @@ public class OsmExtractAdapter extends FileOpenDataAdapter {
                     OpenPlaceRecord.builder()
                             .externalId(externalId)
                             .name(name)
-                            .latitude(coordinates.get(1).asDouble())
-                            .longitude(coordinates.get(0).asDouble())
+                            .latitude(point[0])
+                            .longitude(point[1])
                             .category(osmCategory(properties))
                             .address(osmAddress(properties))
                             .source(PlaceSource.OSM)
@@ -165,6 +166,59 @@ public class OsmExtractAdapter extends FileOpenDataAdapter {
                             }
                         });
         return mapped;
+    }
+
+    private static double[] geometryPoint(JsonNode geometry) {
+        if (geometry == null || geometry.isMissingNode()) {
+            return null;
+        }
+        String type = geometry.path("type").asText("");
+        JsonNode coordinates = geometry.path("coordinates");
+        if ("Point".equals(type)) {
+            if (!coordinates.isArray() || coordinates.size() < 2) {
+                return null;
+            }
+            double lon = coordinates.get(0).asDouble(Double.NaN);
+            double lat = coordinates.get(1).asDouble(Double.NaN);
+            if (Double.isNaN(lat) || Double.isNaN(lon) || (lat == 0d && lon == 0d)) {
+                return null;
+            }
+            return new double[] {lat, lon};
+        }
+        List<double[]> points = new ArrayList<>();
+        collectPoints(coordinates, points);
+        if (points.isEmpty()) {
+            return null;
+        }
+        double lat = 0d;
+        double lon = 0d;
+        for (double[] point : points) {
+            lat += point[0];
+            lon += point[1];
+        }
+        lat /= points.size();
+        lon /= points.size();
+        if (lat == 0d && lon == 0d) {
+            return null;
+        }
+        return new double[] {lat, lon};
+    }
+
+    private static void collectPoints(JsonNode node, List<double[]> points) {
+        if (node == null || !node.isArray() || node.size() == 0) {
+            return;
+        }
+        if (node.get(0).isNumber() && node.size() >= 2) {
+            double lon = node.get(0).asDouble(Double.NaN);
+            double lat = node.get(1).asDouble(Double.NaN);
+            if (!Double.isNaN(lat) && !Double.isNaN(lon)) {
+                points.add(new double[] {lat, lon});
+            }
+            return;
+        }
+        for (JsonNode child : node) {
+            collectPoints(child, points);
+        }
     }
 
     private static String blankToNull(String value) {

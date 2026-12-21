@@ -174,6 +174,9 @@ class OpenApiDocsSmokeTest {
         assertThat(nearbyGet.path("responses").path("422").path("description").asText())
                 .contains("coordinates or radius are invalid");
 
+        JsonNode discoverGet = paths.path("/v1/places/discover").path("get");
+        assertThat(discoverGet.path("responses").path("422").toString()).contains("StandardError");
+
         JsonNode detailsGet = paths.path("/v1/places/{placeId}").path("get");
         assertThat(detailsGet.path("responses").path("204").path("description").asText())
                 .contains("no longer refers to a valid result");

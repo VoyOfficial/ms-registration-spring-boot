@@ -14,7 +14,6 @@ import br.voy.domain.utils.GeoCalculator;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -164,13 +163,6 @@ public class GoogleFallbackService {
                             .distanceOfLocal((float) (distanceKm * 1000d))
                             .build());
         }
-        kept.sort(
-                Comparator.comparing(
-                                Place::getTripadvisorScore,
-                                Comparator.nullsLast(Comparator.reverseOrder()))
-                        .thenComparing(
-                                Place::getDistanceOfLocal,
-                                Comparator.nullsLast(Comparator.naturalOrder())));
         return kept;
     }
 

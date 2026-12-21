@@ -501,7 +501,7 @@ public class PlaceController {
     @ApiResponse(
             responseCode = "422",
             description = "error.places.pagination.token.invalid",
-            content = @Content(schema = @Schema(implementation = DefaultResponse.class)))
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
     @GetMapping("/discover")
     public ResponseEntity<NearbyPlacesResponse> discoverPlaces(
             @Parameter(description = "User latitude", required = true) @RequestParam

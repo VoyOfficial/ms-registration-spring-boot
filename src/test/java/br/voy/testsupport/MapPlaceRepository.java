@@ -43,7 +43,17 @@ public class MapPlaceRepository implements PlaceRepository {
 
     @Override
     public List<Place> findPlacesByIds(List<Long> placeIds) {
-        return List.of();
+        List<Place> found = new ArrayList<>();
+        if (placeIds == null) {
+            return found;
+        }
+        for (Long id : placeIds) {
+            Place place = places.get(id);
+            if (place != null) {
+                found.add(place);
+            }
+        }
+        return found;
     }
 
     @Override

@@ -70,13 +70,9 @@ public class CoverageReportService {
         if (placeRepository == null || linkRepository == null) {
             return rates;
         }
-        List<Place> places = new ArrayList<>();
-        for (Place place : placeRepository.findResolvablePlacesWithoutPhotos()) {
-            if (destination.getId() != null
-                    && destination.getId().equals(place.getDestinationId())) {
-                places.add(place);
-            }
-        }
+        List<Place> places =
+                placeRepository.findResolvablePlacesWithoutPhotosByDestinationId(
+                        destination.getId());
         if (places.isEmpty()) {
             return rates;
         }

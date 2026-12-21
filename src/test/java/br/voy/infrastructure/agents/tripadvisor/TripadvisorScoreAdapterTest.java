@@ -146,15 +146,19 @@ class TripadvisorScoreAdapterTest {
                             30);
 
             List<Place> shown =
-                    fallback.supplement(
-                            Destination.builder()
-                                    .id(1L)
-                                    .dailyGoogleCalls(150)
-                                    .coverageVerifiedAt(LocalDateTime.now())
-                                    .build(),
-                            new Coordinates(-29.37, -50.87),
-                            10000,
-                            null);
+                    new java.util.ArrayList<>(
+                            fallback.supplement(
+                                    Destination.builder()
+                                            .id(1L)
+                                            .dailyGoogleCalls(150)
+                                            .coverageVerifiedAt(LocalDateTime.now())
+                                            .build(),
+                                    new Coordinates(-29.37, -50.87),
+                                    10000,
+                                    null));
+            shown.sort(
+                    new br.voy.domain.service.LocalRelevanceComparator()
+                            .comparator(place -> 0d, place -> 0d));
 
             assertEquals("high", shown.get(0).getName());
             assertEquals(4.8, shown.get(0).getTripadvisorScore());

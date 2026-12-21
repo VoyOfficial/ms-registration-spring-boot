@@ -31,7 +31,7 @@ class PlaceDedupAdminControllerTest {
     @Test
     @DisplayName("Missing user token returns 401")
     void missingUserIsUnauthorized() throws Exception {
-        when(placeDedupResolveUseCase.resolve(anyLong(), any(), any()))
+        when(placeDedupResolveUseCase.resolve(anyLong(), any()))
                 .thenThrow(new UnauthenticatedException());
 
         mockMvc.perform(
@@ -44,7 +44,7 @@ class PlaceDedupAdminControllerTest {
     @Test
     @DisplayName("A non-admin user returns 403")
     void nonAdminIsForbidden() throws Exception {
-        when(placeDedupResolveUseCase.resolve(anyLong(), any(), any()))
+        when(placeDedupResolveUseCase.resolve(anyLong(), any()))
                 .thenThrow(new ForbiddenException());
 
         mockMvc.perform(
@@ -57,7 +57,7 @@ class PlaceDedupAdminControllerTest {
     @Test
     @DisplayName("An admin resolves a pending pair")
     void adminResolvesPair() throws Exception {
-        when(placeDedupResolveUseCase.resolve(anyLong(), any(), any()))
+        when(placeDedupResolveUseCase.resolve(anyLong(), any()))
                 .thenReturn(
                         DedupCandidate.builder()
                                 .id(9L)

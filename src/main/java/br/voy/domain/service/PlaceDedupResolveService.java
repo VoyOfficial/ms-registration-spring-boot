@@ -51,7 +51,7 @@ public class PlaceDedupResolveService implements PlaceDedupResolveUseCase {
 
     @Override
     @Transactional
-    public DedupCandidate resolve(Long candidateId, String decision, Long adminUserId) {
+    public DedupCandidate resolve(Long candidateId, String decision) {
         Long callerId = currentUserPort.getCurrentUserId();
         if (callerId == null) {
             throw new UnauthenticatedException();

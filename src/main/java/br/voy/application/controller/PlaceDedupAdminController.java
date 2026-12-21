@@ -65,7 +65,7 @@ public class PlaceDedupAdminController {
             @Parameter(description = "Dedup candidate id", required = true) @PathVariable Long id,
             @Parameter(description = "MERGE or KEEP_SEPARATE") @RequestBody @Valid
                     DedupResolveRequest request) {
-        var resolved = placeDedupResolveUseCase.resolve(id, request.getDecision(), null);
+        var resolved = placeDedupResolveUseCase.resolve(id, request.getDecision());
         return DedupResolveResponse.fromDomain(resolved);
     }
 }

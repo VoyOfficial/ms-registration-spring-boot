@@ -35,7 +35,31 @@ public class LocalRelevanceComparator {
         if (byScore != 0) {
             return byScore;
         }
+        if (unscored(left) && unscored(right)) {
+            int byTripadvisor =
+                    compareTripadvisor(left.getTripadvisorScore(), right.getTripadvisorScore());
+            if (byTripadvisor != 0) {
+                return byTripadvisor;
+            }
+        }
         return Double.compare(distanceKm.applyAsDouble(left), distanceKm.applyAsDouble(right));
+    }
+
+    private static boolean unscored(Place place) {
+        return place.getLocalScore() == null || place.isLastResort();
+    }
+
+    private static int compareTripadvisor(Double left, Double right) {
+        if (left == null && right == null) {
+            return 0;
+        }
+        if (left == null) {
+            return 1;
+        }
+        if (right == null) {
+            return -1;
+        }
+        return Double.compare(right, left);
     }
 
     private static int group(Place place) {

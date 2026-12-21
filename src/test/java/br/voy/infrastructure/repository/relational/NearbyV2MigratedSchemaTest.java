@@ -326,6 +326,91 @@ class NearbyV2MigratedSchemaTest {
     }
 
     @Test
+    @DisplayName("Score at least 0.85 writes merged_into_id on the migrated schema")
+    void autoMergeWritesMergedIntoId() {
+        Place older =
+                placeRepository.savePlace(
+                        published("padaria central", "bakery", false, -29.53, -51.03));
+        Place newer =
+                placeRepository.savePlace(
+                        published("padaria central", "bakery", false, -29.53, -51.03));
+        assertTrue(entityResolutionService.score(older, newer) >= 0.85d);
+
+        entityResolutionJob.run();
+
+        Long merged =
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        Math.max(older.getId(), newer.getId()));
+        assertEquals(Math.min(older.getId(), newer.getId()), merged);
+    }
+
+    @Test
+    @DisplayName("Score below 0.65 records KEPT_SEPARATE on the migrated schema")
+    void lowScoreRecordsKeptSeparate() {
+        Place left = placeRepository.savePlace(published("aaaa", "cafe", false, -29.54, -51.04));
+        Place right =
+                placeRepository.savePlace(published("bbbb", "lodging", false, -29.54, -51.04));
+        assertTrue(entityResolutionService.score(left, right) < 0.65d);
+
+        entityResolutionJob.run();
+
+        assertEquals(
+                "KEPT_SEPARATE",
+                jdbcTemplate.queryForObject(
+                        "SELECT state FROM registration.place_dedup_candidate "
+                                + "WHERE place_low_id = ? AND place_high_id = ?",
+                        String.class,
+                        Math.min(left.getId(), right.getId()),
+                        Math.max(left.getId(), right.getId())));
+        assertNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        left.getId()));
+    }
+
+    @Test
+    @DisplayName("Ingestion hides the newly arrived review-band record")
+    void ingestHidesReviewBandArrival() {
+        openDataIngestionService.ingest(
+                List.of(
+                        OpenPlaceRecord.builder()
+                                .externalId("review-osm-1")
+                                .name("rvwabc")
+                                .latitude(-29.55)
+                                .longitude(-51.05)
+                                .category("shop")
+                                .source(PlaceSource.OSM)
+                                .build()),
+                null,
+                0d);
+        openDataIngestionService.ingest(
+                List.of(
+                        OpenPlaceRecord.builder()
+                                .externalId("review-fsq-1")
+                                .name("rvwxxc")
+                                .latitude(-29.55)
+                                .longitude(-51.05)
+                                .category("shop")
+                                .source(PlaceSource.FSQ_OS)
+                                .build()),
+                null,
+                0d);
+        assertEquals(
+                "PENDING_REVIEW",
+                jdbcTemplate.queryForObject(
+                        "SELECT visibility FROM registration.place WHERE name = 'rvwxxc'",
+                        String.class));
+        assertEquals(
+                "PUBLISHED",
+                jdbcTemplate.queryForObject(
+                        "SELECT visibility FROM registration.place WHERE name = 'rvwabc'",
+                        String.class));
+    }
+
+    @Test
     @DisplayName("Batch dedup leaves already published review-band places published")
     void batchDedupDoesNotUnpublish() {
         long older =

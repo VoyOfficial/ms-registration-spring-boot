@@ -9,6 +9,7 @@ import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.entity.PlaceVisibility;
 import br.voy.domain.entity.RoleName;
 import br.voy.domain.exception.CuratorPlaceDuplicateException;
+import br.voy.domain.exception.CuratorPlaceSourceInvalidException;
 import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.ports.CurrentUserPort;
@@ -184,7 +185,7 @@ public class CurationService implements CurationUseCase {
         if (parts[1].isBlank()) {
             return;
         }
-        PlaceSource source = PlaceSource.valueOf(parts[0]);
+        PlaceSource source = parseSource(parts[0]);
         if (linkRepository.findBySourceAndExternalId(source, parts[1]).isPresent()) {
             return;
         }
@@ -197,6 +198,14 @@ public class CurationService implements CurationUseCase {
                         .build());
     }
 
+    private static PlaceSource parseSource(String raw) {
+        try {
+            return PlaceSource.valueOf(raw);
+        } catch (IllegalArgumentException ex) {
+            throw new CuratorPlaceSourceInvalidException();
+        }
+    }
+
     private Place assignDestination(Place place) {
         if (destinationAssignment == null) {
             return place;
@@ -207,7 +216,7 @@ public class CurationService implements CurationUseCase {
     private Optional<Place> findExisting(Place incoming, String externalId) {
         if (externalId != null && externalId.contains(":")) {
             String[] parts = externalId.split(":", 2);
-            PlaceSource source = PlaceSource.valueOf(parts[0]);
+            PlaceSource source = parseSource(parts[0]);
             Optional<PlaceSourceLink> link =
                     linkRepository.findBySourceAndExternalId(source, parts[1]);
             if (link.isPresent()) {

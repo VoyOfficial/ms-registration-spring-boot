@@ -30,7 +30,7 @@ class NativeOpenDataAdapterTest {
 
     @Test
     @DisplayName("OSM GeoJSON becomes the simplified contract")
-    void osmGeoJsonMapsNativeFields() {
+    void osmGeoJsonMapsNativeFields() throws Exception {
         List<OpenPlaceRecord> records =
                 new OsmExtractAdapter("classpath:opendata/osm-native.geojson").readAll();
 
@@ -39,6 +39,17 @@ class NativeOpenDataAdapterTest {
         assertEquals("museum", records.get(0).getCategory());
         assertTrue(records.get(0).isChain());
         assertEquals("d201", records.get(0).getTripadvisorLocationId());
+        java.nio.file.Path polygon = java.nio.file.Files.createTempFile("osm-poly-", ".geojson");
+        java.nio.file.Files.writeString(
+                polygon,
+                "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"id\":\"way/9\","
+                        + "\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[-50.88,-29.38],[-50.87,-29.38],[-50.87,-29.37],[-50.88,-29.37],[-50.88,-29.38]]]},"
+                        + "\"properties\":{\"name\":\"Poly Park\",\"tourism\":\"attraction\"}}]}");
+        List<OpenPlaceRecord> polygons = new OsmExtractAdapter(polygon.toString()).readAll();
+        assertEquals(1, polygons.size());
+        assertEquals(-29.376, polygons.get(0).getLatitude(), 0.002);
+        assertEquals(-50.876, polygons.get(0).getLongitude(), 0.002);
+        java.nio.file.Files.deleteIfExists(polygon);
     }
 
     @Test
@@ -63,6 +74,11 @@ class NativeOpenDataAdapterTest {
         assertEquals("cad-native-1", records.get(0).getExternalId());
         assertEquals("Pousada CSV", records.get(0).getName());
         assertFalse(records.get(0).isChain());
+        String[] quoted =
+                CadasturAdapter.splitCsv(
+                        "cad-2,\"Pousada, Centro\",-29.3,-50.8,lodging,\"Rua A, 10\"");
+        assertEquals("Pousada, Centro", quoted[1]);
+        assertEquals("Rua A, 10", quoted[5]);
     }
 
     @Test

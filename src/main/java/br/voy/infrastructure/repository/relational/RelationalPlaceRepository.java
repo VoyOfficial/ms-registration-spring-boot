@@ -332,8 +332,34 @@ public class RelationalPlaceRepository implements PlaceRepository {
 
     @Override
     public List<Place> findResolvablePlacesWithoutPhotos() {
+        return toListWithoutPhotos(placeJpaRepository.findResolvable());
+    }
+
+    @Override
+    public List<Place> findResolvablePlacesWithoutPhotosMissingDestination() {
+        return toListWithoutPhotos(placeJpaRepository.findResolvableMissingDestination());
+    }
+
+    @Override
+    public List<Place> findResolvablePlacesWithoutPhotosByDestinationId(Long destinationId) {
+        if (destinationId == null) {
+            return List.of();
+        }
+        return toListWithoutPhotos(placeJpaRepository.findResolvableByDestinationId(destinationId));
+    }
+
+    @Override
+    public List<Place> findResolvablePlacesWithoutPhotosNear(
+            double latitude, double longitude, int radiusMeters) {
+        double delta = radiusMeters / 111_320d;
+        return toListWithoutPhotos(
+                placeJpaRepository.findResolvableNear(
+                        latitude - delta, latitude + delta, longitude - delta, longitude + delta));
+    }
+
+    private List<Place> toListWithoutPhotos(List<PlaceModel> models) {
         List<Place> places = new ArrayList<>();
-        for (PlaceModel model : placeJpaRepository.findResolvable()) {
+        for (PlaceModel model : models) {
             places.add(model.toListDomain());
         }
         return places;

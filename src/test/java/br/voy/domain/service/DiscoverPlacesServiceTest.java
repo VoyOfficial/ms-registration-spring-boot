@@ -143,6 +143,34 @@ class DiscoverPlacesServiceTest {
     }
 
     @Test
+    @DisplayName("A nextPageToken returns the following discover page")
+    void nextPageTokenReturnsSecondPage() {
+        List<Place> all = places(25);
+        when(placeRepository.findNearbyPlacesByCoordinates(-29.37, -50.87, 10000)).thenReturn(all);
+        when(placeRepository.findPlacesByIds(org.mockito.ArgumentMatchers.anyList()))
+                .thenAnswer(
+                        invocation -> {
+                            List<Long> ids = invocation.getArgument(0);
+                            List<Place> found = new ArrayList<>();
+                            for (Place place : all) {
+                                if (ids.contains(place.getId())) {
+                                    found.add(place);
+                                }
+                            }
+                            return found;
+                        });
+
+        var first = service.discover(new Coordinates(-29.37, -50.87), null, null, null);
+        var second =
+                service.discover(
+                        new Coordinates(-29.37, -50.87), null, null, first.getNextTokenPage());
+
+        assertEquals(20, first.getPlaces().size());
+        assertEquals(5, second.getPlaces().size());
+        assertNull(second.getNextTokenPage());
+    }
+
+    @Test
     @DisplayName("Observation order reads hotspot from JSON even with spaces")
     void hotspotJsonWithSpacesSortsObservation() {
         Place low =

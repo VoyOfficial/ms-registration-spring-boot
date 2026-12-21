@@ -62,6 +62,22 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
     List<PlaceModel> findResolvable();
 
     @Query(
+            "SELECT p FROM PlaceModel p WHERE p.mergedIntoId IS NULL AND (p.visibility IS NULL OR p.visibility <> 'PENDING_REVIEW') AND p.destinationId = :destinationId")
+    List<PlaceModel> findResolvableByDestinationId(@Param("destinationId") Long destinationId);
+
+    @Query(
+            "SELECT p FROM PlaceModel p WHERE p.mergedIntoId IS NULL AND (p.visibility IS NULL OR p.visibility <> 'PENDING_REVIEW') AND p.destinationId IS NULL")
+    List<PlaceModel> findResolvableMissingDestination();
+
+    @Query(
+            "SELECT p FROM PlaceModel p WHERE p.mergedIntoId IS NULL AND (p.visibility IS NULL OR p.visibility <> 'PENDING_REVIEW') AND p.latitude BETWEEN :minLat AND :maxLat AND p.longitude BETWEEN :minLon AND :maxLon")
+    List<PlaceModel> findResolvableNear(
+            @Param("minLat") double minLat,
+            @Param("maxLat") double maxLat,
+            @Param("minLon") double minLon,
+            @Param("maxLon") double maxLon);
+
+    @Query(
             "SELECT p FROM PlaceModel p WHERE p.googlePlaceId IS NOT NULL AND (p.googleExpiresAt IS NULL OR p.googleExpiresAt < :now)")
     List<PlaceModel> findExpiredGoogle(@Param("now") LocalDateTime now);
 

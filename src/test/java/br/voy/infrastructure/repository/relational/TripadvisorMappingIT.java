@@ -170,9 +170,6 @@ class TripadvisorMappingIT {
                 destination(), new br.voy.domain.entity.Coordinates(-29.378, -50.876), 1000, null);
         verify(tripadvisorPort, never()).scoreOnly(any());
 
-        jdbcTemplate.update(
-                "UPDATE registration.place SET google_place_id = 'ChIJ-lago' WHERE id = ?",
-                placeId);
         when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
                 .thenReturn(
                         new NearbyPlaces(

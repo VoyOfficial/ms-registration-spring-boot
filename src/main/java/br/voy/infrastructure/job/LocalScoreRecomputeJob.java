@@ -48,7 +48,7 @@ public class LocalScoreRecomputeJob {
     public int run() {
         int updated = 0;
         List<TouristHotspot> hotspots = touristHotspotRepository.findAll();
-        List<Place> places = placeRepository.findResolvablePlaces();
+        List<Place> places = placeRepository.findResolvablePlacesWithoutPhotos();
         for (Place place : places) {
             LocalScoreCalculator.Signals signals = localPlaceSignals.signals(place, hotspots);
             LocalScoreCalculator.LocalScoreResult result = localScoreCalculator.calculate(signals);

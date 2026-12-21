@@ -62,12 +62,17 @@ class PlaceSourceLinkMigrationTest {
 
             MigrationSupport.execute(
                     connection,
-                    "INSERT INTO registration.place_source_link (place_id, source, external_id) "
-                            + "VALUES ("
+                    "INSERT INTO registration.place_tripadvisor_mapping "
+                            + "(place_id, tripadvisor_location_id, origin) VALUES ("
                             + placeId
-                            + ", 'TRIPADVISOR', 'd123456')");
+                            + ", 'd123456', 'OSM')");
             assertEquals(
                     1,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_tripadvisor_mapping WHERE tripadvisor_location_id = 'd123456'"));
+            assertEquals(
+                    0,
                     count(
                             connection,
                             "SELECT COUNT(*) FROM registration.place_source_link WHERE source = 'TRIPADVISOR'"));

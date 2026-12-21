@@ -3,6 +3,7 @@ package br.voy.application.advice;
 import br.voy.application.controller.response.DefaultResponse;
 import br.voy.domain.exception.CityDifferentPlaceRecommendationException;
 import br.voy.domain.exception.CuratorPlaceDuplicateException;
+import br.voy.domain.exception.CuratorPlaceSourceInvalidException;
 import br.voy.domain.exception.DedupAlreadyResolvedException;
 import br.voy.domain.exception.DedupCandidateNotFoundException;
 import br.voy.domain.exception.DedupDecisionInvalidException;
@@ -615,6 +616,13 @@ public class ExceptionHandlerAdvice {
                 HttpStatus.UNPROCESSABLE_ENTITY,
                 "Unprocessable",
                 InvalidDiscoverPaginationTokenException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(CuratorPlaceSourceInvalidException.class)
+    public ResponseEntity<StandardError> invalidCuratorSource(
+            CuratorPlaceSourceInvalidException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request, HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable", exception.getMessage());
     }
 
     @ExceptionHandler(CuratorPlaceDuplicateException.class)

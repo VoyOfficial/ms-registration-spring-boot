@@ -3,11 +3,13 @@ package br.voy.domain.service;
 import br.voy.domain.entity.DedupBand;
 import br.voy.domain.entity.DedupCandidate;
 import br.voy.domain.entity.DedupState;
+import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.MergeResult;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceSourceLink;
 import br.voy.domain.entity.PlaceVisibility;
 import br.voy.domain.repository.DedupCandidateRepository;
+import br.voy.domain.repository.DestinationRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.PlaceSourceLinkRepository;
 import br.voy.domain.utils.GeoCalculator;
@@ -32,6 +34,9 @@ public class EntityResolutionService {
     private final PlaceRepository placeRepository;
     private final PlaceSourceLinkRepository linkRepository;
     private final DedupCandidateRepository dedupCandidateRepository;
+
+    @Autowired(required = false)
+    private DestinationRepository destinationRepository;
 
     public EntityResolutionService() {
         this(null, null, null, 0.85d, 0.65d, 0.50d, 0.35d, 0.15d);
@@ -135,14 +140,38 @@ public class EntityResolutionService {
 
     @Transactional
     public int resolveOutstanding() {
-        List<Place> places = placeRepository.findResolvablePlacesWithoutPhotos();
         int applied = 0;
-        for (int left = 0; left < places.size(); left++) {
-            for (int right = left + 1; right < places.size(); right++) {
-                if (!sameDedupNeighborhood(places.get(left), places.get(right))) {
+        if (destinationRepository != null) {
+            for (Destination destination : destinationRepository.findAll()) {
+                applied +=
+                        pairPlaces(
+                                placeRepository.findResolvablePlacesWithoutPhotosByDestinationId(
+                                        destination.getId()));
+            }
+            applied +=
+                    pairPlaces(
+                            placeRepository.findResolvablePlacesWithoutPhotosMissingDestination());
+            return applied;
+        }
+        return pairPlaces(placeRepository.findResolvablePlacesWithoutPhotos());
+    }
+
+    private int pairPlaces(List<Place> places) {
+        int applied = 0;
+        for (Place current : places) {
+            List<Place> candidates =
+                    placeRepository.findResolvablePlacesWithoutPhotosNear(
+                            current.getLatitude(), current.getLongitude(), 500);
+            for (Place other : candidates) {
+                if (other.getId() == null
+                        || current.getId() == null
+                        || other.getId() <= current.getId()) {
                     continue;
                 }
-                if (persistPair(places.get(left), places.get(right), null)) {
+                if (!sameDedupNeighborhood(current, other)) {
+                    continue;
+                }
+                if (persistPair(current, other, null)) {
                     applied++;
                 }
             }
@@ -157,7 +186,9 @@ public class EntityResolutionService {
         }
         Place best = null;
         double bestScore = -1d;
-        for (Place other : placeRepository.findResolvablePlacesWithoutPhotos()) {
+        for (Place other :
+                placeRepository.findResolvablePlacesWithoutPhotosNear(
+                        incoming.getLatitude(), incoming.getLongitude(), 500)) {
             if (!sameDedupNeighborhood(incoming, other)) {
                 continue;
             }

@@ -80,6 +80,20 @@ class CuratorPlaceJwtAuthenticationTest {
     }
 
     @Test
+    @DisplayName("An unknown source prefix returns 422")
+    void unknownSourceIsUnprocessable() throws Exception {
+        Long userId = insertCurator("Caio", "54000000000013", "12345678913");
+
+        mockMvc.perform(
+                        post("/v1/curators/places")
+                                .header("X-User-Token", jwt(userId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Jwt Cafe\",\"latitude\":-29.34,\"longitude\":-50.83,\"verdict\":\"LOCAL\",\"note\":\"family\",\"externalId\":\"NOT_A_SOURCE:1\"}"))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
     @DisplayName("A call without a user token is unauthorized")
     void missingTokenIsUnauthorized() throws Exception {
         mockMvc.perform(

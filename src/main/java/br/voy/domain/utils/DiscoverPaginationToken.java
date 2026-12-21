@@ -7,13 +7,11 @@ import com.fasterxml.jackson.annotation.PropertyAccessor;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Base64;
-import java.util.List;
 
 public final class DiscoverPaginationToken {
 
-    static final int VERSION = 1;
+    static final int VERSION = 2;
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -28,7 +26,7 @@ public final class DiscoverPaginationToken {
     public record State(
             NearbyPaginationToken.QueryBinding binding,
             int offset,
-            List<Long> snapshotPlaceIds,
+            String snapshotKey,
             long expiresAtEpochMillis) {}
 
     public static String encode(State state) {
@@ -39,8 +37,7 @@ public final class DiscoverPaginationToken {
         payload.radiusMeters = state.binding().radiusMeters();
         payload.placeType = state.binding().placeType();
         payload.offset = state.offset();
-        payload.snapshotPlaceIds =
-                state.snapshotPlaceIds() == null ? List.of() : state.snapshotPlaceIds();
+        payload.snapshotKey = state.snapshotKey();
         payload.expiresAtEpochMillis = state.expiresAtEpochMillis();
         try {
             String json = JSON.writeValueAsString(payload);
@@ -84,10 +81,9 @@ public final class DiscoverPaginationToken {
         if (payload.expiresAtEpochMillis <= nowEpochMillis) {
             throw new InvalidDiscoverPaginationTokenException("expired");
         }
-        List<Long> snapshot =
-                payload.snapshotPlaceIds == null
-                        ? List.of()
-                        : List.copyOf(payload.snapshotPlaceIds);
+        if (payload.snapshotKey == null || payload.snapshotKey.isBlank()) {
+            throw new InvalidDiscoverPaginationTokenException("missing snapshot");
+        }
         return new State(
                 new NearbyPaginationToken.QueryBinding(
                         payload.latitudeE4,
@@ -95,7 +91,7 @@ public final class DiscoverPaginationToken {
                         payload.radiusMeters,
                         payload.placeType == null ? "" : payload.placeType),
                 payload.offset,
-                snapshot,
+                payload.snapshotKey,
                 payload.expiresAtEpochMillis);
     }
 
@@ -111,7 +107,7 @@ public final class DiscoverPaginationToken {
         int radiusMeters;
         String placeType;
         int offset;
-        List<Long> snapshotPlaceIds = new ArrayList<>();
+        String snapshotKey;
         long expiresAtEpochMillis;
     }
 }

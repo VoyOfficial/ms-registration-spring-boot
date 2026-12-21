@@ -103,7 +103,8 @@ class NearbyV2HttpPostgresTest {
         mockMvc.perform(
                         get("/v1/places/discover")
                                 .param("latitude", "-29.378")
-                                .param("longitude", "-50.875"))
+                                .param("longitude", "-50.875")
+                                .param("radius", "800"))
                 .andExpect(status().isOk())
                 .andExpect(
                         jsonPath("$.places[*].name")
@@ -228,6 +229,66 @@ class NearbyV2HttpPostgresTest {
     }
 
     @Test
+    @DisplayName("Unscored last-resort rows keep Tripadvisor score order after the combined sort")
+    void tripadvisorScoreOrdersLastResortRows() throws Exception {
+        long highId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place "
+                                + "(name, address, latitude, longitude, origin, visibility, destination_id) "
+                                + "VALUES ('Ta High', 'Rua', -29.420, -50.920, 'OSM', 'PUBLISHED', "
+                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                        Long.class);
+        long lowId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place "
+                                + "(name, address, latitude, longitude, origin, visibility, destination_id) "
+                                + "VALUES ('Ta Low', 'Rua', -29.4202, -50.9202, 'OSM', 'PUBLISHED', "
+                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                        Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place_tripadvisor_mapping (place_id, tripadvisor_location_id, origin) VALUES (?, 'dHigh', 'OSM')",
+                highId);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place_tripadvisor_mapping (place_id, tripadvisor_location_id, origin) VALUES (?, 'dLow', 'OSM')",
+                lowId);
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Ta Low")
+                                                .googlePlaceId("ChIJ-ta-low")
+                                                .latitude(-29.4202)
+                                                .longitude(-50.9202)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build(),
+                                        Place.builder()
+                                                .name("Ta High")
+                                                .googlePlaceId("ChIJ-ta-high")
+                                                .latitude(-29.420)
+                                                .longitude(-50.920)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+        when(tripadvisorPort.scoreOnly("dHigh")).thenReturn(java.util.Optional.of(4.9));
+        when(tripadvisorPort.scoreOnly("dLow")).thenReturn(java.util.Optional.of(3.1));
+
+        MvcResult result =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.420")
+                                        .param("longitude", "-50.920")
+                                        .param("radius", "200"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String body = result.getResponse().getContentAsString();
+        assertTrue(body.indexOf("Ta High") < body.indexOf("Ta Low"));
+        assertTrue(body.contains("4.9"));
+    }
+
+    @Test
     @DisplayName("Discover nextPageToken is bound to the original query")
     void discoverTokenBoundToQuery() throws Exception {
         for (int i = 0; i < 21; i++) {
@@ -260,6 +321,104 @@ class NearbyV2HttpPostgresTest {
                                 .param("radius", "2000")
                                 .param("nextPageToken", token))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Hiding a place between discover pages does not skip or repeat later ids")
+    void hiddenPlaceBetweenPagesDoesNotSkip() throws Exception {
+        List<Long> ids = new java.util.ArrayList<>();
+        for (int i = 0; i < 25; i++) {
+            ids.add(
+                    insertPlace(
+                            "Frozen " + i,
+                            -29.330 - (i * 0.0001),
+                            -50.830,
+                            true,
+                            false,
+                            0.95 - (i * 0.001)));
+        }
+        MvcResult first =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.330")
+                                        .param("longitude", "-50.830")
+                                        .param("radius", "3000"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        var firstJson =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(first.getResponse().getContentAsString());
+        String token = firstJson.path("nextPageToken").asText();
+        Long hiddenId = firstJson.path("places").path(0).path("id").asLong();
+        jdbcTemplate.update(
+                "UPDATE registration.place SET visibility = 'PENDING_REVIEW' WHERE id = ?",
+                hiddenId);
+        MvcResult second =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.330")
+                                        .param("longitude", "-50.830")
+                                        .param("radius", "3000")
+                                        .param("nextPageToken", token))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        var secondJson =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(second.getResponse().getContentAsString());
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (var node : firstJson.path("places")) {
+            seen.add(node.path("id").asLong());
+        }
+        for (var node : secondJson.path("places")) {
+            long id = node.path("id").asLong();
+            assertTrue(seen.add(id));
+        }
+        assertEquals(25, seen.size());
+    }
+
+    @Test
+    @DisplayName("Fallback reuses an OSM row whose stored name was clipped to 50 characters")
+    void fallbackMatchesClippedLongName() throws Exception {
+        String longName = "Pousada Recanto das Hortensias no Vale Encantado Gramado";
+        String clipped = longName.substring(0, 50);
+        long osmId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place "
+                                + "(name, address, latitude, longitude, origin, visibility, destination_id) "
+                                + "VALUES (?, 'Rua', -29.441, -50.941, 'OSM', 'PUBLISHED', "
+                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                        Long.class,
+                        clipped);
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name(longName)
+                                                .googlePlaceId("ChIJ-long-name")
+                                                .latitude(-29.441)
+                                                .longitude(-50.941)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.441")
+                                .param("longitude", "-50.941")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE name = ? OR google_place_id = 'ChIJ-long-name'",
+                        Integer.class,
+                        clipped));
+        assertEquals(
+                "OSM",
+                jdbcTemplate.queryForObject(
+                        "SELECT origin FROM registration.place WHERE id = ?", String.class, osmId));
     }
 
     @Test

@@ -170,11 +170,13 @@ public class PlacePersistService {
         if (incoming.getName() == null || incoming.getName().isBlank()) {
             return Optional.empty();
         }
-        List<Place> named = placeRepository.findPlacesByNameContaining(incoming.getName());
+        String clipped = PlaceRowDefaults.name(incoming.getName());
+        List<Place> named = placeRepository.findPlacesByNameContaining(clipped);
         if (named == null) {
             return Optional.empty();
         }
-        String wanted = PlaceNameNormalizer.normalize(incoming.getName());
+        String wanted = PlaceNameNormalizer.normalize(clipped);
+        String incomingNormalized = PlaceNameNormalizer.normalize(incoming.getName());
         for (Place candidate : named) {
             if (candidate.getMergedIntoId() != null) {
                 continue;
@@ -182,7 +184,10 @@ public class PlacePersistService {
             if (candidate.getOrigin() == PlaceOrigin.GOOGLE) {
                 continue;
             }
-            if (!wanted.equals(PlaceNameNormalizer.normalize(candidate.getName()))) {
+            String candidateNormalized = PlaceNameNormalizer.normalize(candidate.getName());
+            if (!wanted.equals(candidateNormalized)
+                    && !incomingNormalized.startsWith(candidateNormalized)
+                    && !candidateNormalized.startsWith(wanted)) {
                 continue;
             }
             double kilometers =

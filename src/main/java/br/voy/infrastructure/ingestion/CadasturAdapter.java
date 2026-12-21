@@ -45,7 +45,7 @@ public class CadasturAdapter extends FileOpenDataAdapter {
             if (lines[i].isBlank()) {
                 continue;
             }
-            String[] cells = lines[i].split(",", -1);
+            String[] cells = splitCsv(lines[i]);
             String externalId = cell(cells, header, "id", "externalid", "codigo");
             String name = cell(cells, header, "nome", "name");
             String lat = cell(cells, header, "latitude", "lat");
@@ -70,7 +70,7 @@ public class CadasturAdapter extends FileOpenDataAdapter {
 
     private static Map<String, Integer> header(String line) {
         Map<String, Integer> header = new HashMap<>();
-        String[] cells = line.split(",", -1);
+        String[] cells = splitCsv(line);
         for (int i = 0; i < cells.length; i++) {
             header.put(cells[i].trim().toLowerCase(Locale.ROOT), i);
         }
@@ -92,5 +92,35 @@ public class CadasturAdapter extends FileOpenDataAdapter {
 
     private static String orEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    static String[] splitCsv(String line) {
+        List<String> cells = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (quoted) {
+                if (ch == '"') {
+                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                        current.append('"');
+                        i++;
+                    } else {
+                        quoted = false;
+                    }
+                } else {
+                    current.append(ch);
+                }
+            } else if (ch == '"') {
+                quoted = true;
+            } else if (ch == ',') {
+                cells.add(current.toString());
+                current.setLength(0);
+            } else {
+                current.append(ch);
+            }
+        }
+        cells.add(current.toString());
+        return cells.toArray(String[]::new);
     }
 }

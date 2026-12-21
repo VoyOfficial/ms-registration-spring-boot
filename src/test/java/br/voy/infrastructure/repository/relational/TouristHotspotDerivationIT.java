@@ -123,12 +123,12 @@ class TouristHotspotDerivationIT {
         var cluster =
                 jdbcTemplate.queryForMap(
                         "SELECT name, latitude, longitude, radius_meters, weight FROM registration.tourist_hotspot "
-                                + "WHERE destination_id = ? AND source = 'OSM_DERIVED' AND name IN ('Parque A', 'Parque B')",
+                                + "WHERE destination_id = ? AND source = 'OSM_DERIVED' AND name = 'Parque B'",
                         destinationId);
+        assertEquals("Parque B", cluster.get("name"));
         assertEquals(-29.3781, ((Number) cluster.get("latitude")).doubleValue(), 0.0002);
         assertEquals(-50.87605, ((Number) cluster.get("longitude")).doubleValue(), 0.0002);
-        int radius = ((Number) cluster.get("radius_meters")).intValue();
-        assertTrue(radius >= 300 && radius <= 1000);
+        assertEquals(300, ((Number) cluster.get("radius_meters")).intValue());
         assertEquals(0.4d, ((Number) cluster.get("weight")).doubleValue(), 0.001);
         var isolated =
                 jdbcTemplate.queryForMap(

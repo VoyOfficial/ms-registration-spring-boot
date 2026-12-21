@@ -1,6 +1,5 @@
 package br.voy.domain.service;
 
-/** Values required by {@code registration.place} since V7. */
 public final class PlaceRowDefaults {
 
     static final int NAME_LIMIT = 50;
@@ -12,7 +11,6 @@ public final class PlaceRowDefaults {
         return clip(name == null ? "" : name, NAME_LIMIT);
     }
 
-    /** V1 stores a missing address as an empty string, never NULL. */
     public static String address(String address) {
         return clip(address == null ? "" : address, ADDRESS_LIMIT);
     }

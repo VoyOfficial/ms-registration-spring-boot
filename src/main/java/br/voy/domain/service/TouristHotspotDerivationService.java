@@ -69,10 +69,8 @@ public class TouristHotspotDerivationService {
 
     private List<Place> tourismPlaces(Long destinationId) {
         List<Place> matched = new ArrayList<>();
-        for (Place place : placeRepository.findResolvablePlacesWithoutPhotos()) {
-            if (!destinationId.equals(place.getDestinationId())) {
-                continue;
-            }
+        for (Place place :
+                placeRepository.findResolvablePlacesWithoutPhotosByDestinationId(destinationId)) {
             if (place.getOrigin() != PlaceOrigin.OSM) {
                 continue;
             }

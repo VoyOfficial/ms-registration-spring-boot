@@ -43,11 +43,16 @@ public class ListCuratedPlacesService implements ListCuratedPlacesUseCase {
     @Override
     public List<Place> listMine() {
         Curator curator = requireActiveCurator();
-        List<Place> places = new ArrayList<>();
+        List<Long> ids = new ArrayList<>();
         for (PlaceCuration curation : curationRepository.findByCuratorId(curator.getId())) {
-            placeRepository.findPlaceById(curation.getPlaceId()).ifPresent(places::add);
+            if (curation.getPlaceId() != null) {
+                ids.add(curation.getPlaceId());
+            }
         }
-        return places;
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return placeRepository.findPlacesByIds(ids);
     }
 
     private Curator requireActiveCurator() {
