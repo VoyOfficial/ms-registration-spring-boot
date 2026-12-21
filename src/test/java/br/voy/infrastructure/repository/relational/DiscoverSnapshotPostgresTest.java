@@ -66,6 +66,19 @@ class DiscoverSnapshotPostgresTest {
         }
         NearbyPlaces first =
                 discoverPlacesService.discover(new Coordinates(-29.340, -50.840), 2000, null, null);
+        String storedIds =
+                jdbcTemplate.queryForObject(
+                        "SELECT place_ids FROM registration.discover_snapshot", String.class);
+        java.util.Set<String> stored =
+                new java.util.HashSet<>(java.util.List.of(storedIds.split(",")));
+        java.util.List<Long> snapIds =
+                jdbcTemplate.queryForList(
+                        "SELECT id FROM registration.place WHERE name LIKE 'Snap %'", Long.class);
+        assertEquals(21, snapIds.size());
+        assertTrue(stored.size() > 20);
+        for (Long id : snapIds) {
+            assertTrue(stored.contains(String.valueOf(id)));
+        }
         DiscoverPlacesService restarted =
                 new DiscoverPlacesService(
                         placeRepository,
@@ -220,5 +233,46 @@ class DiscoverSnapshotPostgresTest {
         assertEquals(501, seen.size());
         assertTrue(pages >= 26);
         assertTrue(seen.containsAll(ids));
+        String storedIds =
+                jdbcTemplate.queryForObject(
+                        "SELECT place_ids FROM registration.discover_snapshot", String.class);
+        java.util.Set<String> stored =
+                new java.util.HashSet<>(java.util.List.of(storedIds.split(",")));
+        assertTrue(stored.size() >= 501);
+        for (Long id : ids) {
+            assertTrue(stored.contains(String.valueOf(id)));
+        }
+    }
+
+    @Test
+    @DisplayName("Snapshot put waits for pg_advisory_xact_lock")
+    void putWaitsForAdvisoryLock() throws Exception {
+        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
+        try (java.sql.Connection holder =
+                java.sql.DriverManager.getConnection(
+                        NearbyV2PostgresSupport.jdbcUrl(),
+                        NearbyV2PostgresSupport.username(),
+                        NearbyV2PostgresSupport.password())) {
+            holder.setAutoCommit(false);
+            try (var statement = holder.prepareStatement("SELECT pg_advisory_xact_lock(?)")) {
+                statement.setLong(1, JdbcDiscoverSnapshotAdapter.SNAPSHOT_LOCK_KEY);
+                statement.execute();
+            }
+            java.util.concurrent.ExecutorService pool =
+                    java.util.concurrent.Executors.newSingleThreadExecutor();
+            java.util.concurrent.Future<java.util.Optional<String>> pending =
+                    pool.submit(
+                            () ->
+                                    snapshotAdapter.put(
+                                            List.of(1L),
+                                            List.of(),
+                                            System.currentTimeMillis() + 60_000L));
+            Thread.sleep(400L);
+            assertFalse(pending.isDone());
+            holder.commit();
+            assertTrue(pending.get(5, java.util.concurrent.TimeUnit.SECONDS).isPresent());
+            pool.shutdownNow();
+        }
+        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
     }
 }

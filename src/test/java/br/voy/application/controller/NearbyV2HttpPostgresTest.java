@@ -394,6 +394,37 @@ class NearbyV2HttpPostgresTest {
     }
 
     @Test
+    @DisplayName("A full snapshot cap still serves a complete first page")
+    void snapshotCapAllowsCompleteFirstPage() throws Exception {
+        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
+        for (int i = 0; i < br.voy.domain.ports.DiscoverSnapshotPort.MAX_SNAPSHOTS; i++) {
+            jdbcTemplate.update(
+                    "INSERT INTO registration.discover_snapshot (id, place_ids, last_resort_ids, expires_at) VALUES (?, '1', '', NOW() + INTERVAL '1 hour')",
+                    "full-" + i);
+        }
+        for (int i = 0; i < 20; i++) {
+            insertPlace("Cap Complete " + i, -29.180 - (i * 0.0001), -50.680, true, false, 0.9);
+        }
+        MvcResult page =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.180")
+                                        .param("longitude", "-50.680")
+                                        .param("radius", "800"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.places.length()").value(20))
+                        .andReturn();
+        String nextPageToken =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(page.getResponse().getContentAsString())
+                        .path("nextPageToken")
+                        .asText();
+        assertTrue(
+                nextPageToken == null || nextPageToken.isBlank() || "null".equals(nextPageToken));
+        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
+    }
+
+    @Test
     @DisplayName("A V1 GOOGLE base row is not lastResort on discover pages")
     void v1GoogleRowIsNotLastResort() throws Exception {
         for (int i = 0; i < 21; i++) {
