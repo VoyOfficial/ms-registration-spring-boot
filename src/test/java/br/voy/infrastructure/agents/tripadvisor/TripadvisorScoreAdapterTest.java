@@ -31,9 +31,15 @@ class TripadvisorScoreAdapterTest {
     @DisplayName("The adapter reads a Tripadvisor rating and the fallback only displays it")
     void scoreIsDisplayedAndNotPersisted() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
+        java.util.concurrent.atomic.AtomicReference<String> header =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<String> query =
+                new java.util.concurrent.atomic.AtomicReference<>();
         server.createContext(
                 "/dHigh/details",
                 exchange -> {
+                    header.set(exchange.getRequestHeaders().getFirst("key"));
+                    query.set(exchange.getRequestURI().getQuery());
                     byte[] body = "{\"rating\":4.8}".getBytes(StandardCharsets.UTF_8);
                     exchange.sendResponseHeaders(200, body.length);
                     exchange.getResponseBody().write(body);
@@ -55,12 +61,13 @@ class TripadvisorScoreAdapterTest {
                             new TripadvisorApiClient(
                                     "test-key", base, java.net.http.HttpClient.newHttpClient()));
             assertEquals(4.8, adapter.scoreOnly("dHigh").orElseThrow());
+            assertEquals("test-key", header.get());
+            org.junit.jupiter.api.Assertions.assertNull(query.get());
             assertEquals(
-                    "http://example/d1/details?key=***",
-                    TripadvisorApiClient.maskedDetailsUrl("http://example", "d1", "secret-key"));
+                    "http://example/d1/details",
+                    TripadvisorApiClient.detailsUrl("http://example", "d1"));
             org.junit.jupiter.api.Assertions.assertFalse(
-                    TripadvisorApiClient.maskedDetailsUrl("http://example", "d1", "secret-key")
-                            .contains("secret-key"));
+                    TripadvisorApiClient.detailsUrl("http://example", "d1").contains("key="));
 
             AtomicReference<Place> saved = new AtomicReference<>();
             java.util.concurrent.atomic.AtomicLong ids =
@@ -123,7 +130,7 @@ class TripadvisorScoreAdapterTest {
                             adapter,
                             quota,
                             persist,
-                            null,
+                            new br.voy.testsupport.EmptyPlaceSourceLinkRepository(),
                             new br.voy.domain.repository.TripadvisorMappingRepository() {
                                 @Override
                                 public br.voy.domain.entity.TripadvisorMapping save(
@@ -146,6 +153,7 @@ class TripadvisorScoreAdapterTest {
                                                     .build());
                                 }
                             },
+                            new br.voy.testsupport.MapPlaceRepository(),
                             new HardExclusionPolicy(),
                             new DestinationQuotaCalculator(),
                             2000,

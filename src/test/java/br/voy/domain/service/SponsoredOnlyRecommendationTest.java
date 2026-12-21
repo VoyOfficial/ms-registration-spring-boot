@@ -106,9 +106,9 @@ class SponsoredOnlyRecommendationTest {
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(List.of(seed));
-        when(destinationRepository.findById(9L))
+        when(destinationRepository.findAll())
                 .thenReturn(
-                        Optional.of(
+                        List.of(
                                 Destination.builder()
                                         .id(9L)
                                         .coverageVerifiedAt(LocalDateTime.now())
@@ -166,9 +166,9 @@ class SponsoredOnlyRecommendationTest {
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(List.of(seed));
-        when(destinationRepository.findById(9L))
+        when(destinationRepository.findAll())
                 .thenReturn(
-                        Optional.of(
+                        List.of(
                                 Destination.builder()
                                         .id(9L)
                                         .coverageVerifiedAt(LocalDateTime.now())

@@ -54,13 +54,15 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
     List<PlaceModel> findByNameContainingIgnoreCase(String name);
 
     @Query(
-            "SELECT p FROM PlaceModel p WHERE p.localScore > :minScore AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') AND p.mergedIntoId IS NULL")
+            "SELECT p FROM PlaceModel p WHERE p.localScore > :minScore AND p.local = true AND (p.permanentlyClosed IS NULL OR p.permanentlyClosed = false) AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') AND p.mergedIntoId IS NULL")
     List<PlaceModel> findByLocalScoreGreaterThan(@Param("minScore") BigDecimal minScore);
 
     @Query(
             value =
                     "SELECT * FROM registration.place p "
                             + "WHERE p.local_score > :minScore "
+                            + "AND p.is_local = true "
+                            + "AND (p.permanently_closed IS NULL OR p.permanently_closed = false) "
                             + "AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') "
                             + "AND p.merged_into_id IS NULL "
                             + "AND p.latitude != 0 AND p.longitude != 0 "

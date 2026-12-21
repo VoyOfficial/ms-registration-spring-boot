@@ -24,4 +24,8 @@ public interface GooglePlacesPort {
             Integer radiusMeters,
             String placeType,
             String nextPageToken);
+
+    default br.voy.domain.entity.PlacePhoto fetchListPhoto(String photoReference) {
+        return null;
+    }
 }

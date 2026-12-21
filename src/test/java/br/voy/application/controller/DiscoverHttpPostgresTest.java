@@ -682,6 +682,11 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                 .value(
                                         org.hamcrest.Matchers.not(
                                                 org.hamcrest.Matchers.hasItem("Off Type Cafe"))));
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-off-type'",
+                        Integer.class));
     }
 
     @Test

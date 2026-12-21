@@ -163,4 +163,34 @@ class GooglePlacesAdapterTest {
         org.junit.jupiter.api.Assertions.assertTrue(
                 nearby.getPlaces().get(0).isPermanentlyClosed());
     }
+
+    @Test
+    @DisplayName("Photo enrichment keeps permanentlyClosed")
+    void photoEnrichmentKeepsClosedFlag() {
+        Photo photo = new Photo();
+        photo.photoReference = "closed-ref";
+        PlacesSearchResult result = new PlacesSearchResult();
+        result.placeId = "closed-photo";
+        result.name = "Closed Photo";
+        result.geometry = new Geometry();
+        result.geometry.location = new LatLng(-29.38, -50.87);
+        result.businessStatus = "CLOSED_PERMANENTLY";
+        result.photos = new Photo[] {photo};
+        PlacesSearchResponse response = new PlacesSearchResponse();
+        response.results = new PlacesSearchResult[] {result};
+        when(placesApiClient.searchForNearbyPlaces(any(), any(), any(), any()))
+                .thenReturn(response);
+        when(placesApiClient.getPlacePhotos(any(), anyInt()))
+                .thenReturn(
+                        List.of(
+                                PlacePhoto.builder()
+                                        .photoReference("closed-ref")
+                                        .imageBase64("Y2xvc2Vk")
+                                        .build()));
+
+        var nearby = adapter.getNearbyPlaces(new Coordinates(-29.38, -50.87), 5000, "", null);
+        org.junit.jupiter.api.Assertions.assertTrue(
+                nearby.getPlaces().get(0).isPermanentlyClosed());
+        assertEquals("Y2xvc2Vk", nearby.getPlaces().get(0).getPhotos().get(0).getImageBase64());
+    }
 }

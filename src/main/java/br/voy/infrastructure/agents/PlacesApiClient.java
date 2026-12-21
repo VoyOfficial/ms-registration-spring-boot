@@ -64,11 +64,11 @@ public class PlacesApiClient {
         this.context =
                 new GeoApiContext.Builder()
                         .apiKey(apiKey)
-                        .connectTimeout(5, TimeUnit.SECONDS)
-                        .readTimeout(10, TimeUnit.SECONDS)
-                        .writeTimeout(10, TimeUnit.SECONDS)
-                        .retryTimeout(15, TimeUnit.SECONDS)
-                        .maxRetries(1)
+                        .connectTimeout(2, TimeUnit.SECONDS)
+                        .readTimeout(3, TimeUnit.SECONDS)
+                        .writeTimeout(3, TimeUnit.SECONDS)
+                        .retryTimeout(5, TimeUnit.SECONDS)
+                        .maxRetries(0)
                         .build();
         // Create thread pool for parallel photo downloads (20 threads to handle multiple places)
         this.photoDownloadExecutor = Executors.newFixedThreadPool(20);

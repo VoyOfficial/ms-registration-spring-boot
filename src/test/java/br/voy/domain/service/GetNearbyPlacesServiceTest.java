@@ -760,4 +760,30 @@ public class GetNearbyPlacesServiceTest {
                                 secondPage.getNextTokenPage(), System.currentTimeMillis())
                         .pendingGooglePlaceIds());
     }
+
+    @Test
+    @DisplayName("A typed V1 request keeps permanentlyClosed when the type is merged")
+    void typedRequestKeepsClosedFlag() {
+        Place closed =
+                Place.builder()
+                        .googlePlaceId("closed-typed")
+                        .name("Closed Typed")
+                        .latitude(LATITUDE)
+                        .longitude(LONGITUDE)
+                        .googleTypes("lodging")
+                        .permanentlyClosed(true)
+                        .origin(br.voy.domain.entity.PlaceOrigin.GOOGLE)
+                        .visibility(br.voy.domain.entity.PlaceVisibility.PUBLISHED)
+                        .build();
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(List.of());
+        when(googlePlacesPort.getNearbyPlaces(any(), any(), eq("cafe"), isNull()))
+                .thenReturn(new NearbyPlaces(List.of(closed), null));
+
+        var page =
+                service.getNearbyPlaces(new Coordinates(LATITUDE, LONGITUDE), 3000, "CAFE", null);
+
+        assertTrue(page.getPlaces().isEmpty());
+        verify(placePersistService, never()).saveIfAbsent(any());
+    }
 }

@@ -38,8 +38,12 @@ class GoogleFallbackServiceTest {
     @Mock private TripadvisorPort tripadvisorPort;
     @Mock private DestinationQuotaPort destinationQuotaPort;
     @Mock private PlacePersistService placePersistService;
-    @Mock private br.voy.domain.repository.PlaceSourceLinkRepository linkRepository;
-    @Mock private br.voy.domain.repository.TripadvisorMappingRepository mappingRepository;
+    private final br.voy.domain.repository.PlaceSourceLinkRepository linkRepository =
+            new br.voy.testsupport.EmptyPlaceSourceLinkRepository();
+    private final br.voy.domain.repository.TripadvisorMappingRepository mappingRepository =
+            org.mockito.Mockito.mock(br.voy.domain.repository.TripadvisorMappingRepository.class);
+    private final br.voy.domain.repository.PlaceRepository placeRepository =
+            new br.voy.testsupport.MapPlaceRepository();
 
     private GoogleFallbackService service;
 
@@ -53,10 +57,14 @@ class GoogleFallbackServiceTest {
                         placePersistService,
                         linkRepository,
                         mappingRepository,
+                        placeRepository,
                         new HardExclusionPolicy(),
                         new DestinationQuotaCalculator(),
                         200,
                         30);
+        org.mockito.Mockito.lenient()
+                .when(mappingRepository.findByPlaceId(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(Optional.empty());
     }
 
     @Test
@@ -85,7 +93,7 @@ class GoogleFallbackServiceTest {
                 .thenAnswer(
                         invocation ->
                                 ((Place) invocation.getArgument(0)).toBuilder().id(9L).build());
-        when(mappingRepository.findByPlaceId(9L)).thenReturn(Optional.empty());
+        org.mockito.Mockito.when(mappingRepository.findByPlaceId(9L)).thenReturn(Optional.empty());
 
         List<Place> saved =
                 service.supplement(destination(), new Coordinates(-29.37, -50.87), 10000, null);
@@ -178,7 +186,7 @@ class GoogleFallbackServiceTest {
                 .thenReturn(false);
         assertTrue(
                 service.supplement(destination(), new Coordinates(0d, 0d), 1000, null).isEmpty());
-        verify(googlePlacesPort, org.mockito.Mockito.times(4))
+        verify(googlePlacesPort, org.mockito.Mockito.times(3))
                 .getNearbyPlacesWithoutPhotos(
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
@@ -195,15 +203,10 @@ class GoogleFallbackServiceTest {
                         org.mockito.ArgumentMatchers.anyInt()))
                 .thenThrow(new IllegalStateException("quota"));
 
-        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any()))
-                .thenReturn(new NearbyPlaces(List.of(), null));
         assertTrue(
                 service.supplement(destination(), new Coordinates(-29.37, -50.87), 10000, null)
                         .isEmpty());
+        assertGoogleNeverCalled();
     }
 
     @Test
@@ -286,6 +289,53 @@ class GoogleFallbackServiceTest {
         assertEquals("Near", captor.getValue().getName());
         assertEquals("", captor.getValue().getAddress());
         assertEquals(4L, captor.getValue().getDestinationId());
+    }
+
+    @Test
+    @DisplayName("An off-type Google row is not stored")
+    void offTypeRowsAreNotPersisted() {
+        when(destinationQuotaPort.tryConsume(
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
+        Place cafe =
+                Place.builder()
+                        .name("Cafe")
+                        .googlePlaceId("ChIJ-cafe")
+                        .googleTypes("cafe")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.eq("restaurant"),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new NearbyPlaces(List.of(cafe), null));
+
+        assertTrue(
+                service.supplement(
+                                destination(), new Coordinates(-29.37, -50.87), 10000, "restaurant")
+                        .isEmpty());
+        verify(placePersistService, never())
+                .upsertPreservingOrigin(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    @DisplayName("An OSM-only type with no Google mapping never calls Google")
+    void osmOnlyTypeSkipsGoogle() {
+        assertTrue(
+                service.supplement(
+                                destination(), new Coordinates(-29.37, -50.87), 10000, "viewpoint")
+                        .isEmpty());
+        assertGoogleNeverCalled();
+        verify(destinationQuotaPort, never())
+                .tryConsume(
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt());
     }
 
     private static Destination destination() {

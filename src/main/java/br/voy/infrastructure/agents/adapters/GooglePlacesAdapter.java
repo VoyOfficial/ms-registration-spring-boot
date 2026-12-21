@@ -96,10 +96,7 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
         if (results == null || results.length == 0) {
             return List.of();
         }
-        return Arrays.stream(results)
-                .parallel()
-                .map(this::processPlaceResult)
-                .collect(Collectors.toList());
+        return Arrays.stream(results).map(this::processPlaceResult).collect(Collectors.toList());
     }
 
     private List<Place> mapResultsWithoutPhotos(PlacesSearchResult[] results) {
@@ -110,20 +107,23 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
     }
 
     private Place enrichPlaceWithPhotos(Place basePlace, List<PlacePhoto> photos) {
-        return Place.builder()
-                .googlePlaceId(basePlace.getGooglePlaceId())
-                .name(basePlace.getName())
-                .about(basePlace.getAbout())
-                .rating(basePlace.getRating())
-                .userRatingsTotal(basePlace.getUserRatingsTotal())
-                .address(basePlace.getAddress())
-                .principalPhoto(basePlace.getPrincipalPhoto())
-                .principalPhotoUrl(basePlace.getPrincipalPhotoUrl())
-                .googleTypes(basePlace.getGoogleTypes())
-                .latitude(basePlace.getLatitude())
-                .longitude(basePlace.getLongitude())
-                .photos(photos)
-                .build();
+        return basePlace.toBuilder().photos(photos).build();
+    }
+
+    @Override
+    public PlacePhoto fetchListPhoto(String photoReference) {
+        if (photoReference == null || photoReference.isBlank()) {
+            return null;
+        }
+        Photo photo = new Photo();
+        photo.photoReference = photoReference;
+        var photos =
+                placesApiClient.getPlacePhotos(
+                        new Photo[] {photo}, PlacesApiClient.LIST_PHOTO_MAX_WIDTH);
+        if (photos == null || photos.isEmpty()) {
+            return null;
+        }
+        return photos.get(0);
     }
 
     @Override

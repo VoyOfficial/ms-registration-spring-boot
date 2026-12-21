@@ -1,0 +1,320 @@
+package br.voy.application.controller;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import br.voy.domain.entity.Coordinates;
+import br.voy.domain.entity.Destination;
+import br.voy.domain.entity.NearbyPlaces;
+import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlacePhoto;
+import br.voy.domain.entity.PlaceVisibility;
+import br.voy.domain.repository.DestinationRepository;
+import br.voy.domain.service.DestinationQuotaCalculator;
+import br.voy.domain.service.GoogleFallbackService;
+import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
+
+    @Autowired private GoogleFallbackService googleFallbackService;
+    @Autowired private DestinationRepository destinationRepository;
+    @Autowired private DestinationQuotaCalculator quotaCalculator;
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        NearbyV2PostgresSupport.register(registry);
+    }
+
+    static {
+        NearbyV2PostgresSupport.recreateAndMigrate();
+    }
+
+    @Test
+    @DisplayName("An exhausted destination makes no Google call")
+    void exhaustedDestinationSkipsGoogle() throws Exception {
+        stampCoverage();
+        insertPlace("Local Exhausted", -29.401, -50.901, true, false, 0.7);
+        Destination destination = destination();
+        int limit = quotaCalculator.effectiveDailyLimit(destination, LocalDate.now());
+        setUsage(destination.getId(), limit);
+        stubGooglePlace("Should Not Persist", "ChIJ-exhausted", -29.401, -50.901);
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.401")
+                                .param("longitude", "-50.901")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Local Exhausted")));
+        verify(googlePlacesPort, never())
+                .getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any());
+        assertEquals(limit, usage(destination.getId()));
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-exhausted'",
+                        Integer.class));
+    }
+
+    @Test
+    @DisplayName("A successful fallback increments google_call_usage")
+    void successfulFallbackIncrementsUsage() throws Exception {
+        stampCoverage();
+        insertPlace("Local Increment", -29.411, -50.911, true, false, 0.7);
+        Destination destination = destination();
+        clearUsage(destination.getId());
+        stubGooglePlace("Google Increment", "ChIJ-increment", -29.411, -50.911);
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.411")
+                                .param("longitude", "-50.911")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        assertEquals(1, usage(destination.getId()));
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-increment'",
+                        Integer.class));
+    }
+
+    @Test
+    @DisplayName("Two concurrent supplements with one call left make exactly one Google call")
+    void concurrentSupplementUsesOneRemainingCall() throws Exception {
+        stampCoverage();
+        Destination destination = destination();
+        int limit = quotaCalculator.effectiveDailyLimit(destination, LocalDate.now());
+        setUsage(destination.getId(), limit - 1);
+        AtomicInteger googleCalls = new AtomicInteger();
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenAnswer(
+                        invocation -> {
+                            googleCalls.incrementAndGet();
+                            return new NearbyPlaces(
+                                    List.of(
+                                            Place.builder()
+                                                    .name("Race Place")
+                                                    .googlePlaceId("ChIJ-race-" + googleCalls.get())
+                                                    .latitude(-29.421)
+                                                    .longitude(-50.921)
+                                                    .visibility(PlaceVisibility.PUBLISHED)
+                                                    .build()),
+                                    null);
+                        });
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first =
+                    pool.submit(
+                            () -> {
+                                await(start);
+                                googleFallbackService.supplement(
+                                        destination, new Coordinates(-29.421, -50.921), 800, null);
+                            });
+            Future<?> second =
+                    pool.submit(
+                            () -> {
+                                await(start);
+                                googleFallbackService.supplement(
+                                        destination, new Coordinates(-29.421, -50.921), 800, null);
+                            });
+            start.countDown();
+            first.get();
+            second.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, googleCalls.get());
+        assertEquals(limit, usage(destination.getId()));
+    }
+
+    @Test
+    @DisplayName("A last-resort row stores its list photo after the search returns")
+    void lastResortPhotoIsStoredAfterSearch() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Photo", -29.431, -50.931, true, false, 0.7);
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Photo Fallback")
+                                                .googlePlaceId("ChIJ-photo-fallback")
+                                                .principalPhoto("fallback-ref")
+                                                .latitude(-29.431)
+                                                .longitude(-50.931)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+        when(googlePlacesPort.fetchListPhoto("fallback-ref"))
+                .thenReturn(
+                        PlacePhoto.builder()
+                                .photoReference("fallback-ref")
+                                .imageBase64("cGhvdG8=")
+                                .build());
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.431")
+                                .param("longitude", "-50.931")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Photo Fallback")));
+        assertTrue(waitForPhoto("ChIJ-photo-fallback"));
+    }
+
+    @Test
+    @DisplayName("A failed list photo fetch does not fail discover")
+    void failedPhotoFetchKeepsDiscoverOk() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Photo Fail", -29.441, -50.941, true, false, 0.7);
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Photo Fail Fallback")
+                                                .googlePlaceId("ChIJ-photo-fail")
+                                                .principalPhoto("fail-ref")
+                                                .latitude(-29.441)
+                                                .longitude(-50.941)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+        when(googlePlacesPort.fetchListPhoto("fail-ref"))
+                .thenThrow(new IllegalStateException("photo down"));
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.441")
+                                .param("longitude", "-50.941")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Photo Fail Fallback")));
+    }
+
+    @Test
+    @DisplayName("A typed fallback does not persist an off-type Google row")
+    void typedFallbackDoesNotPersistOffType() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Restaurant", -29.451, -50.951, true, false, 0.8);
+        jdbcTemplate.update(
+                "UPDATE registration.place SET category = 'restaurant', google_types = 'restaurant' WHERE name = 'Local Restaurant'");
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Off Type Cafe Persist")
+                                                .googlePlaceId("ChIJ-off-type-persist")
+                                                .googleTypes("cafe")
+                                                .latitude(-29.451)
+                                                .longitude(-50.951)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.451")
+                                .param("longitude", "-50.951")
+                                .param("radius", "800")
+                                .param("placeType", "restaurant"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem(
+                                                        "Off Type Cafe Persist"))));
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-off-type-persist'",
+                        Integer.class));
+    }
+
+    private Destination destination() {
+        return destinationRepository.findBySlug("gramado-canela").orElseThrow();
+    }
+
+    private void clearUsage(Long destinationId) {
+        jdbcTemplate.update(
+                "DELETE FROM registration.google_call_usage WHERE destination_id = ?",
+                destinationId);
+    }
+
+    private void setUsage(Long destinationId, int calls) {
+        clearUsage(destinationId);
+        jdbcTemplate.update(
+                "INSERT INTO registration.google_call_usage (destination_id, usage_date, calls) VALUES (?, CURRENT_DATE, ?)",
+                destinationId,
+                calls);
+    }
+
+    private int usage(Long destinationId) {
+        Integer calls =
+                jdbcTemplate.queryForObject(
+                        "SELECT COALESCE(SUM(calls), 0) FROM registration.google_call_usage WHERE destination_id = ? AND usage_date = CURRENT_DATE",
+                        Integer.class,
+                        destinationId);
+        return calls == null ? 0 : calls;
+    }
+
+    private boolean waitForPhoto(String googlePlaceId) throws InterruptedException {
+        for (int attempt = 0; attempt < 40; attempt++) {
+            Integer count =
+                    jdbcTemplate.queryForObject(
+                            "SELECT COUNT(*) FROM registration.place_photos photo JOIN registration.place place ON place.id = photo.place_id WHERE place.google_place_id = ?",
+                            Integer.class,
+                            googlePlaceId);
+            if (count != null && count > 0) {
+                return true;
+            }
+            Thread.sleep(50);
+        }
+        return false;
+    }
+
+    private static void await(CountDownLatch start) {
+        try {
+            start.await();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

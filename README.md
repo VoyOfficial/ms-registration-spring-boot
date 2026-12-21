@@ -105,6 +105,7 @@ docker-compose up -d
 | VOY_JOBS_COVERAGE_REPORT_CRON | Cron do `CoverageReportJob`. Default `0 30 5 * * *`.                                      |
 | VOY_JOBS_GOOGLE_REVALIDATION_CRON | Cron mensal do `GoogleRevalidationJob`. Default `0 0 2 1 * *`.                         |
 | VOY_PLACES_DISCOVER_SNAPSHOT_MAX | Teto de snapshots de discover retidos. Default `200`. No teto, a próxima página falha com 503 em vez de truncar. |
+| TRIPADVISOR_API_KEY | Chave da Tripadvisor Content API, enviada só no header `key`. Sem valor, o fallback segue sem nota. |
 
 ## 📝Fazendo requisições - Insomnia
 

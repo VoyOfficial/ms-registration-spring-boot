@@ -93,7 +93,9 @@ voy:
       destination-buffer-km: 3
       nearby-enabled: false
     fallback:
-      timeout-ms: 1500
+      timeout-ms: 5000
+    tripadvisor:
+      api-key: ${TRIPADVISOR_API_KEY:}
     dedup:
       auto-merge: 0.85
       review-min: 0.65

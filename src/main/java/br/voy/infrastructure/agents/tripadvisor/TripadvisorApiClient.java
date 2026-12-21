@@ -44,9 +44,7 @@ public class TripadvisorApiClient {
         }
         try {
             HttpRequest request =
-                    HttpRequest.newBuilder(
-                                    URI.create(
-                                            baseUrl + "/" + locationId + "/details?key=" + apiKey))
+                    HttpRequest.newBuilder(URI.create(detailsUrl(baseUrl, locationId)))
                             .header("key", apiKey)
                             .timeout(Duration.ofSeconds(2))
                             .GET()
@@ -65,9 +63,12 @@ public class TripadvisorApiClient {
         }
     }
 
-    static String maskedDetailsUrl(String baseUrl, String locationId, String apiKey) {
-        String masked = apiKey == null || apiKey.isBlank() ? "" : "***";
-        return baseUrl + "/" + locationId + "/details?key=" + masked;
+    static String detailsUrl(String baseUrl, String locationId) {
+        return baseUrl + "/" + locationId + "/details";
+    }
+
+    static String maskedDetailsUrl(String baseUrl, String locationId) {
+        return detailsUrl(baseUrl, locationId);
     }
 
     Optional<Double> ratingFromJson(String body) {

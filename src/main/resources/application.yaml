@@ -101,7 +101,9 @@ voy:
       destination-buffer-km: 3
       nearby-enabled: false
     fallback:
-      timeout-ms: 15000
+      timeout-ms: 5000
+    tripadvisor:
+      api-key: ${TRIPADVISOR_API_KEY:}
     discover:
       snapshot-max: ${VOY_PLACES_DISCOVER_SNAPSHOT_MAX:200}
     dedup:

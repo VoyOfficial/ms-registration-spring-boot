@@ -29,4 +29,22 @@ class PlaceNearbyMappingTest {
         assertEquals("cafe,food", place.getGoogleTypes());
         assertFalse(String.valueOf(place).contains("super-secret-key"));
     }
+
+    @Test
+    @DisplayName("A place is closed when permanentlyClosed or businessStatus is CLOSED_PERMANENTLY")
+    void closedWhenFlagOrBusinessStatus() {
+        PlacesSearchResult flagged = new PlacesSearchResult();
+        flagged.placeId = "flagged";
+        flagged.name = "Flagged";
+        flagged.permanentlyClosed = true;
+        org.junit.jupiter.api.Assertions.assertTrue(
+                Place.toNearbyPlace(flagged).isPermanentlyClosed());
+
+        PlacesSearchResult status = new PlacesSearchResult();
+        status.placeId = "status";
+        status.name = "Status";
+        status.businessStatus = "CLOSED_PERMANENTLY";
+        org.junit.jupiter.api.Assertions.assertTrue(
+                Place.toNearbyPlace(status).isPermanentlyClosed());
+    }
 }

@@ -144,9 +144,7 @@ class HardExclusionListsTest {
         return new DiscoverPlacesService(
                 placeRepository,
                 destinationRepository,
-                new DestinationResolver(
-                        new br.voy.infrastructure.repository.relational
-                                .JacksonGeoJsonPolygonAdapter()),
+                new DestinationResolver(br.voy.testsupport.GeoJsonPolygons::parse),
                 googleFallbackService,
                 new HardExclusionPolicy(),
                 new LocalRelevanceComparator(),

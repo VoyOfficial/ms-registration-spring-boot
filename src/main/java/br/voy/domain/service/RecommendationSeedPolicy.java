@@ -1,5 +1,6 @@
 package br.voy.domain.service;
 
+import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.Place;
 import br.voy.domain.repository.DestinationRepository;
 import br.voy.domain.repository.PlaceRepository;
@@ -69,6 +70,7 @@ public class RecommendationSeedPolicy {
                 sponsoredIds.add(sponsoredPlace.getId());
             }
         }
+        Set<Long> covered = coveredDestinationIds();
         for (Place place : candidates) {
             if (place.getId() != null && sponsoredIds.contains(place.getId())) {
                 continue;
@@ -80,7 +82,8 @@ public class RecommendationSeedPolicy {
                 continue;
             }
             if (hardExclusionPolicy.isExcluded(place)
-                    || !coverageAllows(place.getDestinationId())) {
+                    || place.getDestinationId() == null
+                    || !covered.contains(place.getDestinationId())) {
                 continue;
             }
             seed.add(place.toBuilder().recommendationType("VOY_RECOMMENDED").build());
@@ -88,13 +91,19 @@ public class RecommendationSeedPolicy {
         return seed;
     }
 
-    private boolean coverageAllows(Long destinationId) {
-        if (destinationId == null) {
-            return false;
+    private Set<Long> coveredDestinationIds() {
+        Set<Long> covered = new HashSet<>();
+        List<Destination> destinations = destinationRepository.findAll();
+        if (destinations == null) {
+            return covered;
         }
-        return destinationRepository
-                .findById(destinationId)
-                .map(destination -> destination.getCoverageVerifiedAt() != null)
-                .orElse(false);
+        for (Destination destination : destinations) {
+            if (destination != null
+                    && destination.getId() != null
+                    && destination.getCoverageVerifiedAt() != null) {
+                covered.add(destination.getId());
+            }
+        }
+        return covered;
     }
 }

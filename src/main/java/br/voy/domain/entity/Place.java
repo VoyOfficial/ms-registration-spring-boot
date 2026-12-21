@@ -223,8 +223,9 @@ public class Place {
     }
 
     private static boolean closedPermanently(PlacesSearchResult placeSearchResult) {
-        return placeSearchResult.businessStatus != null
-                && "CLOSED_PERMANENTLY".equals(placeSearchResult.businessStatus);
+        return placeSearchResult.permanentlyClosed
+                || (placeSearchResult.businessStatus != null
+                        && "CLOSED_PERMANENTLY".equals(placeSearchResult.businessStatus));
     }
 
     public static Place toNearbyPlace(PlacesSearchResult placeSearchResult, String apiKey) {

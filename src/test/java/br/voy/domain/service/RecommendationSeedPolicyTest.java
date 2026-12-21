@@ -11,7 +11,6 @@ import br.voy.domain.repository.PlaceRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -73,8 +72,8 @@ class RecommendationSeedPolicyTest {
     @Test
     @DisplayName("Seed stays empty when the destination has no coverage seal")
     void seedRequiresCoverageSeal() {
-        org.mockito.Mockito.when(destinationRepository.findById(9L))
-                .thenReturn(Optional.of(Destination.builder().id(9L).build()));
+        org.mockito.Mockito.when(destinationRepository.findAll())
+                .thenReturn(List.of(Destination.builder().id(9L).build()));
         org.mockito.Mockito.when(
                         placeRepository.findByLocalScoreGreaterThanNear(
                                 new BigDecimal("0.8"), -29.37, -50.87, 10000))
@@ -85,9 +84,9 @@ class RecommendationSeedPolicyTest {
     }
 
     private void whenCovered() {
-        org.mockito.Mockito.when(destinationRepository.findById(9L))
+        org.mockito.Mockito.when(destinationRepository.findAll())
                 .thenReturn(
-                        Optional.of(
+                        List.of(
                                 Destination.builder()
                                         .id(9L)
                                         .coverageVerifiedAt(LocalDateTime.now())

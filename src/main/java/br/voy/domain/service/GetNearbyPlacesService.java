@@ -420,6 +420,9 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
 
     private void persistGooglePlaces(List<Place> places, String placeType) {
         for (Place place : places) {
+            if (place != null && place.isPermanentlyClosed()) {
+                continue;
+            }
             try {
                 placePersistService.saveIfAbsent(ensurePlaceType(place, placeType));
             } catch (Exception e) {
@@ -439,31 +442,7 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
         String existing = place.getGoogleTypes();
         String merged =
                 existing == null || existing.isBlank() ? placeType : existing + "," + placeType;
-        return Place.builder()
-                .id(place.getId())
-                .googlePlaceId(place.getGooglePlaceId())
-                .name(place.getName())
-                .about(place.getAbout())
-                .contact(place.getContact())
-                .address(place.getAddress())
-                .city(place.getCity())
-                .state(place.getState())
-                .rating(place.getRating())
-                .userRatingsTotal(place.getUserRatingsTotal())
-                .principalPhoto(place.getPrincipalPhoto())
-                .principalPhotoUrl(place.getPrincipalPhotoUrl())
-                .status(place.isStatus())
-                .ranking(place.getRanking())
-                .startRecommendation(place.getStartRecommendation())
-                .endRecommendation(place.getEndRecommendation())
-                .createdAt(place.getCreatedAt())
-                .lastCancel(place.getLastCancel())
-                .distanceOfLocal(place.getDistanceOfLocal())
-                .latitude(place.getLatitude())
-                .longitude(place.getLongitude())
-                .photos(place.getPhotos())
-                .googleTypes(merged)
-                .build();
+        return place.toBuilder().googleTypes(merged).build();
     }
 
     private boolean isHardExcluded(Place place) {
