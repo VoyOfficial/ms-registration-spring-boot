@@ -1,0 +1,75 @@
+# Tasks: V2 nearby local-first — decisões de 21/12/2026
+
+**Input**: `specs/67-v2-nearby-local-first/plan.md`, `checks.md`
+
+**Tests**: obrigatórios; Postgres + Flyway (`voy_nearby_v2_it`). Sem repositório em memória e sem prova só com Mockito para os ITs pedidos.
+
+## Format: `[ID] [P?] [Story] Description`
+
+## Phase 1: Setup
+
+- [x] T001 Add Flyway `src/main/resources/db/migration/V36__tourist_hotspot_source.sql` (`source` OSM_DERIVED/MANUAL, default MANUAL, no hotspot seed)
+- [x] T002 Add Flyway `src/main/resources/db/migration/V37__place_tripadvisor_mapping.sql` (`place_tripadvisor_mapping`)
+- [x] T003 [P] Add native fixtures under `src/test/resources/opendata/` (OSM Overpass/GeoJSON, FSQ OS native JSON, Cadastur CSV)
+
+## Phase 2: Foundational
+
+- [x] T004 Extend `OpenPlaceRecord` with `chain` and `tripadvisorLocationId` in `src/main/java/br/voy/domain/entity/OpenPlaceRecord.java`
+- [x] T005 Extend `TouristHotspot` with `source` in `src/main/java/br/voy/domain/entity/TouristHotspot.java` and JPA mapping
+- [x] T006 Add `TripadvisorMapping` + `TripadvisorMappingRepository` and relational implementation
+- [x] T007 Extend `TouristHotspotRepository` with save / delete OSM_DERIVED by destination
+
+## Phase 3: US1 Automatic tourist zones
+
+- [x] T008 [US1] Implement `TouristHotspotDerivationService` (OSM tourism categories, single-link 300 m, center/radius/weight/name)
+- [x] T009 [US1] Implement `TouristHotspotDerivationJob` with cron `voy.jobs.tourist-hotspot.cron` default `0 45 4 * * *`
+- [x] T010 [US1] Write `TouristHotspotDerivationIT` (2 zones, idempotent re-run, MANUAL untouched, recompute marks `em_observacao`)
+- [x] T011 [US1] Update job scheduling tests from 7 to 8 jobs
+
+## Phase 4: US2 Tripadvisor mapping
+
+- [x] T012 [US2] Fill mapping on ingest from OSM/FSQ tripadvisor refs; curator correction must win on re-ingest
+- [x] T013 [US2] `GoogleFallbackService` reads the mapping table; skip Tripadvisor when unmapped
+- [x] T014 [US2] `PUT /v1/curators/places/{placeId}/tripadvisor-mapping` with 401/403/404/422
+- [x] T015 [US2] Write `TripadvisorMappingIT` on migrated Postgres
+
+## Phase 5: US3 Native source adapters
+
+- [x] T016 [P] [US3] `OsmExtractAdapter` converts Overpass JSON, GeoJSON, simplified JSON (and PBF when the file is PBF)
+- [x] T017 [P] [US3] `FsqOsPlacesAdapter` converts native JSON (`fsq_place_id`, `chains`) and simplified JSON (and Parquet when the file is Parquet)
+- [x] T018 [P] [US3] `CadasturAdapter` converts CSV and simplified JSON; chain always false
+- [x] T019 [US3] Write `NativeOpenDataAdapterTest` from the small native fixtures
+- [x] T020 [US3] Keep simplified JSON fixtures working for `NearbyV2OpenDataIngestPostgresTest`
+
+## Phase 6: US4 Coverage seal with one source
+
+- [x] T021 [US4] `CoverageReportService.measured` stamps when any one of OSM/FSQ_OS/CADASTUR has rate > 0
+- [x] T022 [US4] Write `CoverageSealOneSourcePostgresTest`
+
+## Phase 7: US5 is_chain at ingestion
+
+- [x] T023 [US5] Persist `is_chain` in `OpenDataIngestionService` from adapter `chain`; Cadastur false; curator path never sets it
+- [x] T024 [US5] Write `IsChainIngestionPostgresTest` and keep hidden/value using `is_chain`
+
+## Phase 8: Polish
+
+- [x] T025 Update `V2SchemaMigrationTest` to V37; OpenAPI on the new curator endpoint; i18n if needed
+- [x] T026 Run `./mvnw clean verify` with IT_DATASOURCE_* and keep Surefire/Failsafe green
+
+## Dependencies
+
+- Phase 2 after Phase 1
+- US1–US5 after Phase 2
+- US2 mapping fill depends on US3 adapters emitting tripadvisor refs
+- US5 depends on US3 adapters emitting chain
+- Polish after all stories
+
+## Parallel opportunities
+
+- T003 with T001/T002
+- T016, T017, T018 after T004
+- US1 and US4 after foundational schema
+
+## Implementation strategy
+
+Schema and contract first, then adapters, then ingest side effects (chain + mapping), then hotspot job, then coverage rule, then ITs, then `./mvnw clean verify`.

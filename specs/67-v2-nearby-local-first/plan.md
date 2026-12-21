@@ -1,8 +1,8 @@
 ## Plano de implementação (Spec-Lean + SpecFlow/Gherkin): V2 de lugares próximos — base própria primeiro, Google só como último recurso
 
 > Formato: `/speckit.lean-plan` (Problem · Flow · Impact · Relations · Surface · Landing · Criteria) com cenários **SpecFlow/Gherkin** por fase, em ordem de implementação.
-> Base: issue #67 + comentário de decisões `7654957975` (12/12/2026). Branch `develop`. Só planejamento: nada de `src/` foi alterado e o corpo da issue não foi tocado.
-> Slug sugerido: `specs/67-v2-nearby-local-first/plan.md` (este comentário é o plano; o arquivo pode ser gerado a partir dele). A implementação deve começar em **janela de contexto nova** (`/speckit.lean-checks`, depois `/speckit.verify`), como manda `.cursor/rules/spec-lean.mdc`.
+> Base: issue #67 + comentário de decisões `7654957975` (12/12/2026) + decisões do dono de 21/12/2026 (`7912476936` zonas OSM, `7912608991` Tripadvisor Location ID, `7912609407` arquivos nativos, `7912610275` selo de cobertura, `7912610676` `is_chain`). Branch `plan/67-v2-nearby-places`.
+> Slug: `specs/67-v2-nearby-local-first/plan.md`.
 > Escopo: **somente V2**. O comportamento V1 de `GET /v1/places` (#66/#68/#70) não é reescrito aqui.
 
 ---
@@ -16,7 +16,11 @@ Verdade desejada na V2 (decisões do comentário `7654957975`):
 - Cada lugar tem **origem**, **vínculos externos** (`place_source_link`) e o campo `is_local`.
 - **Dados first-party (saves, check-ins, avaliações próprias) estão FORA do MVP.** Os sinais `localShare` e `saves` do LocalScore existem na fórmula mas ficam **inativos (0)**.
 - Lista de próximos = **distância como filtro duro** (raio padrão 10 km, buffer de 3 km no polígono do destino) + **prioridade por relevância local** (LocalScore); "em observação" no fim; **exclusões duras em todas as listas**.
-- Dados do Google têm **TTL de 30 dias**, sem deleção (stale-while-revalidate com script mensal), **sem features derivadas** de dados do Google, e o **Tripadvisor Location ID** é guardado.
+- Dados do Google têm **TTL de 30 dias**, sem deleção (stale-while-revalidate com script mensal), **sem features derivadas** de dados do Google. O **Tripadvisor Location ID** vive numa tabela de mapeamento `place → tripadvisor_location_id`, preenchida aos poucos a partir de cruzamentos OSM/FSQ; o curador pode corrigir; sem mapeamento o fallback segue sem Tripadvisor.
+- Zonas turísticas (`tourist_hotspot`) são **derivadas automaticamente do OSM** (categorias `attraction`/`viewpoint`/`museum`/`theme_park`). Não há lista manual nem seed de hotspots.
+- Adapters na borda convertem arquivos nativos OSM/FSQ OS/Cadastur para o JSON simplificado; o restante do pipeline lê só esse contrato.
+- O selo de cobertura do destino exige **uma** fonte aberta ingerida com sucesso.
+- `is_chain` é preenchido na ingestão (OSM `brand`/`brand:wikidata` ou FSQ OS `chains` não vazio); Cadastur não indica rede; a curadoria nunca grava `is_chain`.
 - Orçamento diário do Google em **tabela de config por destino** (Gramado/Canela: 150/dia; pico 2,5×–3× = 375–450/dia).
 - `GET /v1/places/recommendations` continua **só patrocinados**; na V2.1 entra seed temporário de lugares com **LocalScore > 0,8** rotulados *Voy!-recommended*.
 
@@ -25,19 +29,22 @@ Verdade desejada na V2 (decisões do comentário `7654957975`):
 1. **Cliente** → `GET /api/registration/v1/places/discover?latitude&longitude&radius&placeType&nextPageToken` (V2) → `PlaceController` → `DiscoverPlacesUseCase` → `DiscoverPlacesService`.
 2. Service resolve o **destino** da coordenada (`DestinationRepository`: polígono + buffer 3 km); raio default 10 km (config global).
 3. Lê da base própria (`PlaceRepository`: bounding box + haversine **dentro do raio**), aplica **exclusões duras**, ordena (locais por LocalScore → demais → "em observação" por hotspot/distância) e pagina (token HMAC já existente).
-4. Página incompleta ⇒ **último recurso**: `GoogleFallbackService` consome quota do destino (`DestinationQuotaPort`); chama Google primeiro, Tripadvisor só para nota (*score-only*, transitório); resultado passa pelas exclusões duras, é marcado como `lastResort` (transparente), persistido com `expires_at`. **Falha, timeout ou quota estourada ⇒ devolve só o que o banco tem** (200, sem erro).
+4. Página incompleta ⇒ **último recurso**: `GoogleFallbackService` consome quota do destino (`DestinationQuotaPort`); chama Google primeiro; o Tripadvisor Location ID vem da tabela de mapeamento (ou de um vínculo TRIPADVISOR já existente). Sem mapeamento, o fallback segue **sem** chamar o Tripadvisor. Com mapeamento, Tripadvisor entra só para nota (*score-only*, transitório). Resultado passa pelas exclusões duras, é marcado como `lastResort` (transparente), persistido com `expires_at`. **Falha, timeout ou quota estourada ⇒ devolve só o que o banco tem** (200, sem erro).
 5. Respostas: itens ⇒ **200** `NearbyPlacesResponse`; zero itens na 1ª página ⇒ **204**; token inválido ⇒ erro já mapeado em `InvalidPaginationTokenException`; parâmetros inválidos ⇒ **400**; raio acima do limite ⇒ erro já existente de range.
 6. **Curador** (autenticado) → `POST /v1/curators/places` ⇒ cria/vincula lugar com prova local ⇒ `is_local=true` ⇒ recalcula LocalScore. Sem login ⇒ **401**; usuário sem papel de curador ⇒ **403**.
-7. **Jobs em lote** (fora do request): os 7 jobs (`OpenDataSyncJob`, `CadasturSyncJob`, `EntityResolutionJob`, `DestinationBackfillJob`, `LocalScoreRecomputeJob`, `CoverageReportJob`, `GoogleRevalidationJob`) disparam por `@Scheduled` atrás de `voy.jobs.enabled` / `VOY_JOBS_ENABLED` (default desligado, ligado só em produção) com crons configuráveis.
-8. **Recomendações**: `GET /v1/places/recommendations` ⇒ patrocinados ativos (ranking, nulos por último, depois distância); com seed V2.1 ligada e poucos patrocinados, completa com LocalScore > 0,8 rotulado *Voy!-recommended*.
+7. **Jobs em lote** (fora do request): os 8 jobs (`OpenDataSyncJob`, `CadasturSyncJob`, `EntityResolutionJob`, `DestinationBackfillJob`, `TouristHotspotDerivationJob`, `LocalScoreRecomputeJob`, `CoverageReportJob`, `GoogleRevalidationJob`) disparam por `@Scheduled` atrás de `voy.jobs.enabled` / `VOY_JOBS_ENABLED` (default desligado, ligado só em produção) com crons configuráveis. `TouristHotspotDerivationJob` roda depois da ingestão OSM e antes do `LocalScoreRecomputeJob`.
+8. **Curador** corrige um mapeamento Tripadvisor em `PUT /v1/curators/places/{placeId}/tripadvisor-mapping`. Sem login ⇒ **401**; sem papel de curador ⇒ **403**; lugar inexistente ⇒ **404**.
+9. **Recomendações**: `GET /v1/places/recommendations` ⇒ patrocinados ativos (ranking, nulos por último, depois distância); com seed V2.1 ligada e poucos patrocinados, completa com LocalScore > 0,8 rotulado *Voy!-recommended*.
 
 ## Impact
 
 **Muda**
 - Novo endpoint V2 de descoberta com base própria primeiro; exclusões duras passam a valer em **todas** as listas (nearby V1, discover, recommendations).
 - `place` ganha proveniência, `is_local`, TTL do Google, LocalScore e visibilidade (fila de revisão).
-- Novas tabelas: `place_source_link`, `place_dedup_candidate`, `destination`, `destination_quota`, `destination_peak_period`, `google_call_usage`, `tourist_hotspot`, `curator`, `place_curation`.
-- Jobs de ingestão e de revalidação mensal; endpoints de curador.
+- Novas tabelas: `place_source_link`, `place_dedup_candidate`, `destination`, `destination_quota`, `destination_peak_period`, `google_call_usage`, `tourist_hotspot`, `place_tripadvisor_mapping`, `curator`, `place_curation`.
+- `tourist_hotspot.source` (`OSM_DERIVED` / `MANUAL`); cada execução do job de zonas apaga e recria só as linhas `OSM_DERIVED` do destino.
+- Jobs de ingestão, derivação de zonas e de revalidação mensal; endpoints de curador, inclusive correção do mapeamento Tripadvisor.
+- `is_chain` passa a ser gravado na ingestão e continua nos sinais `hidden`/`value` do LocalScore.
 
 **Não muda**
 - Corpo da issue, board, V1 em produção (`GET /v1/places` mantém paginação/raio padrão de 5 km), cadastro de patrocínio (`POST /v1/places`, `sponsor` V20), busca por nome (`POST /v1/places/search`, #54), app mobile.
@@ -56,8 +63,9 @@ Verdade desejada na V2 (decisões do comentário `7654957975`):
 | `GetRecommendedPlacesService` | **Editar** (seed V2.1 atrás de flag) |
 | `CurrentUserPort` / `CurrentUserHelper`, tabela `user` (V4) | **Reuso** (login do curador) |
 | `ApiDocumentationValidator`, `ArchitectureFitnessTest` | **Reuso** como gates |
-| Portas novas: `PlaceSourceLinkRepository`, `DedupCandidateRepository`, `DestinationRepository`, `DestinationQuotaPort`, `CuratorRepository`, `OpenDataSourcePort` (OSM/FSQ OS/Cadastur), `TripadvisorPort` | **Criar** (interfaces em `domain`, impl em `infrastructure`) |
-| Serviços de domínio: `DiscoverPlacesService`, `LocalScoreCalculator`, `HardExclusionPolicy`, `EntityResolutionService`, `GoogleFallbackService`, `GoogleRevalidationService`, `CurationService`, `RecommendationSeedPolicy` | **Criar** |
+| Portas novas: `PlaceSourceLinkRepository`, `DedupCandidateRepository`, `DestinationRepository`, `DestinationQuotaPort`, `CuratorRepository`, `OpenDataSourcePort` (OSM/FSQ OS/Cadastur), `TripadvisorPort`, `TripadvisorMappingRepository` | **Criar** (interfaces em `domain`, impl em `infrastructure`) |
+| Serviços de domínio: `DiscoverPlacesService`, `LocalScoreCalculator`, `HardExclusionPolicy`, `EntityResolutionService`, `GoogleFallbackService`, `GoogleRevalidationService`, `CurationService`, `RecommendationSeedPolicy`, `TouristHotspotDerivationService`, `TripadvisorMappingService` | **Criar** |
+| Adapters de borda: `OsmExtractAdapter`, `FsqOsPlacesAdapter`, `CadasturAdapter` | **Editar** (converter nativo → JSON simplificado + `brand`/`chains`/`tripadvisorLocationId`) |
 
 ## Surface
 
@@ -67,6 +75,7 @@ Verdade desejada na V2 (decisões do comentário `7654957975`):
 | `GET /v1/places` | Contrato igual; passa a aplicar exclusões duras; opcionalmente roteia para a V2 atrás de `voy.places.v2.nearby-enabled` (default `false`) |
 | `GET /v1/places/recommendations` | Contrato igual (**só patrocinados**); campo aditivo `recommendationType` (`SPONSORED` / `VOY_RECOMMENDED`) |
 | `POST /v1/curators/places`, `GET /v1/curators/places` | **Novos.** Exigem login + papel de curador; 201/200, 401, 403, 409 (duplicado), 422 |
+| `PUT /v1/curators/places/{placeId}/tripadvisor-mapping` | **Novo.** Curador corrige o Location ID; 200, 401, 403, 404, 422. A curadoria **não** grava `is_chain`. |
 | `POST /v1/admin/places/dedup/{id}/resolve` | **Novo** (revisão manual): `MERGE` ou `KEEP_SEPARATE`; 200, 404, 409 |
 
 i18n: novas chaves em `messages*.properties` só para erros novos (curador não autorizado, par já resolvido). Fallback do Google **nunca** vira erro para o cliente.
@@ -138,7 +147,7 @@ Funcionalidade: Destinos, quota e hotspots (configuração)
 **Landing**
 - `src/main/resources/db/migration/V26__v2_place_provenance.sql`: `origin` (OSM, FSQ_OS, CADASTUR, CURATOR, GOOGLE; backfill `GOOGLE` + `NOT NULL`), `is_local BOOLEAN NOT NULL DEFAULT FALSE`, `em_observacao BOOLEAN NOT NULL DEFAULT FALSE`, `visibility` (PUBLISHED | PENDING_REVIEW), `merged_into_id` (auto-referência), `category`, `is_chain`, `destination_id` (nulo), `google_synced_at`, `google_expires_at`, `expires_at` (lugares de último recurso). Colunas de coordenada e `google_place_id` seguem como estão.
 - `V27__create_place_source_link.sql`: `place_source_link(id, place_id FK, source, external_id, confidence, linked_at, UNIQUE(source, external_id))` + backfill GOOGLE.
-- `V28__create_destination_quota_hotspot.sql`: `destination` (slug, nome, centroide, `polygon_geojson`, `buffer_km`, `default_radius_km`, `coverage_verified_at`), `destination_quota`, `destination_peak_period`, `google_call_usage`, `tourist_hotspot` (destino, nome, lat/lon, raio, peso).
+- `V28__create_destination_quota_hotspot.sql`: `destination` (slug, nome, centroide, `polygon_geojson`, `buffer_km`, `default_radius_km`, `coverage_verified_at`), `destination_quota`, `destination_peak_period`, `google_call_usage`, `tourist_hotspot` (destino, nome, lat/lon, raio, peso). Sem seed de hotspots.
 - `domain/entity`: `Place` (+ `origin`, `isLocal`, `inObservation`, `visibility`, TTL), enums `PlaceOrigin`, `PlaceVisibility`, `SourceLink`, `Destination`, `DestinationQuota`.
 - `domain/repository`: `PlaceSourceLinkRepository`, `DestinationRepository`.
 - `infrastructure/model` + `jpa` + `relational`: `PlaceModel` (colunas novas + construtor/`toDomain`), `PlaceSourceLinkModel`, `DestinationModel`, repositórios JPA/Relational correspondentes.
@@ -230,7 +239,9 @@ Funcionalidade: Resolução de entidades (deduplicação)
 - `domain/ports`: `OpenDataSourcePort` (OSM, FSQ OS, Cadastur, lê por polígono); `domain/repository`: `DedupCandidateRepository`.
 - `domain/service`: `EntityResolutionService` (score = similaridade de nome normalizado + distância + categoria; pesos em config, limiares `0,85`/`0,65`), `OpenDataIngestionService`, `PlaceDedupResolveUseCase`. Um normalizador de nome novo em `domain` (o `SponsorKeyNormalizer` fica em `infrastructure` e não pode ser usado pelo domain).
 - `domain/service/PlacePersistService` / `PlaceEnrichmentService`: upsert por vínculo; enriquecimento preserva `origin`.
-- `infrastructure/ingestion`: adapters `OsmExtractAdapter`, `FsqOsPlacesAdapter`, `CadasturAdapter` (arquivo/dump; sem chamar API paga); `jobs/OpenDataSyncJob`, `CadasturSyncJob`, `EntityResolutionJob` com `@Scheduled` atrás de `VOY_JOBS_ENABLED`.
+- `infrastructure/ingestion`: adapters `OsmExtractAdapter`, `FsqOsPlacesAdapter`, `CadasturAdapter` convertem o arquivo nativo (OSM Overpass JSON / GeoJSON / PBF quando o arquivo for PBF; FSQ OS JSON nativo / Parquet quando o arquivo for Parquet; Cadastur CSV) para o contrato `{externalId, name, latitude, longitude, category, address}` mais `brand`/`chains` e `tripadvisorLocationId`. O JSON simplificado continua aceito. Sem chamar API paga. `OpenPlaceRecord` carrega esses campos extras. `jobs/OpenDataSyncJob`, `CadasturSyncJob`, `EntityResolutionJob` com `@Scheduled` atrás de `VOY_JOBS_ENABLED`.
+- Ingestão grava `is_chain=true` quando OSM tem `brand`/`brand:wikidata` ou FSQ OS tem `chains` não vazio; senão `false`. Cadastur sempre `false`. Reingest atualiza `is_chain` a partir da fonte. Curadoria não altera `is_chain`.
+- Ingestão preenche `place_tripadvisor_mapping` quando o registro traz `tripadvisorLocationId` (OSM `ref:tripadvisor`/`tripadvisor`, FSQ se o campo existir). Sem ID, não cria mapeamento.
 - `application/controller`: `PlaceDedupAdminController` + request/response; OpenAPI.
 - Testes: `EntityResolutionServiceTest` (tabela de limiares, incluindo 0,85/0,84/0,65/0,64), `OpenDataIngestionServiceTest` (idempotência, fora do polígono), IT de visibilidade (par oculto nas 3 listas), `ArchitectureFitnessTest`.
 
@@ -287,7 +298,7 @@ Funcionalidade: Curadoria como prova de "lugar local"
 
 ## Fase 4 — LocalScore, exclusões duras e ordenação (V30)
 
-Fórmula de seis sinais: `LocalScore = 0,30·curator + 0,25·localShare + 0,15·hotspot + 0,10·saves + 0,10·hidden + 0,10·value`, cada sinal em [0,1]. **No MVP `localShare` e `saves` valem 0 e ficam inativos (first-party fora do MVP).** `hotspot` = `1 − e^(−d/d0)` (d = distância ao ponto turístico mais próximo de `tourist_hotspot`; `d0` ≈ 800 m, em config, conforme Proposta de arquitetura no Notion). **Nenhum sinal persistido é derivado de dado do Google ou do Tripadvisor.**
+Fórmula de seis sinais: `LocalScore = 0,30·curator + 0,25·localShare + 0,15·hotspot + 0,10·saves + 0,10·hidden + 0,10·value`, cada sinal em [0,1]. **No MVP `localShare` e `saves` valem 0 e ficam inativos (first-party fora do MVP).** `hotspot` = `1 − e^(−d/d0)` (d = distância ao ponto turístico mais próximo de `tourist_hotspot`; `d0` ≈ 800 m, em config, conforme Proposta de arquitetura no Notion). **Nenhum sinal persistido é derivado de dado do Google ou do Tripadvisor.** `hidden` e `value` continuam usando `is_chain` (rede ⇒ 0). As zonas em `tourist_hotspot` vêm do job de derivação OSM (`OSM_DERIVED`); linhas `MANUAL` só existem se alguém as inserir fora deste pipeline — este plano **não** cria lista manual nem seed.
 
 ```gherkin
 # language: pt
@@ -415,10 +426,16 @@ Funcionalidade: Último recurso no Google (nunca descoberta principal)
     E lugares que já existem na base (por vínculo) são atualizados, nunca duplicados
 
   Cenário: Tripadvisor só para nota
-    Dado resultados do Google com Location ID do Tripadvisor conhecido
+    Dado um resultado do Google cujo place tem mapeamento Tripadvisor
     Quando o fallback busca a nota
     Então a nota do Tripadvisor é usada só para ordenar/exibir na resposta
-    E nenhuma nota ou conteúdo do Tripadvisor é persistido (só o Location ID)
+    E nenhuma nota ou conteúdo do Tripadvisor é persistido (só o Location ID no mapeamento)
+
+  Cenário: Sem mapeamento o fallback segue sem Tripadvisor
+    Dado um resultado do Google sem linha em place_tripadvisor_mapping
+    Quando o fallback monta a página
+    Então o Tripadvisor não é chamado
+    E a lista segue com os dados do Google e da base própria
 
   Esquema do Cenário: Falha do último recurso não derruba a lista
     Dado que o Google responde com <falha>
@@ -513,8 +530,10 @@ Funcionalidade: Seed V2.1 temporário de preenchimento
 Funcionalidade: Verificação de cobertura antes de lançar cada destino
   Cenário: Amostra de cobertura obrigatória
     Dado um destino novo configurado
-    Quando o relatório de cobertura mede OSM, FSQ OS e Cadastur numa amostra de lugares conhecidos
-    Então ele grava coverage_verified_at e as taxas por fonte
+    Quando o relatório de cobertura mede OSM, FSQ OS e Cadastur
+    Então uma única fonte aberta ingerida com sucesso (taxa > 0) basta para gravar coverage_verified_at
+    E as taxas das três fontes continuam registradas
+    E destino vazio não carimba cobertura
     E sem coverage_verified_at o destino não pode habilitar o fallback do Google nem o seed
 
   Cenário: V2 funciona para qualquer destino
@@ -533,39 +552,115 @@ Funcionalidade: Verificação de cobertura antes de lançar cada destino
 
 ---
 
+## Fase 7 — Decisões do dono de 21/12/2026 (V36, V37)
+
+```gherkin
+# language: pt
+Funcionalidade: Zonas turísticas derivadas do OSM
+  Cenário: Cluster de atrações e mirante isolado viram duas zonas
+    Dado lugares OSM attraction agrupados a menos de 300 m e um viewpoint isolado no mesmo destino
+    Quando o TouristHotspotDerivationJob roda
+    Então nascem 2 zonas OSM_DERIVED
+    E o centro é a média das coordenadas
+    E o raio é a maior distância ao centro + 200 m, limitado entre 300 m e 1000 m
+    E o peso é a contagem / 5 com teto 1
+    E o nome é o do lugar mais central
+
+  Cenário: Reexecução é idempotente e não mexe em MANUAL
+    Dado uma zona MANUAL já gravada no destino
+    Quando o job roda de novo
+    Então as zonas OSM_DERIVED são apagadas e recriadas na mesma transação
+    E a linha MANUAL permanece
+
+  Cenário: Recompute marca em_observacao
+    Dado um lugar não local dentro do raio de uma zona derivada
+    Quando o LocalScoreRecomputeJob roda
+    Então em_observacao = true
+
+Funcionalidade: Mapeamento Tripadvisor
+  Cenário: Ingestão preenche o mapeamento a partir do OSM/FSQ
+    Dado um registro OSM com ref:tripadvisor
+    Quando a ingestão roda
+    Então place_tripadvisor_mapping guarda o Location ID daquele place
+
+  Cenário: Curador corrige o mapeamento
+    Dado um curador autenticado
+    Quando ele chama PUT /v1/curators/places/{placeId}/tripadvisor-mapping
+    Então o Location ID é atualizado
+
+  Cenário: Sem mapeamento o fallback não chama o Tripadvisor
+    Dado um resultado Google sem mapeamento
+    Quando o fallback roda
+    Então TripadvisorPort não é consultado
+
+Funcionalidade: Arquivos nativos na borda
+  Cenário: Adapter OSM lê Overpass/GeoJSON e emite o contrato simplificado
+    Dado um fixture nativo OSM com tourism=attraction, brand e ref:tripadvisor
+    Quando o OsmExtractAdapter lê o arquivo
+    Então cada registro sai com externalId, name, latitude, longitude, category, address, chain e tripadvisorLocationId
+
+  Cenário: Adapter FSQ OS lê JSON nativo com chains
+    Dado um fixture FSQ OS com chains preenchido
+    Quando o FsqOsPlacesAdapter lê o arquivo
+    Então chain = true no contrato simplificado
+
+  Cenário: Adapter Cadastur lê CSV nativo
+    Dado um fixture CSV do Cadastur
+    Quando o CadasturAdapter lê o arquivo
+    Então cada prestador sai no contrato simplificado com chain = false
+
+Funcionalidade: is_chain na ingestão
+  Cenário: OSM com brand vira is_chain
+    Dado um registro OSM com brand
+    Quando a ingestão persiste
+    Então place.is_chain = true
+    E hidden e value do LocalScore ficam 0
+
+  Cenário: Cadastur nunca marca rede
+    Quando um prestador Cadastur é ingerido
+    Então is_chain = false
+```
+
+**Landing**
+- `V36__tourist_hotspot_source.sql`: `tourist_hotspot.source` (`OSM_DERIVED`/`MANUAL`, default `MANUAL` nas linhas já existentes). Sem seed de zonas.
+- `V37__place_tripadvisor_mapping.sql`: `place_tripadvisor_mapping(place_id PK/FK, tripadvisor_location_id, origin, updated_at)`. Sem conteúdo/nota do Tripadvisor.
+- `domain`: `TouristHotspot.source`, `OpenPlaceRecord` (+ `chain`, `tripadvisorLocationId`), `TripadvisorMapping`, `TripadvisorMappingRepository`, `TouristHotspotDerivationService` (single-link 300 m), `TripadvisorMappingService`.
+- `infrastructure`: adapters nativos; `TouristHotspotDerivationJob` (`voy.jobs.tourist-hotspot.cron`, default `0 45 4 * * *`); persistência do mapeamento e de `source`.
+- `application`: `PUT /v1/curators/places/{placeId}/tripadvisor-mapping`.
+- Testes: `TouristHotspotDerivationIT` (2 zonas, idempotência, MANUAL intacto, recompute `em_observacao`); adapters com fixtures nativos pequenos; ingestão `is_chain`; `TripadvisorMappingIT`; cobertura com uma fonte só. Todos no schema migrado Postgres + Flyway (`voy_nearby_v2_it`).
+
 ## Criteria (cada item vira um check em `/speckit.lean-checks`)
 
-1. V26–V35 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
-2. `place_source_link` é única por (source, external_id); IDs do Google existentes viram vínculos; Tripadvisor guarda só o Location ID.
+1. V26–V37 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
+2. `place_source_link` é única por (source, external_id); IDs do Google existentes viram vínculos; Tripadvisor guarda só o Location ID na tabela `place_tripadvisor_mapping`, preenchida na ingestão a partir de OSM/FSQ e corrigível pelo curador; sem mapeamento o fallback não chama o Tripadvisor.
 3. `is_local` é campo dedicado em `place`; só vira `true` por prova de curador (first-party fora do MVP).
-4. OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.
+4. OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); adapters de borda convertem arquivos nativos para o JSON simplificado; nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.
 5. Dedup: score ≥ 0,85 funde; 0,65 ≤ score < 0,85 entra na fila e fica oculto da API pública; < 0,65 mantém separado; enriquecimento do Google nunca cria linha duplicada e preserva a origem.
-6. LocalScore usa os seis sinais com pesos 0,30/0,25/0,15/0,10/0,10/0,10; `localShare` e `saves` valem 0 no MVP; nenhum sinal persistido deriva de dado do Google/Tripadvisor.
-7. Distância é filtro duro (raio real rechecado); ordem: locais por LocalScore → demais → "em observação" por hotspot/distância; exclusões duras valem em `/v1/places`, `/discover` e `/recommendations`.
+6. LocalScore usa os seis sinais com pesos 0,30/0,25/0,15/0,10/0,10/0,10; `localShare` e `saves` valem 0 no MVP; nenhum sinal persistido deriva de dado do Google/Tripadvisor; `is_chain` entra em `hidden`/`value` e é preenchido só na ingestão (OSM `brand`/`brand:wikidata` ou FSQ OS `chains`; Cadastur sempre false; curadoria nunca grava).
+7. Distância é filtro duro (raio real rechecado); ordem: locais por LocalScore → demais → "em observação" por hotspot/distância; exclusões duras valem em `/v1/places`, `/discover` e `/recommendations`; zonas `OSM_DERIVED` nascem do clustering OSM (attraction/viewpoint/museum/theme_park, single-link 300 m) sem lista manual nem seed.
 8. TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar.
-9. Página incompleta dispara o Google (primeiro) e o Tripadvisor (só nota); falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras e é persistido com expiração.
+9. Página incompleta dispara o Google (primeiro) e o Tripadvisor (só nota, e só com Location ID mapeado); falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras e é persistido com expiração.
 10. Quota por destino em tabela: Gramado/Canela 150/dia, pico 2,5×–3× (375–450), consumo atômico; destino sem quota não chama o Google.
-11. Curador exige login (401/403); curadores nascem pelo endpoint de admin, sem seed; curadoria registrada em `place_curation`.
+11. Curador exige login (401/403); curadores nascem pelo endpoint de admin, sem seed; curadoria registrada em `place_curation`; curador pode corrigir o mapeamento Tripadvisor.
 12. Raio padrão da V2 = 10 km; buffer de 3 km no polígono do destino; a V1 mantém 5 km e sua paginação.
 13. `/recommendations` só devolve patrocinados com a flag desligada; com a flag ligada, completa com `local_score > 0,8` rotulado `VOY_RECOMMENDED`; orgânicos ficam em `/discover`.
-14. Amostra de cobertura registrada (`coverage_verified_at`) antes de habilitar fallback/seed em cada destino; nenhum código de produção de `domain` referencia Gramado/Canela.
+14. Selo de cobertura (`coverage_verified_at`) com **uma** fonte aberta ingerida com sucesso; destino vazio não carimba; fallback/seed exigem o selo; nenhum código de produção de `domain` referencia Gramado/Canela.
 15. `./mvnw test -Dtest=ArchitectureFitnessTest` e `ApiDocumentationValidatorTest` verdes; OpenAPI documenta os endpoints novos.
-16. Os 7 jobs de lote (`OpenDataSyncJob`, `CadasturSyncJob`, `EntityResolutionJob`, `LocalScoreRecomputeJob`, `GoogleRevalidationJob`, `CoverageReportJob`, `DestinationBackfillJob`) disparam por `@Scheduled` atrás de `voy.jobs.enabled` / `VOY_JOBS_ENABLED`, default desligado, ligado só em produção, com crons configuráveis.
+16. Os 8 jobs de lote (`OpenDataSyncJob`, `CadasturSyncJob`, `EntityResolutionJob`, `DestinationBackfillJob`, `TouristHotspotDerivationJob`, `LocalScoreRecomputeJob`, `CoverageReportJob`, `GoogleRevalidationJob`) disparam por `@Scheduled` atrás de `voy.jobs.enabled` / `VOY_JOBS_ENABLED`, default desligado, ligado só em produção, com crons configuráveis. O job de zonas roda depois da ingestão OSM e antes do recompute.
 
 ## Fora do escopo
-Dados first-party (saves, check-ins, avaliações próprias), sinais `localShare`/`saves` ativos, mudança da V1 em produção, app mobile, UI de curadoria, patrocínio dentro de `/discover`, revisão jurídica dos termos do Google (apenas a regra de não derivar/persistir features).
+Dados first-party (saves, check-ins, avaliações próprias), sinais `localShare`/`saves` ativos, mudança da V1 em produção, app mobile, UI de curadoria, patrocínio dentro de `/discover`, revisão jurídica dos termos do Google (apenas a regra de não derivar/persistir features), lista manual ou seed de `tourist_hotspot`.
 
-## Decisões do dono ainda pendentes
-
-- Origem do Tripadvisor Location ID no fallback Google ao vivo
-- Dados de hotspot turístico de lançamento
-- Formato e arquivos reais dos dumps OSM / FSQ OS / Cadastur
-- Se a cobertura exige as três fontes
-- Como `is_chain` é preenchido
+## Decisões do dono fechadas em 21/12/2026
+- Zonas turísticas automáticas a partir do OSM (`7912476936`)
+- Tripadvisor Location ID em tabela de mapeamento (`7912608991`)
+- Arquivos nativos convertidos na borda (`7912609407`)
+- Selo de cobertura com uma fonte aberta (`7912610275`)
+- `is_chain` preenchido na ingestão (`7912610676`)
 
 ## Pontos em aberto (decidir antes de implementar; nenhum contradiz o comentário `7654957975`)
 1. **Corte 0,8 × sinais inativos:** com `localShare` e `saves` em 0, o LocalScore bruto máximo é **0,65** e nenhum lugar passaria de 0,8. O plano assume **normalizar pelos pesos ativos** (÷ 0,65). Confirmar (ou baixar o corte do seed).
-2. **Lista de exclusões duras:** o comentário diz "em todas as listas" mas não enumera as regras. O plano começa com: `PENDING_REVIEW`, `merged_into_id` preenchido, fechado permanentemente, sem coordenadas válidas, fora do raio. Confirmar a lista final (ex.: redes/`is_chain`).
+2. **Lista de exclusões duras:** o comentário diz "em todas as listas" mas não enumera as regras. O plano começa com: `PENDING_REVIEW`, `merged_into_id` preenchido, fechado permanentemente, sem coordenadas válidas, fora do raio. `is_chain` **não** é exclusão dura: entra só em `hidden`/`value`.
 3. **Par em revisão manual:** o plano oculta o registro recém-ingerido e **não despublica** lugar já publicado do par. Confirmar.
 4. **Buffer de 3 km:** interpretado como "o usuário/lugar dentro de polígono + 3 km pertence ao destino" (quota, TTL, cobertura). Se também deve limitar a lista de próximos, é só adicionar o filtro no `DiscoverPlacesService`.
 5. **Polígono sem PostGIS:** o `pom.xml` não tem PostGIS/JTS; o plano guarda GeoJSON e faz ponto-no-polígono + buffer em Java puro. Trocar por PostGIS se o banco de produção já tiver a extensão.
@@ -575,5 +670,5 @@ Dados first-party (saves, check-ins, avaliações próprias), sinais `localShare
 9. **Servir dado stale >30 dias:** é a decisão registrada (stale-while-revalidate sem deleção); vale uma checagem jurídica à parte.
 
 ## Estrutura (resumo)
-**6 fases / 16 funcionalidades / 53 cenários** em sequência: (1) esquema e herança V1 (V26–V28) → (2) ingestão aberta + dedup (V29) → (3) curadores (V25 do login) → (4) LocalScore + exclusões duras + ordenação (V30) → (5) discover + quota + fallback Google/Tripadvisor + revalidação mensal (V31–V32) → (6) recomendações sponsored-only + seed V2.1 + cobertura pré-lançamento.
+**7 fases / 16 critérios** em sequência: (1) esquema e herança V1 (V26–V28) → (2) ingestão aberta + dedup (V29) → (3) curadores (V25 do login) → (4) LocalScore + exclusões duras + ordenação (V30) → (5) discover + quota + fallback Google/Tripadvisor + revalidação mensal (V31–V32) → (6) recomendações sponsored-only + seed V2.1 + cobertura pré-lançamento → (7) decisões de 21/12 (V36 zonas + source, V37 mapeamento Tripadvisor, adapters nativos, is_chain, selo com uma fonte).
 
