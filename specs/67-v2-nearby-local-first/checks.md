@@ -5,7 +5,7 @@
 Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui sem estar no Criteria.
 
 - [x] C1: V26–V37 aplicam sobre V25 sem erro; a contagem de linhas de `place` é a mesma antes e depois; toda linha V1 tem `origin = 'GOOGLE'`; nada é apagado.
-  - Prova: `./mvnw test -Dtest=V2SchemaMigrationTest,PlaceModelTest,AuthAcceptance`
+  - Prova: `./mvnw test -Dtest=V2SchemaMigrationTest,PlaceModelTest`
 - [x] C2: `place_source_link` é única por (source, external_id); IDs do Google existentes viram vínculos; Tripadvisor guarda só o Location ID em `place_tripadvisor_mapping`, preenchido na ingestão a partir de OSM/FSQ e corrigível pelo curador; sem mapeamento o fallback não chama o Tripadvisor.
   - Prova: `./mvnw test -Dtest=PlaceSourceLinkMigrationTest,NearbyV2HttpPostgresTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=TripadvisorMappingIT`
 - [x] C3: `is_local` é campo dedicado em `place`; só vira `true` por prova de curador (first-party fora do MVP).

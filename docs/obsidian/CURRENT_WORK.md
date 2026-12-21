@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Owner decisions of 21/12 are in the plan and implemented (OSM hotspot derivation, Tripadvisor mapping, native adapters including OSM PBF and FSQ OS Parquet, one-source coverage seal, `is_chain` at ingest). Curator create no longer writes `is_chain`. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-21-issue-67-lean-checks-curator-chain]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Owner decisions of 21/12 are in the plan and implemented (OSM hotspot derivation, Tripadvisor mapping, native adapters including OSM PBF and FSQ OS Parquet, one-source coverage seal, `is_chain` at ingest). Reingest updates `is_chain` from the open source. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-21-issue-67-lean-checks-reingest-chain]].
 
 ## Blocked
 
