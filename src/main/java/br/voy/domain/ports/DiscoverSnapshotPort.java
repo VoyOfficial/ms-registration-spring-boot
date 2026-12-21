@@ -7,7 +7,6 @@ import java.util.Optional;
 public interface DiscoverSnapshotPort {
 
     int MAX_SNAPSHOTS = 200;
-    int MAX_IDS = 500;
 
     Optional<String> put(List<Long> placeIds, List<Long> lastResortIds, long expiresAtEpochMillis);
 

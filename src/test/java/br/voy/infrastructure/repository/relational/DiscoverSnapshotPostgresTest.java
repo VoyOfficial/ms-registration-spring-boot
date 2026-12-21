@@ -47,6 +47,11 @@ class DiscoverSnapshotPostgresTest {
 
     @MockBean private GooglePlacesPort googlePlacesPort;
 
+    @org.junit.jupiter.api.BeforeEach
+    void clearSnapshots() {
+        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
+    }
+
     @Test
     @DisplayName("Page 2 works after a fresh store and service instance")
     void pageTwoSurvivesRestart() {
@@ -70,6 +75,7 @@ class DiscoverSnapshotPostgresTest {
                         new HardExclusionPolicy(),
                         new LocalRelevanceComparator(),
                         new JdbcDiscoverSnapshotAdapter(jdbcTemplate),
+                        new JacksonLocalScoreSignalsAdapter(),
                         10000,
                         20,
                         50d,
@@ -102,7 +108,7 @@ class DiscoverSnapshotPostgresTest {
                 snapshotAdapter
                         .put(List.of(1L), List.of(), System.currentTimeMillis() + 60_000L)
                         .orElseThrow();
-        for (int i = 1; i < br.voy.domain.ports.DiscoverSnapshotPort.MAX_SNAPSHOTS; i++) {
+        for (int i = 1; i < snapshotAdapter.maxSnapshots(); i++) {
             snapshotAdapter.put(List.of((long) i), List.of(), System.currentTimeMillis() + 60_000L);
         }
         assertTrue(
@@ -113,7 +119,7 @@ class DiscoverSnapshotPostgresTest {
         Integer count =
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.discover_snapshot", Integer.class);
-        assertEquals(br.voy.domain.ports.DiscoverSnapshotPort.MAX_SNAPSHOTS, count);
+        assertEquals(snapshotAdapter.maxSnapshots(), count);
         snapshotAdapter.purgeExpired(System.currentTimeMillis() + 120_000L);
         assertEquals(
                 0,
@@ -145,5 +151,74 @@ class DiscoverSnapshotPostgresTest {
                                 2000,
                                 null,
                                 first.getNextTokenPage()));
+    }
+
+    @Test
+    @DisplayName("Concurrent puts never exceed the snapshot cap")
+    void concurrentPutsRespectCap() throws Exception {
+        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
+        int cap = snapshotAdapter.maxSnapshots();
+        for (int i = 0; i < cap - 5; i++) {
+            snapshotAdapter.put(List.of((long) i), List.of(), System.currentTimeMillis() + 60_000L);
+        }
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newFixedThreadPool(8);
+        java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            futures.add(
+                    pool.submit(
+                            () ->
+                                    snapshotAdapter.put(
+                                            List.of(1L),
+                                            List.of(),
+                                            System.currentTimeMillis() + 60_000L)));
+        }
+        for (java.util.concurrent.Future<?> future : futures) {
+            future.get();
+        }
+        pool.shutdown();
+        Integer count =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.discover_snapshot", Integer.class);
+        assertTrue(count <= cap);
+        assertEquals(cap, count);
+        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
+    }
+
+    @Test
+    @DisplayName("A frozen list longer than 500 ids pages through to the last row")
+    void moreThanFiveHundredIdsPageToTheEnd() {
+        java.util.List<Long> ids = new java.util.ArrayList<>();
+        for (int i = 0; i < 501; i++) {
+            Long id =
+                    jdbcTemplate.queryForObject(
+                            "INSERT INTO registration.place "
+                                    + "(name, address, latitude, longitude, origin, is_local, visibility, local_score, destination_id) "
+                                    + "VALUES (?, 'Rua', ?, -50.810, 'OSM', TRUE, 'PUBLISHED', 0.9, "
+                                    + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                            Long.class,
+                            "Wide " + i,
+                            -29.320 - (i * 0.00001));
+            ids.add(id);
+        }
+        NearbyPlaces page =
+                discoverPlacesService.discover(new Coordinates(-29.320, -50.810), 3000, null, null);
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        int pages = 0;
+        while (true) {
+            pages++;
+            for (br.voy.domain.entity.Place place : page.getPlaces()) {
+                seen.add(place.getId());
+            }
+            if (page.getNextTokenPage() == null || page.getNextTokenPage().isBlank()) {
+                break;
+            }
+            page =
+                    discoverPlacesService.discover(
+                            new Coordinates(-29.320, -50.810), 3000, null, page.getNextTokenPage());
+        }
+        assertEquals(501, seen.size());
+        assertTrue(pages >= 26);
+        assertTrue(seen.containsAll(ids));
     }
 }

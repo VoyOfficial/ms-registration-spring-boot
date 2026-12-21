@@ -552,7 +552,7 @@ Funcionalidade: Verificação de cobertura antes de lançar cada destino
 
 ---
 
-## Fase 7 — Decisões do dono de 21/12/2026 (V36, V37)
+## Fase 7 — Decisões do dono de 21/12/2026 (V26–V41)
 
 ```gherkin
 # language: pt

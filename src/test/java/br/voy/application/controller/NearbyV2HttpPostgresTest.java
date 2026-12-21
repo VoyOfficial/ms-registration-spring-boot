@@ -127,6 +127,19 @@ class NearbyV2HttpPostgresTest {
                                 .param("longitude", "-50.875")
                                 .param("nextPageToken", "not-a-token"))
                 .andExpect(status().isUnprocessableEntity());
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.378")
+                                .param("longitude", "-50.875")
+                                .param("radius", "0"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.378")
+                                .param("longitude", "-50.875")
+                                .param("radius", "-10"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -330,6 +343,54 @@ class NearbyV2HttpPostgresTest {
                 .andExpect(
                         jsonPath("$.places[*].name")
                                 .value(org.hamcrest.Matchers.hasItem("Stale Google")));
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.200")
+                                .param("longitude", "-50.700")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[?(@.name=='Stale Google')].googleStale")
+                                .value(org.hamcrest.Matchers.hasItem(true)));
+        jdbcTemplate.update(
+                "INSERT INTO registration.place "
+                        + "(name, address, latitude, longitude, origin, google_place_id, google_expires_at, visibility, destination_id) "
+                        + "VALUES ('Null Expiry Google', 'Rua', -29.201, -50.701, 'GOOGLE', 'ChIJ-null-expiry', NULL, 'PUBLISHED', "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))");
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.201")
+                                .param("longitude", "-50.701")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[?(@.name=='Null Expiry Google')].googleStale")
+                                .value(org.hamcrest.Matchers.hasItem(true)));
+    }
+
+    @Test
+    @DisplayName("Discover returns 503 when the snapshot cap blocks a next page")
+    void snapshotCapReturnsServiceUnavailable() throws Exception {
+        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
+        for (int i = 0; i < br.voy.domain.ports.DiscoverSnapshotPort.MAX_SNAPSHOTS; i++) {
+            jdbcTemplate.update(
+                    "INSERT INTO registration.discover_snapshot (id, place_ids, last_resort_ids, expires_at) VALUES (?, '1', '', NOW() + INTERVAL '1 hour')",
+                    "cap-" + i);
+        }
+        for (int i = 0; i < 21; i++) {
+            insertPlace("Cap Place " + i, -29.250 - (i * 0.0001), -50.750, true, false, 0.9);
+        }
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.250")
+                                .param("longitude", "-50.750")
+                                .param("radius", "2000"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(
+                        jsonPath("$.message")
+                                .value(
+                                        "Discover pagination is temporarily unavailable because the snapshot store is full. Retry shortly."));
+        jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
     }
 
     @Test

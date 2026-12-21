@@ -496,11 +496,16 @@ public class PlaceController {
             content = @Content)
     @ApiResponse(
             responseCode = "400",
-            description = "Missing latitude or longitude, or radius above the limit",
+            description =
+                    "Missing latitude or longitude, or radius is not positive or above the limit",
             content = @Content(schema = @Schema(implementation = DefaultResponse.class)))
     @ApiResponse(
             responseCode = "422",
             description = "error.places.pagination.token.invalid",
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "error.places.discover.snapshot.unavailable",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @GetMapping("/discover")
     public ResponseEntity<NearbyPlacesResponse> discoverPlaces(

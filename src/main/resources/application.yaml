@@ -102,6 +102,8 @@ voy:
       nearby-enabled: false
     fallback:
       timeout-ms: 1500
+    discover:
+      snapshot-max: ${VOY_PLACES_DISCOVER_SNAPSHOT_MAX:200}
     dedup:
       auto-merge: 0.85
       review-min: 0.65

@@ -176,6 +176,9 @@ class OpenApiDocsSmokeTest {
 
         JsonNode discoverGet = paths.path("/v1/places/discover").path("get");
         assertThat(discoverGet.path("responses").path("422").toString()).contains("StandardError");
+        assertThat(discoverGet.path("responses").path("503").toString()).contains("StandardError");
+        assertThat(discoverGet.path("responses").path("503").path("description").asText())
+                .contains("snapshot store is full");
 
         JsonNode detailsGet = paths.path("/v1/places/{placeId}").path("get");
         assertThat(detailsGet.path("responses").path("204").path("description").asText())

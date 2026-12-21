@@ -315,6 +315,7 @@ public class RelationalPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Place> findByLocalScoreGreaterThan(BigDecimal minScore) {
         if (minScore == null) {
             return List.of();
@@ -369,6 +370,7 @@ public class RelationalPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Place> findExpiredGooglePlaces(java.time.LocalDateTime now) {
         return toListWithPrincipalPhoto(placeJpaRepository.findExpiredGoogle(now));
     }

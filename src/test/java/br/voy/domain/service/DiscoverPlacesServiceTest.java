@@ -48,6 +48,8 @@ class DiscoverPlacesServiceTest {
                         new HardExclusionPolicy(),
                         new LocalRelevanceComparator(),
                         new br.voy.testsupport.DiscoverSnapshotStore(),
+                        new br.voy.infrastructure.repository.relational
+                                .JacksonLocalScoreSignalsAdapter(),
                         10000,
                         20,
                         50d,

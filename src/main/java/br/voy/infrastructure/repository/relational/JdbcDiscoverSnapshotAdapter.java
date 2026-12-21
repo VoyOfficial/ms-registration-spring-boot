@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,31 +17,46 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public class JdbcDiscoverSnapshotAdapter implements DiscoverSnapshotPort {
 
+    static final long SNAPSHOT_LOCK_KEY = 670041L;
+
     private final JdbcTemplate jdbcTemplate;
+    private final int maxSnapshots;
+
+    @Autowired
+    public JdbcDiscoverSnapshotAdapter(
+            JdbcTemplate jdbcTemplate,
+            @Value("${voy.places.discover.snapshot-max:200}") int maxSnapshots) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.maxSnapshots = maxSnapshots;
+    }
 
     public JdbcDiscoverSnapshotAdapter(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+        this(jdbcTemplate, MAX_SNAPSHOTS);
     }
 
     @Override
     @Transactional
     public Optional<String> put(
             List<Long> placeIds, List<Long> lastResortIds, long expiresAtEpochMillis) {
-        jdbcTemplate.execute(
-                "LOCK TABLE registration.discover_snapshot IN SHARE ROW EXCLUSIVE MODE");
+        jdbcTemplate.query(
+                "SELECT pg_advisory_xact_lock(?)",
+                rs -> {
+                    return null;
+                },
+                SNAPSHOT_LOCK_KEY);
         purgeExpired(System.currentTimeMillis());
         Integer count =
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.discover_snapshot", Integer.class);
-        if (count != null && count >= MAX_SNAPSHOTS) {
+        if (count != null && count >= maxSnapshots) {
             return Optional.empty();
         }
         String id = UUID.randomUUID().toString();
         jdbcTemplate.update(
                 "INSERT INTO registration.discover_snapshot (id, place_ids, last_resort_ids, expires_at) VALUES (?, ?, ?, ?)",
                 id,
-                join(cap(placeIds)),
-                join(cap(lastResortIds)),
+                join(placeIds),
+                join(lastResortIds),
                 Timestamp.from(Instant.ofEpochMilli(expiresAtEpochMillis)));
         return Optional.of(id);
     }
@@ -85,14 +102,14 @@ public class JdbcDiscoverSnapshotAdapter implements DiscoverSnapshotPort {
                 Timestamp.from(Instant.ofEpochMilli(nowEpochMillis)));
     }
 
-    private static List<Long> cap(List<Long> ids) {
-        if (ids == null) {
-            return List.of();
-        }
-        return ids.subList(0, Math.min(ids.size(), MAX_IDS));
+    int maxSnapshots() {
+        return maxSnapshots;
     }
 
     private static String join(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return "";
+        }
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < ids.size(); i++) {
             if (i > 0) {

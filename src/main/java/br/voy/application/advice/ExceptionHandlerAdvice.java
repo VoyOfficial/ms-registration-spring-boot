@@ -7,6 +7,7 @@ import br.voy.domain.exception.CuratorPlaceSourceInvalidException;
 import br.voy.domain.exception.DedupAlreadyResolvedException;
 import br.voy.domain.exception.DedupCandidateNotFoundException;
 import br.voy.domain.exception.DedupDecisionInvalidException;
+import br.voy.domain.exception.DiscoverSnapshotUnavailableException;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.InvalidCredentialsException;
@@ -606,6 +607,16 @@ public class ExceptionHandlerAdvice {
         // log.error(ex.getMessage());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new DefaultResponse<>(ex.getMessage(), null));
+    }
+
+    @ExceptionHandler(DiscoverSnapshotUnavailableException.class)
+    public ResponseEntity<StandardError> discoverSnapshotUnavailable(
+            DiscoverSnapshotUnavailableException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request,
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Service Unavailable",
+                DiscoverSnapshotUnavailableException.MESSAGE_KEY);
     }
 
     @ExceptionHandler(InvalidDiscoverPaginationTokenException.class)

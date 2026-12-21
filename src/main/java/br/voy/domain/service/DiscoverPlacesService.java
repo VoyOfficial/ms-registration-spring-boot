@@ -5,17 +5,18 @@ import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.DiscoverSnapshot;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlaceOrigin;
+import br.voy.domain.exception.DiscoverSnapshotUnavailableException;
 import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
 import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.ports.DiscoverSnapshotPort;
+import br.voy.domain.ports.LocalScoreSignalsPort;
 import br.voy.domain.repository.DestinationRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.usecase.DiscoverPlacesUseCase;
 import br.voy.domain.utils.DiscoverPaginationToken;
 import br.voy.domain.utils.GeoCalculator;
 import br.voy.domain.utils.NearbyPaginationToken;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,6 +38,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     private final HardExclusionPolicy hardExclusionPolicy;
     private final LocalRelevanceComparator localRelevanceComparator;
     private final DiscoverSnapshotPort snapshotPort;
+    private final LocalScoreSignalsPort localScoreSignalsPort;
     private final int defaultRadiusMeters;
     private final int pageSize;
     private final double maxRadiusKm;
@@ -52,6 +54,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             HardExclusionPolicy hardExclusionPolicy,
             LocalRelevanceComparator localRelevanceComparator,
             DiscoverSnapshotPort snapshotPort,
+            LocalScoreSignalsPort localScoreSignalsPort,
             @Value("${voy.places.v2.default-radius-meters:10000}") int defaultRadiusMeters,
             @Value("${voy.services.places.nearbyPageSize:20}") int pageSize,
             @Value("${voy.services.places.limitMaxBoundingBox:50}") double maxRadiusKm,
@@ -64,6 +67,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         this.hardExclusionPolicy = hardExclusionPolicy;
         this.localRelevanceComparator = localRelevanceComparator;
         this.snapshotPort = snapshotPort;
+        this.localScoreSignalsPort = localScoreSignalsPort;
         this.defaultRadiusMeters = defaultRadiusMeters;
         this.pageSize = pageSize;
         this.maxRadiusKm = maxRadiusKm;
@@ -75,7 +79,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     public NearbyPlaces discover(
             Coordinates coordinates, Integer radiusMeters, String placeType, String nextPageToken) {
         int radius = radiusMeters == null ? defaultRadiusMeters : radiusMeters;
-        if (radius > maxRadiusKm * 1000d) {
+        if (radius <= 0 || radius > maxRadiusKm * 1000d) {
             throw new PlaceSearchRangeExceededException(maxRadiusKm);
         }
         NearbyPaginationToken.QueryBinding binding =
@@ -90,7 +94,8 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         }
         eligible.sort(
                 localRelevanceComparator.comparator(
-                        place -> distanceKm(coordinates, place), place -> hotspotOf(place)));
+                        place -> distanceKm(coordinates, place),
+                        place -> localScoreSignalsPort.hotspotOf(place.getLocalScoreSignals())));
         List<Long> frozen = new ArrayList<>();
         List<Long> lastResortIds = new ArrayList<>();
         Map<Long, Place> overlay = new HashMap<>();
@@ -106,7 +111,10 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         long expires = System.currentTimeMillis() + paginationTtlSeconds * 1000L;
         String key = "";
         if (frozen.size() > pageSize) {
-            key = snapshotPort.put(frozen, lastResortIds, expires).orElse("");
+            key =
+                    snapshotPort
+                            .put(frozen, lastResortIds, expires)
+                            .orElseThrow(DiscoverSnapshotUnavailableException::new);
         }
         return pageFrozen(frozen, 0, binding, key, expires, overlay, new HashSet<>(lastResortIds));
     }
@@ -247,9 +255,14 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     }
 
     private Place present(Place place, boolean lastResort) {
+        boolean googleProvenance =
+                place.getOrigin() == PlaceOrigin.GOOGLE
+                        || (place.getGooglePlaceId() != null
+                                && !place.getGooglePlaceId().isBlank());
         boolean stale =
-                place.getGoogleExpiresAt() != null
-                        && place.getGoogleExpiresAt().isBefore(LocalDateTime.now());
+                googleProvenance
+                        && (place.getGoogleExpiresAt() == null
+                                || place.getGoogleExpiresAt().isBefore(LocalDateTime.now()));
         return place.toBuilder().googleStale(stale).lastResort(lastResort).build();
     }
 
@@ -260,23 +273,6 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                 place.getLatitude(),
                 place.getLongitude(),
                 earthRadiusKm);
-    }
-
-    private static final ObjectMapper SIGNALS = new ObjectMapper();
-
-    private static double hotspotOf(Place place) {
-        if (place.getLocalScoreSignals() == null || place.getLocalScoreSignals().isBlank()) {
-            return 0d;
-        }
-        try {
-            JsonNode hotspot = SIGNALS.readTree(place.getLocalScoreSignals()).get("hotspot");
-            if (hotspot == null || !hotspot.isNumber()) {
-                return 0d;
-            }
-            return hotspot.asDouble();
-        } catch (Exception ex) {
-            return 0d;
-        }
     }
 
     private static boolean matchesType(Place place, String placeType) {

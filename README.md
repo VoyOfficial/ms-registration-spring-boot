@@ -104,6 +104,7 @@ docker-compose up -d
 | VOY_JOBS_LOCAL_SCORE_CRON | Cron do `LocalScoreRecomputeJob`. Default `0 0 5 * * *`.                                      |
 | VOY_JOBS_COVERAGE_REPORT_CRON | Cron do `CoverageReportJob`. Default `0 30 5 * * *`.                                      |
 | VOY_JOBS_GOOGLE_REVALIDATION_CRON | Cron mensal do `GoogleRevalidationJob`. Default `0 0 2 1 * *`.                         |
+| VOY_PLACES_DISCOVER_SNAPSHOT_MAX | Teto de snapshots de discover retidos. Default `200`. No teto, a próxima página falha com 503 em vez de truncar. |
 
 ## 📝Fazendo requisições - Insomnia
 

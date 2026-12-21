@@ -11,12 +11,21 @@ import java.util.concurrent.ConcurrentHashMap;
 public class DiscoverSnapshotStore implements DiscoverSnapshotPort {
 
     private final Map<String, DiscoverSnapshot> snapshots = new ConcurrentHashMap<>();
+    private final int maxSnapshots;
+
+    public DiscoverSnapshotStore() {
+        this(MAX_SNAPSHOTS);
+    }
+
+    public DiscoverSnapshotStore(int maxSnapshots) {
+        this.maxSnapshots = maxSnapshots;
+    }
 
     @Override
     public Optional<String> put(
             List<Long> placeIds, List<Long> lastResortIds, long expiresAtEpochMillis) {
         purgeExpired(System.currentTimeMillis());
-        if (snapshots.size() >= MAX_SNAPSHOTS) {
+        if (snapshots.size() >= maxSnapshots) {
             return Optional.empty();
         }
         String key = UUID.randomUUID().toString();
@@ -59,6 +68,6 @@ public class DiscoverSnapshotStore implements DiscoverSnapshotPort {
         if (ids == null) {
             return List.of();
         }
-        return List.copyOf(ids.subList(0, Math.min(ids.size(), MAX_IDS)));
+        return List.copyOf(ids);
     }
 }
