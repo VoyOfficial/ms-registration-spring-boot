@@ -5,6 +5,7 @@ import br.voy.domain.exception.DedupAlreadyResolvedException;
 import br.voy.domain.exception.DedupCandidateNotFoundException;
 import br.voy.domain.exception.DedupDecisionInvalidException;
 import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
+import br.voy.domain.exception.TripadvisorMappingPlaceNotFoundException;
 import javax.servlet.http.HttpServletRequest;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -36,6 +37,12 @@ public class PlaceV2ExceptionHandler {
     public ResponseEntity<StandardErrorBody> duplicate(
             CuratorPlaceDuplicateException exception, HttpServletRequest request) {
         return error(HttpStatus.CONFLICT, "Conflict", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(TripadvisorMappingPlaceNotFoundException.class)
+    public ResponseEntity<StandardErrorBody> missingTripadvisorPlace(
+            TripadvisorMappingPlaceNotFoundException exception, HttpServletRequest request) {
+        return error(HttpStatus.NOT_FOUND, "Not Found", exception.getMessage(), request);
     }
 
     @ExceptionHandler(DedupCandidateNotFoundException.class)

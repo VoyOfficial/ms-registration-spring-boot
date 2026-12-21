@@ -125,7 +125,10 @@ public class ExceptionHandlerAdvice {
         if (path.startsWith("/api/registration")) {
             path = path.substring("/api/registration".length());
         }
-        return UNPROCESSABLE_VALIDATION_PATHS.contains(path);
+        if (UNPROCESSABLE_VALIDATION_PATHS.contains(path)) {
+            return true;
+        }
+        return path.startsWith("/v1/curators/places/");
     }
 
     private ResponseEntity<StandardError> keyedAuthError(

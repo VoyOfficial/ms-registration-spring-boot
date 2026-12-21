@@ -16,4 +16,6 @@ public class OpenPlaceRecord {
     private final String category;
     private final String address;
     private final PlaceSource source;
+    private final boolean chain;
+    private final String tripadvisorLocationId;
 }

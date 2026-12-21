@@ -11,6 +11,7 @@ import br.voy.domain.ports.DestinationQuotaPort;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.ports.TripadvisorPort;
 import br.voy.domain.repository.PlaceSourceLinkRepository;
+import br.voy.domain.repository.TripadvisorMappingRepository;
 import br.voy.domain.utils.GeoCalculator;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -39,6 +40,7 @@ public class GoogleFallbackService {
     private final DestinationQuotaPort destinationQuotaPort;
     private final PlacePersistService placePersistService;
     private final PlaceSourceLinkRepository linkRepository;
+    private final TripadvisorMappingRepository tripadvisorMappingRepository;
     private final HardExclusionPolicy hardExclusionPolicy;
     private final DestinationQuotaCalculator quotaCalculator;
     private final long timeoutMs;
@@ -51,6 +53,7 @@ public class GoogleFallbackService {
             DestinationQuotaPort destinationQuotaPort,
             PlacePersistService placePersistService,
             PlaceSourceLinkRepository linkRepository,
+            TripadvisorMappingRepository tripadvisorMappingRepository,
             HardExclusionPolicy hardExclusionPolicy,
             DestinationQuotaCalculator quotaCalculator,
             @Value("${voy.places.fallback.timeout-ms:1500}") long timeoutMs,
@@ -60,6 +63,7 @@ public class GoogleFallbackService {
         this.destinationQuotaPort = destinationQuotaPort;
         this.placePersistService = placePersistService;
         this.linkRepository = linkRepository;
+        this.tripadvisorMappingRepository = tripadvisorMappingRepository;
         this.hardExclusionPolicy = hardExclusionPolicy;
         this.quotaCalculator = quotaCalculator;
         this.timeoutMs = timeoutMs;
@@ -80,6 +84,7 @@ public class GoogleFallbackService {
                 tripadvisorPort,
                 destinationQuotaPort,
                 placePersistService,
+                null,
                 null,
                 hardExclusionPolicy,
                 quotaCalculator,
@@ -121,18 +126,6 @@ public class GoogleFallbackService {
             if (distanceKm * 1000d > radiusMeters) {
                 continue;
             }
-            String tripadvisorId = tripadvisorLocationId(place);
-            Double score = null;
-            if (tripadvisorId != null && !tripadvisorId.isBlank()) {
-                try {
-                    var scored = tripadvisorPort.scoreOnly(tripadvisorId);
-                    score = scored == null ? null : scored.orElse(null);
-                } catch (RuntimeException ex) {
-                    logger.warn(
-                            "GOOGLE FALLBACK SERVICE - Tripadvisor score skipped: {}",
-                            ex.getMessage());
-                }
-            }
             Place marked =
                     place.toBuilder()
                             .name(PlaceRowDefaults.name(place.getName()))
@@ -143,7 +136,7 @@ public class GoogleFallbackService {
                             .googleSyncedAt(now)
                             .googleExpiresAt(now.plusDays(ttlDays))
                             .expiresAt(now.plusDays(ttlDays))
-                            .tripadvisorLocationId(tripadvisorId)
+                            .tripadvisorLocationId(place.getTripadvisorLocationId())
                             .tripadvisorScore(null)
                             .build();
             Place saved;
@@ -154,6 +147,18 @@ public class GoogleFallbackService {
                         "GOOGLE FALLBACK SERVICE - keeping the local page after save failed: {}",
                         ex.getMessage());
                 continue;
+            }
+            String tripadvisorId = tripadvisorLocationId(saved, place);
+            Double score = null;
+            if (tripadvisorId != null && !tripadvisorId.isBlank()) {
+                try {
+                    var scored = tripadvisorPort.scoreOnly(tripadvisorId);
+                    score = scored == null ? null : scored.orElse(null);
+                } catch (RuntimeException ex) {
+                    logger.warn(
+                            "GOOGLE FALLBACK SERVICE - Tripadvisor score skipped: {}",
+                            ex.getMessage());
+                }
             }
             kept.add(
                     saved.toBuilder()
@@ -172,29 +177,27 @@ public class GoogleFallbackService {
         return kept;
     }
 
-    private String tripadvisorLocationId(Place place) {
-        if (place.getTripadvisorLocationId() != null
-                && !place.getTripadvisorLocationId().isBlank()) {
-            return place.getTripadvisorLocationId();
-        }
-        if (linkRepository == null || place.getId() == null) {
-            if (place.getGooglePlaceId() != null && linkRepository != null) {
-                return linkRepository
-                        .findBySourceAndExternalId(PlaceSource.GOOGLE, place.getGooglePlaceId())
-                        .flatMap(
-                                google ->
-                                        linkRepository.findByPlaceId(google.getPlaceId()).stream()
-                                                .filter(
-                                                        link ->
-                                                                link.getSource()
-                                                                        == PlaceSource.TRIPADVISOR)
-                                                .map(PlaceSourceLink::getExternalId)
-                                                .findFirst())
-                        .orElse(null);
+    private String tripadvisorLocationId(Place saved, Place incoming) {
+        if (tripadvisorMappingRepository != null && saved.getId() != null) {
+            var mapping = tripadvisorMappingRepository.findByPlaceId(saved.getId());
+            if (mapping.isPresent()
+                    && mapping.get().getTripadvisorLocationId() != null
+                    && !mapping.get().getTripadvisorLocationId().isBlank()) {
+                return mapping.get().getTripadvisorLocationId();
             }
+        }
+        if (incoming.getTripadvisorLocationId() != null
+                && !incoming.getTripadvisorLocationId().isBlank()) {
+            return incoming.getTripadvisorLocationId();
+        }
+        if (saved.getTripadvisorLocationId() != null
+                && !saved.getTripadvisorLocationId().isBlank()) {
+            return saved.getTripadvisorLocationId();
+        }
+        if (linkRepository == null || saved.getId() == null) {
             return null;
         }
-        for (PlaceSourceLink link : linkRepository.findByPlaceId(place.getId())) {
+        for (PlaceSourceLink link : linkRepository.findByPlaceId(saved.getId())) {
             if (link.getSource() == PlaceSource.TRIPADVISOR) {
                 return link.getExternalId();
             }

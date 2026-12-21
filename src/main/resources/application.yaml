@@ -157,6 +157,8 @@ voy:
       cron: ${VOY_JOBS_ENTITY_RESOLUTION_CRON:0 0 4 * * *}
     destination-backfill:
       cron: ${VOY_JOBS_DESTINATION_BACKFILL_CRON:0 30 4 * * *}
+    tourist-hotspot:
+      cron: ${VOY_JOBS_TOURIST_HOTSPOT_CRON:0 45 4 * * *}
     local-score:
       cron: ${VOY_JOBS_LOCAL_SCORE_CRON:0 0 5 * * *}
     coverage-report:

@@ -4,9 +4,12 @@ import static org.springframework.http.HttpStatus.CREATED;
 import static org.springframework.http.HttpStatus.OK;
 
 import br.voy.application.controller.request.CuratorPlaceRequest;
+import br.voy.application.controller.request.TripadvisorMappingRequest;
 import br.voy.application.controller.response.PlaceResponse;
+import br.voy.application.controller.response.TripadvisorMappingResponse;
 import br.voy.domain.exception.StandardError;
 import br.voy.domain.usecase.CurationUseCase;
+import br.voy.domain.usecase.TripadvisorMappingUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -20,7 +23,9 @@ import javax.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -32,6 +37,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class CuratorPlaceController {
 
     @Autowired private CurationUseCase curationUseCase;
+
+    @Autowired private TripadvisorMappingUseCase tripadvisorMappingUseCase;
 
     @Operation(
             summary = "Curator marks a place as local",
@@ -97,5 +104,45 @@ public class CuratorPlaceController {
         return curationUseCase.listMine().stream()
                 .map(PlaceResponse::fromDomain)
                 .collect(Collectors.toList());
+    }
+
+    @Operation(
+            summary = "Curator corrects a Tripadvisor Location ID mapping",
+            security = {
+                @SecurityRequirement(name = "bearerApiAccessToken"),
+                @SecurityRequirement(name = "userJwt")
+            })
+    @ApiResponse(
+            responseCode = "200",
+            description = "Mapping corrected",
+            content = @Content(schema = @Schema(implementation = TripadvisorMappingResponse.class)))
+    @ApiResponse(
+            responseCode = "401",
+            description = "error.auth.unauthenticated",
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "error.auth.forbidden",
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "tripadvisor.mapping.place.not.found",
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "Invalid mapping payload",
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ResponseStatus(OK)
+    @PutMapping("/{placeId}/tripadvisor-mapping")
+    public ResponseEntity<TripadvisorMappingResponse> correctTripadvisorMapping(
+            @Parameter(description = "Place id", required = true, example = "12") @PathVariable
+                    Long placeId,
+            @Parameter(description = "Corrected Tripadvisor Location ID", required = true)
+                    @RequestBody
+                    @Valid
+                    TripadvisorMappingRequest request) {
+        var mapping =
+                tripadvisorMappingUseCase.correct(placeId, request.getTripadvisorLocationId());
+        return ResponseEntity.ok(TripadvisorMappingResponse.fromDomain(mapping));
     }
 }

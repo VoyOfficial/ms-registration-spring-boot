@@ -27,10 +27,28 @@ public class OpenDataIngestionService {
     private final List<OpenDataSourcePort> sources;
     private final EntityResolutionService entityResolutionService;
     private final DestinationAssignment destinationAssignment;
+    private final TripadvisorMappingService tripadvisorMappingService;
 
     public OpenDataIngestionService(
             PlaceRepository placeRepository, PlaceSourceLinkRepository linkRepository) {
-        this(placeRepository, linkRepository, null, List.of(), null, null);
+        this(placeRepository, linkRepository, null, List.of(), null, null, null);
+    }
+
+    public OpenDataIngestionService(
+            PlaceRepository placeRepository,
+            PlaceSourceLinkRepository linkRepository,
+            DestinationRepository destinationRepository,
+            List<OpenDataSourcePort> sources,
+            EntityResolutionService entityResolutionService,
+            DestinationAssignment destinationAssignment) {
+        this(
+                placeRepository,
+                linkRepository,
+                destinationRepository,
+                sources,
+                entityResolutionService,
+                destinationAssignment,
+                null);
     }
 
     @Autowired
@@ -40,13 +58,15 @@ public class OpenDataIngestionService {
             DestinationRepository destinationRepository,
             List<OpenDataSourcePort> sources,
             EntityResolutionService entityResolutionService,
-            DestinationAssignment destinationAssignment) {
+            DestinationAssignment destinationAssignment,
+            TripadvisorMappingService tripadvisorMappingService) {
         this.placeRepository = placeRepository;
         this.linkRepository = linkRepository;
         this.destinationRepository = destinationRepository;
         this.sources = sources == null ? List.of() : sources;
         this.entityResolutionService = entityResolutionService;
         this.destinationAssignment = destinationAssignment;
+        this.tripadvisorMappingService = tripadvisorMappingService;
     }
 
     public int sync(String destinationSlug) {
@@ -90,7 +110,8 @@ public class OpenDataIngestionService {
             if (existing.isPresent()) {
                 Place current =
                         placeRepository.findPlaceById(existing.get().getPlaceId()).orElseThrow();
-                placeRepository.savePlace(copyRecord(current, record));
+                Place updated = placeRepository.savePlace(copyRecord(current, record));
+                fillTripadvisor(updated.getId(), record);
                 continue;
             }
             Place draft =
@@ -101,6 +122,7 @@ public class OpenDataIngestionService {
                             .longitude(record.getLongitude())
                             .category(record.getCategory())
                             .origin(record.getSource().toOrigin())
+                            .chain(chainFlag(record))
                             .local(false)
                             .visibility(PlaceVisibility.PUBLISHED)
                             .build();
@@ -115,12 +137,28 @@ public class OpenDataIngestionService {
                             .externalId(record.getExternalId())
                             .linkedAt(LocalDateTime.now())
                             .build());
+            fillTripadvisor(saved.getId(), record);
             if (entityResolutionService != null) {
                 entityResolutionService.resolveIncoming(saved);
             }
             created++;
         }
         return created;
+    }
+
+    private void fillTripadvisor(Long placeId, OpenPlaceRecord record) {
+        if (tripadvisorMappingService == null || record.getTripadvisorLocationId() == null) {
+            return;
+        }
+        tripadvisorMappingService.fillFromSource(
+                placeId, record.getTripadvisorLocationId(), record.getSource().name());
+    }
+
+    private static boolean chainFlag(OpenPlaceRecord record) {
+        if (record.getSource() == PlaceSource.CADASTUR) {
+            return false;
+        }
+        return record.isChain();
     }
 
     private static Place copyRecord(Place current, OpenPlaceRecord record) {
@@ -138,6 +176,7 @@ public class OpenDataIngestionService {
                 .longitude(record.getLongitude())
                 .category(record.getCategory())
                 .origin(current.getOrigin())
+                .chain(chainFlag(record))
                 .local(current.isLocal())
                 .visibility(current.getVisibility())
                 .build();

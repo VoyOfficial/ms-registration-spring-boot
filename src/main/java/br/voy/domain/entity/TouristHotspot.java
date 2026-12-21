@@ -16,4 +16,5 @@ public class TouristHotspot {
     private final double longitude;
     private final int radiusMeters;
     private final double weight;
+    private final String source;
 }

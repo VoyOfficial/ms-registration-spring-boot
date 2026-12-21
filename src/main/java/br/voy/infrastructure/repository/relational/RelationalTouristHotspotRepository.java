@@ -28,4 +28,14 @@ public class RelationalTouristHotspotRepository implements TouristHotspotReposit
         }
         return hotspots;
     }
+
+    @Override
+    public TouristHotspot save(TouristHotspot hotspot) {
+        return touristHotspotJpaRepository.save(TouristHotspotModel.fromDomain(hotspot)).toDomain();
+    }
+
+    @Override
+    public void deleteOsmDerivedByDestinationId(Long destinationId) {
+        touristHotspotJpaRepository.deleteOsmDerivedByDestinationId(destinationId);
+    }
 }

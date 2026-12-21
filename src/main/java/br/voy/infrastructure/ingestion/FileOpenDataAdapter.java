@@ -31,31 +31,87 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
 
     @Override
     public List<OpenPlaceRecord> readAll() {
-        if (location == null || location.isBlank()) {
+        byte[] payload = readBytes();
+        if (payload.length == 0) {
             return List.of();
+        }
+        return parse(payload);
+    }
+
+    protected abstract List<OpenPlaceRecord> parse(byte[] payload);
+
+    protected ObjectMapper mapper() {
+        return objectMapper;
+    }
+
+    protected String location() {
+        return location;
+    }
+
+    protected List<OpenPlaceRecord> parseSimplified(JsonNode root) {
+        List<OpenPlaceRecord> records = new ArrayList<>();
+        if (root == null || !root.isArray()) {
+            return records;
+        }
+        for (JsonNode node : root) {
+            if (!node.has("externalId")) {
+                continue;
+            }
+            records.add(
+                    OpenPlaceRecord.builder()
+                            .externalId(node.path("externalId").asText())
+                            .name(node.path("name").asText())
+                            .latitude(node.path("latitude").asDouble())
+                            .longitude(node.path("longitude").asDouble())
+                            .category(node.path("category").asText())
+                            .address(textOrNull(node.path("address")))
+                            .source(source)
+                            .chain(node.path("chain").asBoolean(false) || hasChainHint(node))
+                            .tripadvisorLocationId(
+                                    firstText(
+                                            node.path("tripadvisorLocationId"),
+                                            node.path("tripadvisor")))
+                            .build());
+        }
+        return records;
+    }
+
+    protected byte[] readBytes() {
+        if (location == null || location.isBlank()) {
+            return new byte[0];
         }
         try (InputStream input = open(location.trim())) {
             if (input == null) {
-                return List.of();
+                return new byte[0];
             }
-            JsonNode root = objectMapper.readTree(input);
-            List<OpenPlaceRecord> records = new ArrayList<>();
-            for (JsonNode node : root) {
-                records.add(
-                        OpenPlaceRecord.builder()
-                                .externalId(node.path("externalId").asText())
-                                .name(node.path("name").asText())
-                                .latitude(node.path("latitude").asDouble())
-                                .longitude(node.path("longitude").asDouble())
-                                .category(node.path("category").asText())
-                                .address(textOrNull(node.path("address")))
-                                .source(source)
-                                .build());
-            }
-            return records;
+            return input.readAllBytes();
         } catch (IOException ex) {
             throw new IllegalStateException("open data file unreadable: " + location, ex);
         }
+    }
+
+    protected static String textOrNull(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        String text = node.asText();
+        return text == null || text.isBlank() ? null : text;
+    }
+
+    protected static String firstText(JsonNode... nodes) {
+        for (JsonNode node : nodes) {
+            String text = textOrNull(node);
+            if (text != null) {
+                return text;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasChainHint(JsonNode node) {
+        return textOrNull(node.path("brand")) != null
+                || textOrNull(node.path("brand:wikidata")) != null
+                || (node.path("chains").isArray() && node.path("chains").size() > 0);
     }
 
     private static InputStream open(String location) throws IOException {
@@ -72,13 +128,5 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
             return null;
         }
         return Files.newInputStream(path);
-    }
-
-    private static String textOrNull(JsonNode node) {
-        if (node == null || node.isMissingNode() || node.isNull()) {
-            return null;
-        }
-        String text = node.asText();
-        return text == null || text.isBlank() ? null : text;
     }
 }

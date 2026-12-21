@@ -62,7 +62,7 @@ public class CurationService implements CurationUseCase {
                 curationRepository,
                 localScoreCalculator,
                 new LocalPlaceSignals(localScoreCalculator),
-                List::of,
+                null,
                 null);
     }
 

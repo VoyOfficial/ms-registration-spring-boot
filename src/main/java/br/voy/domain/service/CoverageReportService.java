@@ -109,7 +109,8 @@ public class CoverageReportService {
             if (rates.length() > 0) {
                 rates.append(',');
             }
-            rates.append(source.name()).append('=').append(ratesBySource.get(source.name()));
+            Double rate = ratesBySource.get(source.name());
+            rates.append(source.name()).append('=').append(rate == null ? 0d : rate);
         }
         return destination.toBuilder()
                 .coverageVerifiedAt(LocalDateTime.now())
@@ -134,11 +135,12 @@ public class CoverageReportService {
             return false;
         }
         for (PlaceSource source : MEASURED_SOURCES) {
-            if (ratesBySource.get(source.name()) == null) {
-                return false;
+            Double rate = ratesBySource.get(source.name());
+            if (rate != null && rate > 0d) {
+                return true;
             }
         }
-        return true;
+        return false;
     }
 
     public boolean allowsFallback(Destination destination) {

@@ -36,6 +36,21 @@ public class TouristHotspotModel {
 
     private double weight;
 
+    private String source;
+
+    public static TouristHotspotModel fromDomain(TouristHotspot hotspot) {
+        return TouristHotspotModel.builder()
+                .id(hotspot.getId())
+                .destinationId(hotspot.getDestinationId())
+                .name(hotspot.getName())
+                .latitude(hotspot.getLatitude())
+                .longitude(hotspot.getLongitude())
+                .radiusMeters(hotspot.getRadiusMeters())
+                .weight(hotspot.getWeight())
+                .source(hotspot.getSource() == null ? "MANUAL" : hotspot.getSource())
+                .build();
+    }
+
     public TouristHotspot toDomain() {
         return TouristHotspot.builder()
                 .id(id)
@@ -45,6 +60,7 @@ public class TouristHotspotModel {
                 .longitude(longitude)
                 .radiusMeters(radiusMeters)
                 .weight(weight)
+                .source(source)
                 .build();
     }
 }
