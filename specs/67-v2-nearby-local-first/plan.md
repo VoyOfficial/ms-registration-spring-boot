@@ -307,13 +307,13 @@ Funcionalidade: Cálculo do LocalScore com seis sinais
     Dado um lugar com curator = 1, hotspot = 0.8, hidden = 0.5, value = 0.5
     Quando o LocalScoreCalculator calcula
     Então localShare e saves entram como 0
-    E o score bruto é 0,30·1 + 0,15·0,8 + 0,10·0,5 + 0,10·0,5 = 0,52
+    E o score bruto é 0,30·1 + 0,15·0,8 + 0,10·0,5 + 0,10·0,5 = 0,52, sem arredondar antes da normalização
     E os seis sinais ficam gravados em local_score_signals
 
   Cenário: Score normalizado sobre os sinais ativos (para o corte de 0,8 fazer sentido)
     Dado que a soma dos pesos ativos no MVP é 0,65
     Quando o score é calculado
-    Então local_score = score_bruto / 0,65, limitado a [0,1]
+    Então local_score = score_bruto / 0,65, limitado a [0,1], arredondado só no valor normalizado
     E um lugar com todos os sinais ativos no máximo chega a 1,0 e pode superar o corte de 0,8 do seed (ver "Pontos em aberto", item 1)
 
   Cenário: Hotspot mede afastamento dos pontos turísticos
@@ -482,8 +482,9 @@ Funcionalidade: TTL de 30 dias e revalidação mensal sem deleção
 - Tripadvisor Terra: `TripadvisorApiClient` chama `https://terra.tripadvisor.com/api/locations/{id}?version=1` com header `X-API-Key`. Sem chave `key` na query.
 - Google V2 fallback usa um `GeoApiContext` próprio (connect 2 s, read 3 s, 0 retries). A V1 permanece em 5 s / 10 s / 1 retry.
 - O orçamento inteiro do fallback é `voy.places.fallback.timeout-ms` (default 5000), cobrindo Google, persistência, foto da primeira página e nota Tripadvisor. O pool Google do fallback tem 8 threads.
-- Resultado de último recurso na primeira página busca a foto de lista dentro do orçamento restante; se estourar, a linha segue e a foto grava depois.
-- Upsert preenche `principal_photo` e `google_types` quando a linha atual está vazia e grava `permanently_closed`.
+- Resultado de último recurso busca a foto de lista só das linhas que entram na página atual, depois da ordenação e da paginação, dentro do orçamento restante.
+- Upsert preenche `principal_photo` e `google_types` quando a linha atual está vazia. A revalidação grava o `permanently_closed` atual do Google, inclusive para reabrir.
+- O recálculo de LocalScore limpa o score quando o lugar perde todos os sinais persistíveis.
 - `GooglePlacesAdapterMock` implementa `getNearbyPlacesWithoutPhotos` e `fetchListPhoto`.
 - `application`: `PlaceController` (`GET /discover`, flag `voy.places.v2.nearby-enabled` para `GET /v1/places`), campos aditivos em `PlaceResponse`, OpenAPI.
 - Testes: `DiscoverPlacesServiceTest`, `GoogleFallbackServiceTest` (falhas/timeout/quota), `DestinationQuotaAdapterIT` (concorrência), `GoogleRevalidationServiceTest`, `PlaceControllerIntegrationTest` (200/204/400), `ApiDocumentationValidatorTest`, `ArchitectureFitnessTest`.

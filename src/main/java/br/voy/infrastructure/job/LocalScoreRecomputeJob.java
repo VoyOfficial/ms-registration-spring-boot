@@ -78,24 +78,17 @@ public class LocalScoreRecomputeJob {
             LocalScoreCalculator.Signals signals = localPlaceSignals.signals(place, hotspots);
             LocalScoreCalculator.LocalScoreResult result = localScoreCalculator.calculate(signals);
             boolean observation = localPlaceSignals.inObservation(place, hotspots);
-            if (!result.isPresent() && observation == place.isInObservation()) {
+            if (!result.isPresent()
+                    && place.getLocalScore() == null
+                    && observation == place.isInObservation()) {
                 continue;
             }
             placeRepository.savePlace(
                     place.toBuilder()
                             .inObservation(observation)
-                            .localScore(
-                                    result.isPresent()
-                                            ? result.getNormalized()
-                                            : place.getLocalScore())
-                            .localScoreSignals(
-                                    result.isPresent()
-                                            ? result.getSignalsJson()
-                                            : place.getLocalScoreSignals())
-                            .localScoreUpdatedAt(
-                                    result.isPresent()
-                                            ? LocalDateTime.now()
-                                            : place.getLocalScoreUpdatedAt())
+                            .localScore(result.isPresent() ? result.getNormalized() : null)
+                            .localScoreSignals(result.isPresent() ? result.getSignalsJson() : null)
+                            .localScoreUpdatedAt(result.isPresent() ? LocalDateTime.now() : null)
                             .build());
             updated++;
         }

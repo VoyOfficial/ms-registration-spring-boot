@@ -68,6 +68,12 @@ class DiscoverPlacesServiceTest {
                                 org.mockito.ArgumentMatchers.anyLong()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         org.mockito.Mockito.lenient()
+                .when(
+                        googleFallbackService.attachPhotos(
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.anyLong()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        org.mockito.Mockito.lenient()
                 .when(placeRepository.findPlacesByIds(org.mockito.ArgumentMatchers.anyList()))
                 .thenAnswer(
                         invocation -> {

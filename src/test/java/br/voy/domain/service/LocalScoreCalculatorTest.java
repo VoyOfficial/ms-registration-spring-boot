@@ -20,7 +20,7 @@ class LocalScoreCalculatorTest {
         var result =
                 calculator.calculate(LocalScoreCalculator.Signals.of("1", "0.8", "0.5", "0.5"));
 
-        assertEquals(new BigDecimal("0.52"), result.getRaw());
+        assertEquals(0, result.getRaw().compareTo(new BigDecimal("0.52")));
         assertTrue(result.getSignalsJson().contains("\"localShare\":0"));
         assertTrue(result.getSignalsJson().contains("\"saves\":0"));
         assertEquals(0, result.getNormalized().compareTo(new BigDecimal("0.800")));
@@ -31,7 +31,7 @@ class LocalScoreCalculatorTest {
     void normalizesByActiveWeight() {
         var result = calculator.calculate(LocalScoreCalculator.Signals.of("1", "1", "1", "1"));
 
-        assertEquals(new BigDecimal("0.65"), result.getRaw());
+        assertEquals(0, result.getRaw().compareTo(new BigDecimal("0.65")));
         assertEquals(0, result.getNormalized().compareTo(new BigDecimal("1.000")));
     }
 
@@ -52,5 +52,16 @@ class LocalScoreCalculatorTest {
         assertFalse(result.isPresent());
         assertNull(result.getNormalized());
         assertFalse(result.getSignalsJson().contains("4.9"));
+    }
+
+    @Test
+    @DisplayName("Rounding happens only on the normalized score near the 0.8 cutoff")
+    void roundsOnlyTheNormalizedScoreNearCutoff() {
+        var result =
+                calculator.calculate(LocalScoreCalculator.Signals.of("1", "0.827", "0.5", "0.5"));
+
+        assertEquals(0, result.getRaw().compareTo(new BigDecimal("0.52405")));
+        assertEquals(0, result.getNormalized().compareTo(new BigDecimal("0.806")));
+        assertTrue(result.getNormalized().compareTo(new BigDecimal("0.8")) > 0);
     }
 }

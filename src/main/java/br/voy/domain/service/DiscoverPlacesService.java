@@ -249,7 +249,9 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                 }
             }
             long remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
-            for (Place scored : googleFallbackService.attachScores(lastResortPlaces, remaining)) {
+            List<Place> pictured = googleFallbackService.attachPhotos(lastResortPlaces, remaining);
+            remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
+            for (Place scored : googleFallbackService.attachScores(pictured, remaining)) {
                 byId.put(scored.getId(), scored);
             }
         }
@@ -260,6 +262,27 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                 continue;
             }
             page.add(present(place, lastResortIds.contains(id)));
+        }
+        if (overlay != null) {
+            List<Place> pageLastResort = new ArrayList<>();
+            for (Place place : page) {
+                if (place.getId() != null && lastResortIds.contains(place.getId())) {
+                    pageLastResort.add(place);
+                }
+            }
+            if (!pageLastResort.isEmpty()) {
+                long remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
+                Map<Long, Place> pictured = new HashMap<>();
+                for (Place place : googleFallbackService.attachPhotos(pageLastResort, remaining)) {
+                    pictured.put(place.getId(), place);
+                }
+                for (int index = 0; index < page.size(); index++) {
+                    Place replacement = pictured.get(page.get(index).getId());
+                    if (replacement != null) {
+                        page.set(index, present(replacement, true));
+                    }
+                }
+            }
         }
         String token = null;
         if (end < frozen.size() && snapshotKey != null && !snapshotKey.isBlank()) {

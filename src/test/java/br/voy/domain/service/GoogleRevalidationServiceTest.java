@@ -66,6 +66,35 @@ class GoogleRevalidationServiceTest {
         assertEquals(4.1f, updated.getRating());
         assertEquals(4L, updated.getId());
         org.junit.jupiter.api.Assertions.assertTrue(updated.isPermanentlyClosed());
+    }
+
+    @Test
+    @DisplayName("Revalidation reopens a place Google now reports as open")
+    void revalidationReopensWhenGoogleReportsOpen() {
+        Place place =
+                Place.builder()
+                        .id(4L)
+                        .destinationId(9L)
+                        .origin(PlaceOrigin.GOOGLE)
+                        .googlePlaceId("ChIJ-1")
+                        .permanentlyClosed(true)
+                        .build();
+        when(destinationRepository.findById(9L))
+                .thenReturn(
+                        Optional.of(Destination.builder().id(9L).dailyGoogleCalls(150).build()));
+        when(destinationQuotaPort.tryConsume(
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
+        when(googlePlacesPort.getPlaceDetailsWithoutPhotos("ChIJ-1"))
+                .thenReturn(PlaceDetails.builder().permanentlyClosed(false).build());
+        when(placePersistService.upsertPreservingOrigin(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Place updated = service().revalidate(place);
+
+        org.junit.jupiter.api.Assertions.assertFalse(updated.isPermanentlyClosed());
         verify(placePersistService).upsertPreservingOrigin(org.mockito.ArgumentMatchers.any());
     }
 

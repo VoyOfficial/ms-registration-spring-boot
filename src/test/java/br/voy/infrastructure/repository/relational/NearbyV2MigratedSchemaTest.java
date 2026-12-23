@@ -280,6 +280,59 @@ class NearbyV2MigratedSchemaTest {
     }
 
     @Test
+    @DisplayName("Revalidation writes Google closed status in both directions")
+    void revalidationWritesCurrentClosedStatus() {
+        jdbcTemplate.update(
+                "UPDATE registration.destination SET coverage_verified_at = NOW() WHERE slug = 'gramado-canela'");
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, google_place_id, "
+                        + "origin, visibility, permanently_closed, destination_id, google_expires_at) "
+                        + "VALUES ('Closed Then Open', 'Rua', -29.40, -50.90, 'ChIJ-reopen', 'GOOGLE', 'PUBLISHED', TRUE, "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'), NOW() - INTERVAL '2 days')");
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, google_place_id, "
+                        + "origin, visibility, permanently_closed, destination_id, google_expires_at) "
+                        + "VALUES ('Open Then Closed', 'Rua', -29.41, -50.91, 'ChIJ-close', 'GOOGLE', 'PUBLISHED', FALSE, "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'), NOW() - INTERVAL '2 days')");
+        when(googlePlacesPort.getPlaceDetailsWithoutPhotos("ChIJ-reopen"))
+                .thenReturn(PlaceDetails.builder().permanentlyClosed(false).rating(4.0f).build());
+        when(googlePlacesPort.getPlaceDetailsWithoutPhotos("ChIJ-close"))
+                .thenReturn(PlaceDetails.builder().permanentlyClosed(true).rating(4.0f).build());
+
+        new GoogleRevalidationJob(googleRevalidationService, placeRepository).run();
+
+        assertEquals(
+                Boolean.FALSE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE google_place_id = 'ChIJ-reopen'",
+                        Boolean.class));
+        assertEquals(
+                Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE google_place_id = 'ChIJ-close'",
+                        Boolean.class));
+    }
+
+    @Test
+    @DisplayName("Recompute clears a stale LocalScore when every persistable signal is gone")
+    void recomputeClearsStaleScore() {
+        jdbcTemplate.update("DELETE FROM registration.tourist_hotspot");
+        Long id =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, is_local, is_chain, category, visibility, local_score, local_score_signals, destination_id) "
+                                + "VALUES ('Stale Score', 'Rua', -29.37, -50.87, 'GOOGLE', FALSE, TRUE, NULL, 'PUBLISHED', 0.910, '{\"curator\":0}'::json, "
+                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                        Long.class);
+        new LocalScoreRecomputeJob(localScoreCalculator, placeRepository, touristHotspotRepository)
+                .run();
+        assertNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT local_score FROM registration.place WHERE id = ?",
+                        Double.class,
+                        id));
+    }
+
+    @Test
     @DisplayName("Batch review keeps already published review-band places published")
     void batchReviewHidesReviewBandPair() {
         Place older = placeRepository.savePlace(published("abcdef", "shop", false, -29.51, -51.01));

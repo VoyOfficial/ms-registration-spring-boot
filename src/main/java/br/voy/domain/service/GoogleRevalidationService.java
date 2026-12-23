@@ -97,8 +97,7 @@ public class GoogleRevalidationService {
                                     details.getAddress() != null
                                             ? details.getAddress()
                                             : place.getAddress())
-                            .permanentlyClosed(
-                                    details.isPermanentlyClosed() || place.isPermanentlyClosed())
+                            .permanentlyClosed(details.isPermanentlyClosed())
                             .googleSyncedAt(now)
                             .googleExpiresAt(now.plusDays(ttlDays))
                             .origin(place.getOrigin())

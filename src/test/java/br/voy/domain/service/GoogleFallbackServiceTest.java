@@ -390,6 +390,7 @@ class GoogleFallbackServiceTest {
         long started = System.currentTimeMillis();
         List<Place> saved =
                 service.supplement(destination(), new Coordinates(-29.37, -50.87), 10000, null);
+        service.attachPhotos(saved, 200);
         long elapsed = System.currentTimeMillis() - started;
 
         assertEquals(1, saved.size());

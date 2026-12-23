@@ -165,8 +165,11 @@ public class GoogleFallbackService {
                             .distanceOfLocal((float) (distanceKm * 1000d))
                             .build());
         }
-        List<Place> withPhotos = attachPhotosWithin(kept, remaining(started));
-        return attachScoresWithin(withPhotos, remaining(started));
+        return attachScoresWithin(kept, remaining(started));
+    }
+
+    public List<Place> attachPhotos(List<Place> places, long budgetMs) {
+        return attachPhotosWithin(places, budgetMs);
     }
 
     public List<Place> attachScores(List<Place> places) {
@@ -370,12 +373,11 @@ public class GoogleFallbackService {
     }
 
     private static boolean hasBanner(Place place) {
-        return place != null
-                && place.getPhotos() != null
-                && !place.getPhotos().isEmpty()
-                && place.getPhotos().get(0) != null
-                && place.getPhotos().get(0).getImageBase64() != null
-                && !place.getPhotos().get(0).getImageBase64().isBlank();
+        if (place == null) {
+            return false;
+        }
+        String banner = place.principalPhotoBase64();
+        return banner != null && !banner.isBlank();
     }
 
     private long remaining(long started) {

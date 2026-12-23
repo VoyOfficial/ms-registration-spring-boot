@@ -61,8 +61,7 @@ public class LocalScoreCalculator {
                         .add(hotspotWeight.multiply(signals.hotspot))
                         .add(savesWeight.multiply(saves))
                         .add(hiddenWeight.multiply(signals.hidden))
-                        .add(valueWeight.multiply(signals.value))
-                        .setScale(2, RoundingMode.HALF_UP);
+                        .add(valueWeight.multiply(signals.value));
         boolean persistable =
                 signals.curator.signum() > 0
                         || signals.hotspot.signum() > 0

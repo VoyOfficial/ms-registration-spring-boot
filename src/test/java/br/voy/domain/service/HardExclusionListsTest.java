@@ -91,6 +91,12 @@ class HardExclusionListsTest {
                 .when(googleFallbackService.attachScore(any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         org.mockito.Mockito.lenient()
+                .when(
+                        googleFallbackService.attachPhotos(
+                                org.mockito.ArgumentMatchers.anyList(),
+                                org.mockito.ArgumentMatchers.anyLong()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        org.mockito.Mockito.lenient()
                 .when(googleFallbackService.attachScores(org.mockito.ArgumentMatchers.anyList()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(placeRepository.findPlacesWithinBoundingBox(any()))

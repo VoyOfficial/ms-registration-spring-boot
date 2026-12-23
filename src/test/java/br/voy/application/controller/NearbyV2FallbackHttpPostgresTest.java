@@ -197,6 +197,67 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     }
 
     @Test
+    @DisplayName("First-page photo budget is spent only on last-resort rows that land on the page")
+    void firstPagePhotoBudgetFollowsPageOrder() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        for (int i = 0; i < 19; i++) {
+            insertPlace("Local Page " + i, -29.480 + (i * 0.0001), -50.980, true, false, 0.9);
+        }
+        List<Place> google = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            google.add(
+                    Place.builder()
+                            .name("Far Fallback " + i)
+                            .googlePlaceId("ChIJ-far-photo-" + i)
+                            .principalPhoto("far-ref-" + i)
+                            .latitude(-29.486)
+                            .longitude(-50.986)
+                            .visibility(PlaceVisibility.PUBLISHED)
+                            .build());
+        }
+        google.add(
+                0,
+                Place.builder()
+                        .name("Near Fallback")
+                        .googlePlaceId("ChIJ-near-photo")
+                        .principalPhoto("near-ref")
+                        .latitude(-29.480)
+                        .longitude(-50.980)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build());
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(new NearbyPlaces(google, null));
+        when(googlePlacesPort.fetchListPhoto(org.mockito.ArgumentMatchers.startsWith("far-ref-")))
+                .thenAnswer(
+                        invocation -> {
+                            Thread.sleep(1500);
+                            return PlacePhoto.builder()
+                                    .photoReference(invocation.getArgument(0))
+                                    .imageBase64("ZmFy")
+                                    .build();
+                        });
+        when(googlePlacesPort.fetchListPhoto("near-ref"))
+                .thenReturn(
+                        PlacePhoto.builder()
+                                .photoReference("near-ref")
+                                .imageBase64("bmVhcg==")
+                                .build());
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.480")
+                                .param("longitude", "-50.980")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[?(@.name=='Near Fallback')].photo")
+                                .value(org.hamcrest.Matchers.hasItem("bmVhcg==")));
+        verify(googlePlacesPort, never())
+                .fetchListPhoto(org.mockito.ArgumentMatchers.startsWith("far-ref-"));
+    }
+
+    @Test
     @DisplayName("A failed list photo fetch does not fail discover")
     void failedPhotoFetchKeepsDiscoverOk() throws Exception {
         stampCoverage();
