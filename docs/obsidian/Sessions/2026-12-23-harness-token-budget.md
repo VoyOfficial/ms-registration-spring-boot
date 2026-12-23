@@ -56,6 +56,7 @@ O agente pagava playbook, graphify e Spec Kit em todo turno. O glob de Java aind
 - Guard de commit le `core.hooksPath` nas opcoes do git, nao no texto da mensagem. Substituicao colada em `-m` ou `--message=` nao e tratada como bypass. Matcher aceita `python3 -u -c` e global fora da lista curta. Snapshot abre o diretorio com `O_NOFOLLOW`.
 - `-SUBST` e `-qSUBST` nao passam como valor de opcao. Alias ignora maiuscula e alias de shell com `!` e reparseado. Override de hooks no ambiente atravessa `bash -c`. Reset trata `SUBST` depois de `-q` ou da revisao como possivel `--hard`.
 - `-S`, `-u`, `--gpg-sign` e `--untracked-files` so levam valor colado. Um `-n` ou `--no-verify` depois deles continua sendo lido como pulo de hook.
+- Substituicao depois de `--gpg-sign=` ou `--untracked-files=` e o valor da opcao, nao um pulo de hook. `--no-verify` depois desse valor continua negado.
 
 ## Proximos passos
 
