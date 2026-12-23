@@ -20,7 +20,6 @@ import br.voy.domain.repository.PlaceSourceLinkRepository;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.TouristHotspotRepository;
 import br.voy.domain.usecase.CurationUseCase;
-import br.voy.domain.utils.GeoCalculator;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -32,8 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class CurationService implements CurationUseCase {
 
-    private static final double LINK_DISTANCE_KM = 0.05d;
-
     private final CurrentUserPort currentUserPort;
     private final RoleRepository roleRepository;
     private final CuratorRepository curatorRepository;
@@ -44,6 +41,7 @@ public class CurationService implements CurationUseCase {
     private final LocalPlaceSignals localPlaceSignals;
     private final TouristHotspotRepository touristHotspotRepository;
     private final DestinationAssignment destinationAssignment;
+    private final OwnBasePlaceMatcher ownBasePlaceMatcher;
 
     public CurationService(
             CurrentUserPort currentUserPort,
@@ -63,7 +61,8 @@ public class CurationService implements CurationUseCase {
                 localScoreCalculator,
                 new LocalPlaceSignals(localScoreCalculator),
                 null,
-                null);
+                null,
+                new OwnBasePlaceMatcher(placeRepository, linkRepository));
     }
 
     @Autowired
@@ -77,7 +76,8 @@ public class CurationService implements CurationUseCase {
             LocalScoreCalculator localScoreCalculator,
             LocalPlaceSignals localPlaceSignals,
             TouristHotspotRepository touristHotspotRepository,
-            DestinationAssignment destinationAssignment) {
+            DestinationAssignment destinationAssignment,
+            OwnBasePlaceMatcher ownBasePlaceMatcher) {
         this.currentUserPort = currentUserPort;
         this.roleRepository = roleRepository;
         this.curatorRepository = curatorRepository;
@@ -88,6 +88,7 @@ public class CurationService implements CurationUseCase {
         this.localPlaceSignals = localPlaceSignals;
         this.touristHotspotRepository = touristHotspotRepository;
         this.destinationAssignment = destinationAssignment;
+        this.ownBasePlaceMatcher = ownBasePlaceMatcher;
     }
 
     @Override
@@ -220,27 +221,11 @@ public class CurationService implements CurationUseCase {
             Optional<PlaceSourceLink> link =
                     linkRepository.findBySourceAndExternalId(source, parts[1]);
             if (link.isPresent()) {
-                return placeRepository.findPlaceById(link.get().getPlaceId());
+                return placeRepository
+                        .findPlaceById(link.get().getPlaceId())
+                        .flatMap(ownBasePlaceMatcher::canonicalPublished);
             }
         }
-        List<Place> named = placeRepository.findPlacesByNameContaining(incoming.getName());
-        if (named == null) {
-            named = List.of();
-        }
-        for (Place candidate : named) {
-            double kilometers =
-                    GeoCalculator.haversineKm(
-                            incoming.getLatitude(),
-                            incoming.getLongitude(),
-                            candidate.getLatitude(),
-                            candidate.getLongitude(),
-                            6371d);
-            if (kilometers <= LINK_DISTANCE_KM
-                    && PlaceNameNormalizer.normalize(candidate.getName())
-                            .equals(PlaceNameNormalizer.normalize(incoming.getName()))) {
-                return Optional.of(candidate);
-            }
-        }
-        return Optional.empty();
+        return ownBasePlaceMatcher.match(incoming);
     }
 }

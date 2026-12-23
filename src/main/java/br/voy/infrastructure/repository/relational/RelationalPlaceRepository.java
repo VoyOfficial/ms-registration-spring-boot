@@ -66,6 +66,14 @@ public class RelationalPlaceRepository implements PlaceRepository {
 
     @Override
     @Transactional
+    public Place savePlaceAndFlush(Place placeDomain) {
+        var placeModel = new PlaceModel(placeDomain);
+        placeModel = placeJpaRepository.saveAndFlush(placeModel);
+        return placeModel.toDomain();
+    }
+
+    @Override
+    @Transactional
     public PlacePhoto savePlacePhoto(Long placeId, PlacePhoto placePhoto) {
         logger.info("RELATIONAL PLACE REPOSITORY - SAVE PLACE PHOTO - Place ID: {}", placeId);
 

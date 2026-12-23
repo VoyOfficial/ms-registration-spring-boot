@@ -734,6 +734,77 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     }
 
     @Test
+    @DisplayName("A closed fallback hit closes the published survivor of an absorbed Google row")
+    void closedFallbackClosesMergedSurvivor() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Merge Survivor", -29.509, -51.009, true, false, 0.7);
+        Long survivor = insertPlace("Merge Cafe", -29.509, -51.009, false, false, 0.4);
+        Long absorbed =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, google_place_id, origin, visibility, permanently_closed, destination_id, merged_into_id) "
+                                + "VALUES ('Merge Cafe', 'Rua', -29.509, -51.009, 'ChIJ-merge-survivor', 'GOOGLE', 'PUBLISHED', FALSE, "
+                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'), ?) RETURNING id",
+                        Long.class,
+                        survivor);
+        stubClosedHit("Merge Cafe", "ChIJ-merge-survivor", -29.509, -51.009);
+
+        discoverAt(-29.509, -51.009);
+
+        assertClosed(survivor, true);
+        assertClosed(absorbed, false);
+    }
+
+    @Test
+    @DisplayName("An open fallback hit updates the published survivor of an absorbed Google row")
+    void openFallbackUpdatesMergedSurvivor() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Merge Open", -29.510, -51.010, true, false, 0.7);
+        Long survivor = insertPlace("Merge Open Cafe", -29.510, -51.010, false, false, 0.4);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, google_place_id, origin, visibility, permanently_closed, destination_id, merged_into_id) "
+                        + "VALUES ('Merge Open Cafe', 'Rua', -29.510, -51.010, 'ChIJ-merge-open', 'GOOGLE', 'PUBLISHED', FALSE, "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'), ?)",
+                survivor);
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Merge Open Cafe")
+                                                .googlePlaceId("ChIJ-merge-open")
+                                                .rating(4.6f)
+                                                .latitude(-29.510)
+                                                .longitude(-51.010)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+
+        discoverAt(-29.510, -51.010);
+
+        assertEquals(
+                "ChIJ-merge-open",
+                jdbcTemplate.queryForObject(
+                        "SELECT google_place_id FROM registration.place WHERE id = ?",
+                        String.class,
+                        survivor));
+        assertEquals(
+                4.6f,
+                jdbcTemplate.queryForObject(
+                        "SELECT rating FROM registration.place WHERE id = ?",
+                        Float.class,
+                        survivor),
+                0.01f);
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-merge-open' AND id <> ?",
+                        Integer.class,
+                        survivor));
+    }
+
+    @Test
     @DisplayName("A Google failure still consumes the reserved quota")
     void failureKeepsQuotaConsumed() {
         stampCoverage();

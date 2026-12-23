@@ -111,15 +111,23 @@ public class EntityResolutionService {
                 unique.putIfAbsent(key, link.toBuilder().placeId(survivor.getId()).build());
             }
         }
+        String absorbedGoogleId = absorbed.getGooglePlaceId();
+        boolean moveGoogleId =
+                (survivor.getGooglePlaceId() == null || survivor.getGooglePlaceId().isBlank())
+                        && absorbedGoogleId != null
+                        && !absorbedGoogleId.isBlank();
         Place hidden =
                 absorbed.toBuilder()
                         .mergedIntoId(survivor.getId())
                         .visibility(PlaceVisibility.PUBLISHED)
+                        .googlePlaceId(moveGoogleId ? null : absorbed.getGooglePlaceId())
                         .build();
         Place visible =
                 survivor.toBuilder()
                         .visibility(PlaceVisibility.PUBLISHED)
                         .local(left.isLocal() || right.isLocal())
+                        .googlePlaceId(
+                                moveGoogleId ? absorbedGoogleId : survivor.getGooglePlaceId())
                         .build();
         return new MergeResult(visible, hidden, new ArrayList<>(unique.values()));
     }
@@ -246,8 +254,8 @@ public class EntityResolutionService {
                     merged.getSurvivor().toBuilder()
                             .local(older.isLocal() || newer.isLocal())
                             .build();
+            placeRepository.savePlaceAndFlush(merged.getMerged());
             placeRepository.savePlace(survivor);
-            placeRepository.savePlace(merged.getMerged());
             for (PlaceSourceLink link : merged.getLinks()) {
                 linkRepository.save(link);
             }

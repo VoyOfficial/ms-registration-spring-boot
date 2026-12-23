@@ -8,10 +8,6 @@ import br.voy.domain.entity.PlaceVisibility;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.PlaceSourceLinkRepository;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +22,9 @@ public class PlacePersistService {
 
     @Autowired(required = false)
     private PlaceSourceLinkRepository linkRepository;
+
+    @Autowired(required = false)
+    private OwnBasePlaceMatcher ownBasePlaceMatcher;
 
     @Autowired(required = false)
     private DestinationAssignment destinationAssignment;
@@ -111,10 +110,17 @@ public class PlacePersistService {
                                     PlaceSource.GOOGLE, incoming.getGooglePlaceId())
                             .flatMap(link -> placeRepository.findPlaceById(link.getPlaceId()));
         }
-        if (existing.isEmpty()) {
-            existing = matchOwnBase(incoming);
+        if (existing.isPresent()) {
+            return matcher().canonicalPublished(existing.get());
         }
-        return existing;
+        return matcher().match(incoming);
+    }
+
+    private OwnBasePlaceMatcher matcher() {
+        if (ownBasePlaceMatcher != null) {
+            return ownBasePlaceMatcher;
+        }
+        return new OwnBasePlaceMatcher(placeRepository, linkRepository);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -122,6 +128,7 @@ public class PlacePersistService {
         Optional<Place> existing = findExisting(incoming);
         if (existing.isPresent()) {
             Place current = existing.get();
+            current = moveGoogleIdOntoSurvivor(current, incoming.getGooglePlaceId());
             PlaceOrigin origin =
                     current.getOrigin() != null ? current.getOrigin() : incoming.getOrigin();
             Place updated =
@@ -187,111 +194,28 @@ public class PlacePersistService {
         return saved;
     }
 
-    private Optional<Place> matchOwnBase(Place incoming) {
-        if (incoming.getName() == null || incoming.getName().isBlank()) {
-            return Optional.empty();
+    private Place moveGoogleIdOntoSurvivor(Place survivor, String incomingGoogleId) {
+        if (survivor == null
+                || incomingGoogleId == null
+                || incomingGoogleId.isBlank()
+                || (survivor.getGooglePlaceId() != null
+                        && !survivor.getGooglePlaceId().isBlank())) {
+            return survivor;
         }
-        String clipped = PlaceRowDefaults.name(incoming.getName());
-        List<Place> named = placeRepository.findPlacesByNameContaining(clipped);
-        if (named == null) {
-            return Optional.empty();
+        Optional<Place> holder = placeRepository.findPlaceByGooglePlaceId(incomingGoogleId);
+        if (holder.isEmpty()
+                || holder.get().getId() == null
+                || holder.get().getId().equals(survivor.getId())) {
+            return survivor;
         }
-        String wanted = PlaceNameNormalizer.normalize(clipped);
-        Map<Long, List<PlaceSourceLink>> linksByPlace = googleLinksByPlace(named);
-        Place closest = null;
-        double closestKm = Double.POSITIVE_INFINITY;
-        for (Place candidate : named) {
-            if (candidate.getMergedIntoId() != null) {
-                continue;
-            }
-            if (candidate.getOrigin() == PlaceOrigin.GOOGLE) {
-                continue;
-            }
-            if (candidate.getVisibility() != null
-                    && candidate.getVisibility() != PlaceVisibility.PUBLISHED) {
-                continue;
-            }
-            if (linkedToDifferentGoogle(candidate, incoming.getGooglePlaceId(), linksByPlace)) {
-                continue;
-            }
-            String candidateClipped = PlaceRowDefaults.name(candidate.getName());
-            String candidateNormalized = PlaceNameNormalizer.normalize(candidateClipped);
-            if (!wanted.equals(candidateNormalized)) {
-                continue;
-            }
-            if (!clipEquals(incoming.getName(), candidate.getName())) {
-                continue;
-            }
-            double kilometers =
-                    br.voy.domain.utils.GeoCalculator.haversineKm(
-                            incoming.getLatitude(),
-                            incoming.getLongitude(),
-                            candidate.getLatitude(),
-                            candidate.getLongitude(),
-                            6371d);
-            if (kilometers > 0.05d) {
-                continue;
-            }
-            if (closest == null
-                    || kilometers < closestKm
-                    || (kilometers == closestKm
-                            && candidate.getId() != null
-                            && closest.getId() != null
-                            && candidate.getId() < closest.getId())) {
-                closest = candidate;
-                closestKm = kilometers;
-            }
+        Optional<Place> holderSurvivor = matcher().canonicalPublished(holder.get());
+        if (holderSurvivor.isEmpty()
+                || holderSurvivor.get().getId() == null
+                || !holderSurvivor.get().getId().equals(survivor.getId())) {
+            return survivor;
         }
-        return Optional.ofNullable(closest);
-    }
-
-    private Map<Long, List<PlaceSourceLink>> googleLinksByPlace(List<Place> named) {
-        Map<Long, List<PlaceSourceLink>> linksByPlace = new HashMap<>();
-        if (linkRepository == null || named == null || named.isEmpty()) {
-            return linksByPlace;
-        }
-        List<Long> ids = new ArrayList<>();
-        for (Place candidate : named) {
-            if (candidate.getId() != null) {
-                ids.add(candidate.getId());
-            }
-        }
-        if (ids.isEmpty()) {
-            return linksByPlace;
-        }
-        for (PlaceSourceLink link : linkRepository.findByPlaceIds(ids)) {
-            if (link.getPlaceId() == null) {
-                continue;
-            }
-            linksByPlace.computeIfAbsent(link.getPlaceId(), key -> new ArrayList<>()).add(link);
-        }
-        return linksByPlace;
-    }
-
-    private boolean linkedToDifferentGoogle(
-            Place candidate,
-            String incomingGoogleId,
-            Map<Long, List<PlaceSourceLink>> linksByPlace) {
-        if (incomingGoogleId == null || incomingGoogleId.isBlank()) {
-            return false;
-        }
-        if (candidate.getGooglePlaceId() != null
-                && !candidate.getGooglePlaceId().isBlank()
-                && !incomingGoogleId.equals(candidate.getGooglePlaceId())) {
-            return true;
-        }
-        if (candidate.getId() == null) {
-            return false;
-        }
-        List<PlaceSourceLink> links = linksByPlace.getOrDefault(candidate.getId(), List.of());
-        for (PlaceSourceLink link : links) {
-            if (link.getSource() == PlaceSource.GOOGLE
-                    && link.getExternalId() != null
-                    && !incomingGoogleId.equals(link.getExternalId())) {
-                return true;
-            }
-        }
-        return false;
+        placeRepository.savePlaceAndFlush(holder.get().toBuilder().googlePlaceId(null).build());
+        return survivor.toBuilder().googlePlaceId(incomingGoogleId).build();
     }
 
     private static String keptGooglePlaceId(String current, String incoming) {
@@ -303,20 +227,6 @@ public class PlacePersistService {
             return current;
         }
         return firstText(incoming, current);
-    }
-
-    private static boolean clipEquals(String left, String right) {
-        String clippedLeft = PlaceRowDefaults.name(left);
-        String clippedRight = PlaceRowDefaults.name(right);
-        if (clippedLeft.equals(clippedRight)) {
-            return true;
-        }
-        return (left != null
-                        && left.length() > PlaceRowDefaults.NAME_LIMIT
-                        && clippedLeft.equals(PlaceRowDefaults.name(right)))
-                || (right != null
-                        && right.length() > PlaceRowDefaults.NAME_LIMIT
-                        && clippedRight.equals(PlaceRowDefaults.name(left)));
     }
 
     private void writeGoogleLink(Place place) {

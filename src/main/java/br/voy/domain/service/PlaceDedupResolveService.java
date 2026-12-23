@@ -79,8 +79,8 @@ public class PlaceDedupResolveService implements PlaceDedupResolveUseCase {
             List<PlaceSourceLink> links =
                     linkRepository.findByPlaceIds(List.of(left.getId(), right.getId()));
             var merged = entityResolutionService.merge(left, right, links);
+            placeRepository.savePlaceAndFlush(merged.getMerged());
             placeRepository.savePlace(merged.getSurvivor());
-            placeRepository.savePlace(merged.getMerged());
             for (PlaceSourceLink link : merged.getLinks()) {
                 linkRepository.save(link);
             }

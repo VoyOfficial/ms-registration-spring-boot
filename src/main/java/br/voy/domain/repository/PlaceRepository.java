@@ -12,6 +12,10 @@ public interface PlaceRepository {
 
     Place savePlace(Place placeDomain);
 
+    default Place savePlaceAndFlush(Place placeDomain) {
+        return savePlace(placeDomain);
+    }
+
     PlacePhoto savePlacePhoto(Long placeId, PlacePhoto placePhoto);
 
     List<PlacePhoto> saveAllPlacePhoto(Long placeId, List<PlacePhoto> placePhoto);

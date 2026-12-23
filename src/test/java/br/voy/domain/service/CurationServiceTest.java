@@ -192,6 +192,93 @@ class CurationServiceTest {
     }
 
     @Test
+    @DisplayName("Curator matching skips a hidden twin and keeps the closest published row")
+    void curatorMatchSkipsHiddenTwinAndPicksClosest() {
+        givenActiveCurator(7L, 3L);
+        Place hidden =
+                Place.builder()
+                        .id(8L)
+                        .name("Cafe")
+                        .origin(PlaceOrigin.OSM)
+                        .visibility(br.voy.domain.entity.PlaceVisibility.PENDING_REVIEW)
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        Place published =
+                Place.builder()
+                        .id(9L)
+                        .name("Cafe")
+                        .origin(PlaceOrigin.OSM)
+                        .visibility(br.voy.domain.entity.PlaceVisibility.PUBLISHED)
+                        .latitude(-29.3702)
+                        .longitude(-50.87)
+                        .build();
+        when(placeRepository.findPlacesByNameContaining("Cafe"))
+                .thenReturn(java.util.List.of(hidden, published));
+        when(linkRepository.findByPlaceIds(org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(java.util.List.of());
+        when(curationRepository.findByPlaceIdAndCuratorId(9L, 3L)).thenReturn(Optional.empty());
+        when(placeRepository.savePlace(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Place saved =
+                service.curate(
+                        Place.builder().name("Cafe").latitude(-29.37).longitude(-50.87).build(),
+                        "LOCAL",
+                        "note",
+                        null);
+
+        assertEquals(9L, saved.getId());
+        assertTrue(saved.isLocal());
+    }
+
+    @Test
+    @DisplayName("Curator source link follows a merged row to the published survivor")
+    void curatorSourceLinkFollowsSurvivor() {
+        givenActiveCurator(7L, 3L);
+        Place absorbed =
+                Place.builder()
+                        .id(20L)
+                        .name("Cafe")
+                        .origin(PlaceOrigin.GOOGLE)
+                        .mergedIntoId(21L)
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        Place survivor =
+                Place.builder()
+                        .id(21L)
+                        .name("Cafe")
+                        .origin(PlaceOrigin.OSM)
+                        .visibility(br.voy.domain.entity.PlaceVisibility.PUBLISHED)
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        when(linkRepository.findBySourceAndExternalId(
+                        br.voy.domain.entity.PlaceSource.OSM, "node/9"))
+                .thenReturn(
+                        Optional.of(
+                                br.voy.domain.entity.PlaceSourceLink.builder()
+                                        .placeId(20L)
+                                        .source(br.voy.domain.entity.PlaceSource.OSM)
+                                        .externalId("node/9")
+                                        .build()));
+        when(placeRepository.findPlaceById(20L)).thenReturn(Optional.of(absorbed));
+        when(placeRepository.findPlaceById(21L)).thenReturn(Optional.of(survivor));
+        when(curationRepository.findByPlaceIdAndCuratorId(21L, 3L)).thenReturn(Optional.empty());
+        when(placeRepository.savePlace(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Place saved =
+                service.curate(
+                        Place.builder().name("Cafe").latitude(-29.37).longitude(-50.87).build(),
+                        "LOCAL",
+                        "note",
+                        "OSM:node/9");
+
+        assertEquals(21L, saved.getId());
+        assertEquals(PlaceOrigin.OSM, saved.getOrigin());
+    }
+
+    @Test
     @DisplayName("A second verdict from the same curator conflicts")
     void duplicateCurationConflicts() {
         givenActiveCurator(7L, 3L);
