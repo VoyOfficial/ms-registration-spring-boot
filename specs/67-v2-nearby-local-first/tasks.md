@@ -82,6 +82,15 @@
 - [x] T042 Skip persist for brand-new closed fallback hits and drop closed matches from the discover response
 - [x] T043 Align plan/checks/tasks with the round 10 proofs
 
+## Phase 12: Round 11 own-base match and stored Google id
+
+- [x] T044 Skip own-base matches whose `google_place_id` or Google source link already points at another id
+- [x] T045 Among same-name own-base rows within 50 m, pick the closest and break a tie with the lower id
+- [x] T046 Keep a stored `google_place_id` when upsert receives a different id
+- [x] T047 Reload discover rows in bulk with `findPlacesByIds` after fallback
+- [x] T048 Prove the negative Postgres cases for skip, closest, tie, and stored Google id
+- [x] T049 Align plan/checks/tasks with the round 11 proofs
+
 ## Dependencies
 
 - Phase 2 after Phase 1
@@ -92,6 +101,7 @@
 - Round 8 after polish
 - Round 9 after round 8
 - Round 10 after round 9
+- Round 11 after round 10
 
 ## Parallel opportunities
 
