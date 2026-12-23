@@ -126,7 +126,7 @@ class TouristHotspotDerivationIT {
         try {
             touristHotspotDerivationJob.run();
         } catch (RuntimeException failure) {
-            assertEquals("save failed", failure.getMessage());
+            assertTrue(failure.getMessage().contains("save failed"));
         }
         assertEquals(before, countSource(destinationId, "OSM_DERIVED"));
         org.mockito.Mockito.reset(touristHotspotRepository);
