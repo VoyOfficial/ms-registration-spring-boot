@@ -111,9 +111,20 @@ public class PlacePersistService {
                             .flatMap(link -> placeRepository.findPlaceById(link.getPlaceId()));
         }
         if (existing.isPresent()) {
-            return matcher().canonicalPublished(existing.get());
+            return persistIdentity(existing.get());
         }
         return matcher().match(incoming);
+    }
+
+    private Optional<Place> persistIdentity(Place hit) {
+        Optional<Place> published = matcher().canonicalPublished(hit);
+        if (published.isPresent()) {
+            return published;
+        }
+        if (hit.getMergedIntoId() == null) {
+            return Optional.of(hit);
+        }
+        return Optional.empty();
     }
 
     private OwnBasePlaceMatcher matcher() {
@@ -126,6 +137,18 @@ public class PlacePersistService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Place upsertPreservingOrigin(Place incoming) {
         Optional<Place> existing = findExisting(incoming);
+        if (existing.isEmpty()
+                && incoming.getGooglePlaceId() != null
+                && !incoming.getGooglePlaceId().isBlank()) {
+            Optional<Place> holder =
+                    placeRepository.findPlaceByGooglePlaceId(incoming.getGooglePlaceId());
+            if (holder.isPresent()) {
+                existing = persistIdentity(holder.get());
+                if (existing.isEmpty()) {
+                    return holder.get();
+                }
+            }
+        }
         if (existing.isPresent()) {
             Place current = existing.get();
             current = moveGoogleIdOntoSurvivor(current, incoming.getGooglePlaceId());
