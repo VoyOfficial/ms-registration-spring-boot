@@ -124,6 +124,14 @@
 - [x] T066 Prove curator Tripadvisor mapping returns 404 when the published survivor is missing
 - [x] T067 Prove recompute persists the hotspot signal at full precision
 
+## Phase 18: Round 16 discover cap, clip, fold and sync parse
+
+- [x] T068 Keep discover page one at 200 when the snapshot store is at cap
+- [x] T069 Clip Google fallback name and address before open and closed matching
+- [x] T070 Fold non-Latin place names and load own-base candidates without a name filter
+- [x] T071 Parse Cadastur once per scheduled sync and map missing place/destination to 404
+- [x] T072 Align plan/checks/tasks with the round 16 proofs
+
 ## Dependencies
 
 - Phase 2 after Phase 1
@@ -140,6 +148,7 @@
 - Round 14 after round 13
 - Independent round 14 proofs after round 14
 - Independent round 15 proofs after round 15
+- Round 16 after independent round 15
 
 ## Parallel opportunities
 
