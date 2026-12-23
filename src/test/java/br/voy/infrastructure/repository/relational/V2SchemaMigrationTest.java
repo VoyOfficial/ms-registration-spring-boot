@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 class V2SchemaMigrationTest {
 
     @Test
-    @DisplayName("V26 through V44 keep every V1 place and mark it GOOGLE")
+    @DisplayName("V26 through V45 keep every V1 place and mark it GOOGLE")
     void inheritsV1RowsAsGoogle() throws Exception {
         NearbyV2PostgresSupport.recreateEmpty();
         NearbyV2PostgresSupport.migrateTo("25");
@@ -247,6 +247,49 @@ class V2SchemaMigrationTest {
             assertEquals(survivor, linkPlace(connection, "ChIJ-v45-link"));
             rerun(connection, "V45__move_merged_google_source_link.sql");
             assertEquals(survivor, linkPlace(connection, "ChIJ-v45-link"));
+        }
+    }
+
+    @Test
+    @DisplayName("V45 follows merged_into_id to the unmerged survivor")
+    void v45MovesChainedMergedGoogleSourceLink() throws Exception {
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("44");
+        try (Connection connection =
+                DriverManager.getConnection(
+                        NearbyV2PostgresSupport.jdbcUrl(),
+                        NearbyV2PostgresSupport.username(),
+                        NearbyV2PostgresSupport.password())) {
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude, origin, visibility) "
+                            + "VALUES ('ChIJ-v45-chain', 'Root', 'Rua', DATE '2026-01-01', -29.37, -50.87, 'OSM', 'PUBLISHED')");
+            long root = googleRow(connection, "ChIJ-v45-chain");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (name, address, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                            + "VALUES ('Mid Link', 'Rua', DATE '2026-01-01', -29.37, -50.87, 'OSM', 'PUBLISHED', "
+                            + root
+                            + ")");
+            long mid = idByName(connection, "Mid Link");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (name, address, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                            + "VALUES ('Leaf Link', 'Rua', DATE '2026-01-01', -29.37, -50.87, 'GOOGLE', 'PUBLISHED', "
+                            + mid
+                            + ")");
+            long leaf = idByName(connection, "Leaf Link");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place_source_link (place_id, source, external_id, linked_at) VALUES ("
+                            + leaf
+                            + ", 'GOOGLE', 'ChIJ-v45-chain', CURRENT_TIMESTAMP)");
+
+            NearbyV2PostgresSupport.migrateTo("45");
+
+            assertEquals(root, linkPlace(connection, "ChIJ-v45-chain"));
+            rerun(connection, "V45__move_merged_google_source_link.sql");
+            assertEquals(root, linkPlace(connection, "ChIJ-v45-chain"));
         }
     }
 

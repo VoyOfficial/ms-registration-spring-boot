@@ -138,6 +138,63 @@ class NearbyV2V1HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                         "V1 Pending Merged"))));
     }
 
+    @Test
+    @DisplayName("V1 page 2 drops a pending Google id that is now unpublished")
+    void v1PageTwoSkipsHiddenPendingGoogleId() throws Exception {
+        for (int i = 0; i < 19; i++) {
+            insertPlace("V1 Hidden Base " + i, -29.260 + (i * 0.0001), -50.760, false, false, null);
+        }
+        Place firstGoogle =
+                Place.builder()
+                        .name("V1 Hidden Shown")
+                        .googlePlaceId("ChIJ-v1-pending-hidden-shown")
+                        .latitude(-29.260)
+                        .longitude(-50.760)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        Place secondGoogle =
+                Place.builder()
+                        .name("V1 Pending Hidden")
+                        .googlePlaceId("ChIJ-v1-pending-hidden")
+                        .latitude(-29.2601)
+                        .longitude(-50.760)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenReturn(new NearbyPlaces(List.of(firstGoogle, secondGoogle), null));
+
+        MvcResult first =
+                mockMvc.perform(
+                                get("/v1/places")
+                                        .param("latitude", "-29.260")
+                                        .param("longitude", "-50.760")
+                                        .param("radius", "800"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.nextPageToken").isNotEmpty())
+                        .andReturn();
+        String token =
+                com.jayway.jsonpath.JsonPath.read(
+                        first.getResponse().getContentAsString(), "$.nextPageToken");
+        jdbcTemplate.update(
+                "UPDATE registration.place SET visibility = 'PENDING_REVIEW' WHERE google_place_id = 'ChIJ-v1-pending-hidden'");
+        when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
+                .thenReturn(new NearbyPlaces(List.of(), null));
+
+        mockMvc.perform(
+                        get("/v1/places")
+                                .param("latitude", "-29.260")
+                                .param("longitude", "-50.760")
+                                .param("radius", "800")
+                                .param("nextPageToken", token))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem(
+                                                        "V1 Pending Hidden"))));
+    }
+
     private void stubClosedGooglePlace(
             String name,
             String googlePlaceId,
