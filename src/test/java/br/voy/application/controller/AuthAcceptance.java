@@ -454,7 +454,8 @@ final class AuthAcceptance {
         assertTrue(versions.contains("41"));
         assertTrue(versions.contains("42"));
         assertTrue(versions.contains("43"));
-        assertEquals("43", versions.get(versions.size() - 1));
+        assertTrue(versions.contains("44"));
+        assertEquals("44", versions.get(versions.size() - 1));
         for (String file :
                 List.of("V23__user_credentials.sql", "V24__roles.sql", "V25__curator.sql")) {
             String sql =

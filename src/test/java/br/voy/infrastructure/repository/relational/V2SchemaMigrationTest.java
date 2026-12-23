@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.DriverManager;
@@ -17,7 +20,7 @@ import org.junit.jupiter.api.Test;
 class V2SchemaMigrationTest {
 
     @Test
-    @DisplayName("V26 through V42 keep every V1 place and mark it GOOGLE")
+    @DisplayName("V26 through V44 keep every V1 place and mark it GOOGLE")
     void inheritsV1RowsAsGoogle() throws Exception {
         NearbyV2PostgresSupport.recreateEmpty();
         NearbyV2PostgresSupport.migrateTo("25");
@@ -30,7 +33,7 @@ class V2SchemaMigrationTest {
             insert(connection, "ChIJ-nodate", null);
             int before = count(connection);
 
-            NearbyV2PostgresSupport.migrateTo("42");
+            NearbyV2PostgresSupport.migrateTo("44");
 
             assertEquals(before, count(connection));
             assertEquals(
@@ -100,6 +103,117 @@ class V2SchemaMigrationTest {
         }
     }
 
+    @Test
+    @DisplayName("V43 moves a merged Google id onto an empty survivor and stays unique")
+    void v43MovesMergedGooglePlaceId() throws Exception {
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("42");
+        try (Connection connection =
+                DriverManager.getConnection(
+                        NearbyV2PostgresSupport.jdbcUrl(),
+                        NearbyV2PostgresSupport.username(),
+                        NearbyV2PostgresSupport.password())) {
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (name, address, created_date, latitude, longitude, origin, visibility) "
+                            + "VALUES ('Survivor', 'Rua', DATE '2026-01-01', -29.37, -50.87, 'OSM', 'PUBLISHED')");
+            long survivor = idByName(connection, "Survivor");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                            + "VALUES ('ChIJ-v43-move', 'Absorbed', 'Rua', DATE '2026-01-01', -29.37, -50.87, 'GOOGLE', 'PUBLISHED', "
+                            + survivor
+                            + ")");
+            long absorbed = googleRow(connection, "ChIJ-v43-move");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude, origin, visibility) "
+                            + "VALUES ('ChIJ-v43-kept', 'Kept', 'Rua', DATE '2026-01-01', -29.38, -50.88, 'GOOGLE', 'PUBLISHED')");
+            long kept = googleRow(connection, "ChIJ-v43-kept");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                            + "VALUES ('ChIJ-v43-second', 'Absorbed Two', 'Rua', DATE '2026-01-01', -29.37, -50.87, 'GOOGLE', 'PUBLISHED', "
+                            + survivor
+                            + ")");
+            long second = googleRow(connection, "ChIJ-v43-second");
+
+            NearbyV2PostgresSupport.migrateTo("43");
+
+            assertEquals("ChIJ-v43-move", googleId(connection, survivor));
+            assertNull(googleId(connection, absorbed));
+            assertEquals("ChIJ-v43-second", googleId(connection, second));
+            assertEquals("ChIJ-v43-kept", googleId(connection, kept));
+            assertThrows(
+                    SQLException.class,
+                    () ->
+                            execute(
+                                    connection,
+                                    "UPDATE registration.place SET google_place_id = 'ChIJ-v43-move' WHERE id = "
+                                            + kept));
+            rerun(connection, "V43__move_merged_google_place_id.sql");
+            assertEquals("ChIJ-v43-move", googleId(connection, survivor));
+            assertNull(googleId(connection, absorbed));
+            assertEquals("ChIJ-v43-second", googleId(connection, second));
+        }
+    }
+
+    @Test
+    @DisplayName("V44 walks a merge chain and leaves a filled survivor untouched")
+    void v44MovesChainedGooglePlaceId() throws Exception {
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("43");
+        try (Connection connection =
+                DriverManager.getConnection(
+                        NearbyV2PostgresSupport.jdbcUrl(),
+                        NearbyV2PostgresSupport.username(),
+                        NearbyV2PostgresSupport.password())) {
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (name, address, created_date, latitude, longitude, origin, visibility) "
+                            + "VALUES ('Root', 'Rua', DATE '2026-01-01', -29.37, -50.87, 'OSM', 'PUBLISHED')");
+            long root = idByName(connection, "Root");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (name, address, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                            + "VALUES ('Mid', 'Rua', DATE '2026-01-01', -29.37, -50.87, 'OSM', 'PUBLISHED', "
+                            + root
+                            + ")");
+            long mid = idByName(connection, "Mid");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                            + "VALUES ('ChIJ-v44-chain', 'Leaf', 'Rua', DATE '2026-01-01', -29.37, -50.87, 'GOOGLE', 'PUBLISHED', "
+                            + mid
+                            + ")");
+            long leaf = googleRow(connection, "ChIJ-v44-chain");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude, origin, visibility) "
+                            + "VALUES ('ChIJ-v44-filled', 'Filled', 'Rua', DATE '2026-01-01', -29.39, -50.89, 'OSM', 'PUBLISHED')");
+            long filled = googleRow(connection, "ChIJ-v44-filled");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                            + "VALUES ('ChIJ-v44-held', 'Held', 'Rua', DATE '2026-01-01', -29.39, -50.89, 'GOOGLE', 'PUBLISHED', "
+                            + filled
+                            + ")");
+            long held = googleRow(connection, "ChIJ-v44-held");
+
+            NearbyV2PostgresSupport.migrateTo("44");
+
+            assertEquals("ChIJ-v44-chain", googleId(connection, root));
+            assertNull(googleId(connection, leaf));
+            assertNull(googleId(connection, mid));
+            assertEquals("ChIJ-v44-filled", googleId(connection, filled));
+            assertEquals("ChIJ-v44-held", googleId(connection, held));
+            rerun(connection, "V44__move_chained_merged_google_place_id.sql");
+            assertEquals("ChIJ-v44-chain", googleId(connection, root));
+            assertNull(googleId(connection, leaf));
+            assertEquals("ChIJ-v44-held", googleId(connection, held));
+        }
+    }
+
     private static void insert(Connection connection, String googleId, LocalDate created)
             throws Exception {
         try (var statement =
@@ -131,6 +245,32 @@ class V2SchemaMigrationTest {
                 ResultSet rows = statement.executeQuery(sql)) {
             rows.next();
             return rows.getInt(1);
+        }
+    }
+
+    private static void rerun(Connection connection, String fileName) throws Exception {
+        String sql =
+                Files.readString(
+                        Path.of("src/main/resources/db/migration").resolve(fileName),
+                        StandardCharsets.UTF_8);
+        try (var statement = connection.createStatement()) {
+            for (String part : sql.split(";")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    statement.execute(trimmed);
+                }
+            }
+        }
+    }
+
+    private static long idByName(Connection connection, String name) throws Exception {
+        try (var statement =
+                connection.prepareStatement("SELECT id FROM registration.place WHERE name = ?")) {
+            statement.setString(1, name);
+            try (ResultSet rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getLong(1);
+            }
         }
     }
 
