@@ -97,8 +97,17 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
             @Param("maxLon") double maxLon);
 
     @Query(
-            "SELECT p FROM PlaceModel p WHERE p.googlePlaceId IS NOT NULL AND (p.googleExpiresAt IS NULL OR p.googleExpiresAt < :now)")
+            "SELECT p FROM PlaceModel p WHERE p.googlePlaceId IS NOT NULL AND (p.googleExpiresAt IS NULL OR p.googleExpiresAt < :now) AND p.mergedIntoId IS NULL AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED')")
     List<PlaceModel> findExpiredGoogle(@Param("now") LocalDateTime now);
+
+    @Query(
+            "SELECT p FROM PlaceModel p WHERE lower(p.name) LIKE lower(concat('%', :name, '%')) AND p.mergedIntoId IS NULL AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') AND (p.origin IS NULL OR p.origin <> 'GOOGLE') AND p.latitude BETWEEN :minLat AND :maxLat AND p.longitude BETWEEN :minLon AND :maxLon")
+    List<PlaceModel> findOwnBaseCandidates(
+            @Param("name") String name,
+            @Param("minLat") double minLat,
+            @Param("maxLat") double maxLat,
+            @Param("minLon") double minLon,
+            @Param("maxLon") double maxLon);
 
     @Query("SELECT p FROM PlaceModel p WHERE p.destinationId IS NULL")
     List<PlaceModel> findMissingDestination();

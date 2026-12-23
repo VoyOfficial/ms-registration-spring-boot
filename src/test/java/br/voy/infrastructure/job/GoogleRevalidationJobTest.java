@@ -61,6 +61,10 @@ class GoogleRevalidationJobTest {
         PlacePersistService persist = new PlacePersistService();
         org.springframework.test.util.ReflectionTestUtils.setField(
                 persist, "placeRepository", repository);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                persist,
+                "ownBasePlaceMatcher",
+                new br.voy.domain.service.OwnBasePlaceMatcher(repository));
         GooglePlacesPort google =
                 new GooglePlacesPort() {
                     @Override

@@ -33,7 +33,7 @@ class V2SchemaMigrationTest {
             insert(connection, "ChIJ-nodate", null);
             int before = count(connection);
 
-            NearbyV2PostgresSupport.migrateTo("44");
+            NearbyV2PostgresSupport.migrateTo("45");
 
             assertEquals(before, count(connection));
             assertEquals(
@@ -211,6 +211,54 @@ class V2SchemaMigrationTest {
             assertEquals("ChIJ-v44-chain", googleId(connection, root));
             assertNull(googleId(connection, leaf));
             assertEquals("ChIJ-v44-held", googleId(connection, held));
+        }
+    }
+
+    @Test
+    @DisplayName("V45 moves a merged Google source link onto the survivor and stays idempotent")
+    void v45MovesMergedGoogleSourceLink() throws Exception {
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("44");
+        try (Connection connection =
+                DriverManager.getConnection(
+                        NearbyV2PostgresSupport.jdbcUrl(),
+                        NearbyV2PostgresSupport.username(),
+                        NearbyV2PostgresSupport.password())) {
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (google_place_id, name, address, created_date, latitude, longitude, origin, visibility) "
+                            + "VALUES ('ChIJ-v45-link', 'Survivor', 'Rua', DATE '2026-01-01', -29.37, -50.87, 'OSM', 'PUBLISHED')");
+            long survivor = googleRow(connection, "ChIJ-v45-link");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place (name, address, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                            + "VALUES ('Absorbed', 'Rua', DATE '2026-01-01', -29.37, -50.87, 'GOOGLE', 'PUBLISHED', "
+                            + survivor
+                            + ")");
+            long absorbed = idByName(connection, "Absorbed");
+            execute(
+                    connection,
+                    "INSERT INTO registration.place_source_link (place_id, source, external_id, linked_at) VALUES ("
+                            + absorbed
+                            + ", 'GOOGLE', 'ChIJ-v45-link', CURRENT_TIMESTAMP)");
+
+            NearbyV2PostgresSupport.migrateTo("45");
+
+            assertEquals(survivor, linkPlace(connection, "ChIJ-v45-link"));
+            rerun(connection, "V45__move_merged_google_source_link.sql");
+            assertEquals(survivor, linkPlace(connection, "ChIJ-v45-link"));
+        }
+    }
+
+    private static long linkPlace(Connection connection, String externalId) throws Exception {
+        try (var statement =
+                connection.prepareStatement(
+                        "SELECT place_id FROM registration.place_source_link WHERE source = 'GOOGLE' AND external_id = ?")) {
+            statement.setString(1, externalId);
+            try (ResultSet rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getLong(1);
+            }
         }
     }
 

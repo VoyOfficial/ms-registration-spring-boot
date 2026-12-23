@@ -32,4 +32,9 @@ public class RelationalTripadvisorMappingRepository implements TripadvisorMappin
                 .findById(placeId)
                 .map(TripadvisorMappingModel::toDomain);
     }
+
+    @Override
+    public void deleteByPlaceId(Long placeId) {
+        tripadvisorMappingJpaRepository.deleteById(placeId);
+    }
 }

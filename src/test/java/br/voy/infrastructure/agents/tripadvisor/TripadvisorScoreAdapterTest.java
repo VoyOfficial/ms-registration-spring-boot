@@ -94,6 +94,13 @@ class TripadvisorScoreAdapterTest {
                             return placeDomain.toBuilder().id(id).build();
                         }
                     });
+            org.springframework.test.util.ReflectionTestUtils.setField(
+                    persist,
+                    "ownBasePlaceMatcher",
+                    new br.voy.domain.service.OwnBasePlaceMatcher(
+                            (br.voy.domain.repository.PlaceRepository)
+                                    org.springframework.test.util.ReflectionTestUtils.getField(
+                                            persist, "placeRepository")));
             GooglePlacesPort google =
                     new GooglePlacesPort() {
                         @Override
@@ -155,6 +162,9 @@ class TripadvisorScoreAdapterTest {
                                                     .origin("OSM")
                                                     .build());
                                 }
+
+                                @Override
+                                public void deleteByPlaceId(Long placeId) {}
                             },
                             new br.voy.testsupport.MapPlaceRepository(),
                             new HardExclusionPolicy(),

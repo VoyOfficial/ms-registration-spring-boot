@@ -224,6 +224,9 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
                 unresolvedPending.add(googlePlaceId);
                 continue;
             }
+            if (isHardExcluded(place)) {
+                continue;
+            }
             pendingById.putIfAbsent(googlePlaceId, place);
         }
         for (Place place : freshGoogle) {

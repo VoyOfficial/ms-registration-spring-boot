@@ -15,4 +15,7 @@ public class EmptyTripadvisorMappingRepository implements TripadvisorMappingRepo
     public Optional<TripadvisorMapping> findByPlaceId(Long placeId) {
         return Optional.empty();
     }
+
+    @Override
+    public void deleteByPlaceId(Long placeId) {}
 }

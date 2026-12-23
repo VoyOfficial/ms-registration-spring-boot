@@ -84,6 +84,8 @@ public class PlaceDedupResolveService implements PlaceDedupResolveUseCase {
             for (PlaceSourceLink link : merged.getLinks()) {
                 linkRepository.save(link);
             }
+            entityResolutionService.moveTripadvisorMapping(
+                    merged.getMerged().getId(), merged.getSurvivor().getId());
             state = DedupState.MERGED;
         } else if ("KEEP_SEPARATE".equals(decision)) {
             placeRepository.savePlace(

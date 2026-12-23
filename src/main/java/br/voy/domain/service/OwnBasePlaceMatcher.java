@@ -39,7 +39,9 @@ public class OwnBasePlaceMatcher {
             return Optional.empty();
         }
         String clipped = PlaceRowDefaults.name(incoming.getName());
-        List<Place> named = placeRepository.findPlacesByNameContaining(clipped);
+        List<Place> named =
+                placeRepository.findOwnBaseCandidates(
+                        clipped, incoming.getLatitude(), incoming.getLongitude(), 50);
         if (named == null) {
             return Optional.empty();
         }
@@ -66,7 +68,8 @@ public class OwnBasePlaceMatcher {
             if (!wanted.equals(candidateNormalized)) {
                 continue;
             }
-            if (!clipEquals(incoming.getName(), candidate.getName())) {
+            if (!PlaceRowDefaults.name(incoming.getName())
+                    .equals(PlaceRowDefaults.name(candidate.getName()))) {
                 continue;
             }
             double kilometers =
@@ -162,19 +165,5 @@ public class OwnBasePlaceMatcher {
             }
         }
         return false;
-    }
-
-    private static boolean clipEquals(String left, String right) {
-        String clippedLeft = PlaceRowDefaults.name(left);
-        String clippedRight = PlaceRowDefaults.name(right);
-        if (clippedLeft.equals(clippedRight)) {
-            return true;
-        }
-        return (left != null
-                        && left.length() > PlaceRowDefaults.NAME_LIMIT
-                        && clippedLeft.equals(PlaceRowDefaults.name(right)))
-                || (right != null
-                        && right.length() > PlaceRowDefaults.NAME_LIMIT
-                        && clippedRight.equals(PlaceRowDefaults.name(left)));
     }
 }

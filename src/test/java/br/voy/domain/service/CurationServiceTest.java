@@ -59,7 +59,12 @@ class CurationServiceTest {
     @DisplayName("A curator creates a local place and a curation row")
     void curatorSetsLocalAndRecordsCuration() {
         givenActiveCurator(7L, 3L);
-        when(placeRepository.findPlacesByNameContaining("Cafe")).thenReturn(java.util.List.of());
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.eq("Cafe"),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(java.util.List.of());
         when(placeRepository.savePlace(any()))
                 .thenAnswer(
                         invocation ->
@@ -88,7 +93,12 @@ class CurationServiceTest {
     @DisplayName("A curator create ignores an incoming chain flag")
     void curatorCreateNeverWritesChain() {
         givenActiveCurator(7L, 3L);
-        when(placeRepository.findPlacesByNameContaining("Cafe")).thenReturn(java.util.List.of());
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.eq("Cafe"),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(java.util.List.of());
         when(placeRepository.savePlace(any()))
                 .thenAnswer(
                         invocation ->
@@ -129,7 +139,11 @@ class CurationServiceTest {
                         .longitude(-50.87)
                         .build();
         givenActiveCurator(7L, 3L);
-        when(placeRepository.findPlacesByNameContaining("Cafe"))
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.eq("Cafe"),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(java.util.List.of(existing));
         when(curationRepository.findByPlaceIdAndCuratorId(4L, 3L)).thenReturn(Optional.empty());
         when(placeRepository.savePlace(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -151,7 +165,12 @@ class CurationServiceTest {
     @DisplayName("A non-LOCAL verdict is stored and does not mark the place local")
     void nonLocalVerdictDoesNotProveLocal() {
         givenActiveCurator(7L, 3L);
-        when(placeRepository.findPlacesByNameContaining("Cafe")).thenReturn(java.util.List.of());
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.eq("Cafe"),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(java.util.List.of());
         when(placeRepository.savePlace(any()))
                 .thenAnswer(
                         invocation ->
@@ -213,7 +232,11 @@ class CurationServiceTest {
                         .latitude(-29.3702)
                         .longitude(-50.87)
                         .build();
-        when(placeRepository.findPlacesByNameContaining("Cafe"))
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.eq("Cafe"),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(java.util.List.of(hidden, published));
         when(linkRepository.findByPlaceIds(org.mockito.ArgumentMatchers.anyList()))
                 .thenReturn(java.util.List.of());
@@ -332,7 +355,11 @@ class CurationServiceTest {
     @DisplayName("A second verdict from the same curator conflicts")
     void duplicateCurationConflicts() {
         givenActiveCurator(7L, 3L);
-        when(placeRepository.findPlacesByNameContaining("Cafe"))
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.eq("Cafe"),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(
                         java.util.List.of(
                                 Place.builder()

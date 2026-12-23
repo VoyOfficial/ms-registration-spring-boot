@@ -31,6 +31,7 @@ public class OpenDataIngestionService {
     private final TripadvisorMappingService tripadvisorMappingService;
     private final TransactionTemplate transactionTemplate;
     private final GeoJsonPolygonPort geoJsonPolygonPort;
+    private final OwnBasePlaceMatcher ownBasePlaceMatcher;
 
     public OpenDataIngestionService(
             PlaceRepository placeRepository, PlaceSourceLinkRepository linkRepository) {
@@ -77,6 +78,7 @@ public class OpenDataIngestionService {
         this.transactionTemplate =
                 transactionManager == null ? null : new TransactionTemplate(transactionManager);
         this.geoJsonPolygonPort = geoJsonPolygonPort;
+        this.ownBasePlaceMatcher = new OwnBasePlaceMatcher(placeRepository, linkRepository);
     }
 
     public int sync(String destinationSlug) {
@@ -136,7 +138,11 @@ public class OpenDataIngestionService {
             if (current.isEmpty()) {
                 return 0;
             }
-            Place updated = placeRepository.savePlace(copyRecord(current.get(), record));
+            var canonical = ownBasePlaceMatcher.canonicalPublished(current.get());
+            if (canonical.isEmpty()) {
+                return 0;
+            }
+            Place updated = placeRepository.savePlace(copyRecord(canonical.get(), record));
             fillTripadvisor(updated.getId(), record);
             return 0;
         }

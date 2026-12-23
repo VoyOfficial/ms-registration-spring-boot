@@ -9,6 +9,7 @@ import br.voy.domain.service.OpenDataIngestionService;
 import br.voy.infrastructure.ingestion.FsqOsPlacesAdapter;
 import br.voy.infrastructure.ingestion.NativeOpenDataFixtures;
 import br.voy.infrastructure.ingestion.OsmExtractAdapter;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,9 @@ class NativeOpenDataIngestPostgresTest {
 
     @Autowired private OpenDataIngestionService openDataIngestionService;
     @Autowired private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private br.voy.domain.repository.TripadvisorMappingRepository tripadvisorMappingRepository;
 
     @Test
     @DisplayName(
@@ -102,6 +106,48 @@ class NativeOpenDataIngestPostgresTest {
         assertEquals(2, countOrigin("FSQ_OS"));
         assertTrue(chain("Lago PBF"));
         assertFalse(chain("Mirante PBF"));
+    }
+
+    @Test
+    @DisplayName("Auto-merge moves the Tripadvisor mapping onto the survivor for fallback lookup")
+    void autoMergeMovesTripadvisorMappingToSurvivor() {
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility, category) "
+                        + "VALUES ('Merge Map Cafe', 'Rua', -29.378, -50.876, 'OSM', 'PUBLISHED', 'cafe')");
+        Long older =
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM registration.place WHERE name = 'Merge Map Cafe'",
+                        Long.class);
+        openDataIngestionService.ingest(
+                List.of(
+                        br.voy.domain.entity.OpenPlaceRecord.builder()
+                                .externalId("node/merge-map")
+                                .name("Merge Map Cafe")
+                                .address("Rua")
+                                .latitude(-29.378)
+                                .longitude(-50.876)
+                                .category("cafe")
+                                .source(br.voy.domain.entity.PlaceSource.OSM)
+                                .tripadvisorLocationId("d-merge-map")
+                                .build()),
+                GRAMADO,
+                3);
+        Long survivor =
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM registration.place WHERE name = 'Merge Map Cafe' AND merged_into_id IS NULL",
+                        Long.class);
+        assertEquals(older, survivor);
+        assertEquals(
+                "d-merge-map",
+                tripadvisorMappingRepository
+                        .findByPlaceId(survivor)
+                        .orElseThrow()
+                        .getTripadvisorLocationId());
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE name = 'Merge Map Cafe' AND merged_into_id IS NOT NULL",
+                        Integer.class));
     }
 
     private Boolean chain(String name) {

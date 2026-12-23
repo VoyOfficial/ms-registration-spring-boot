@@ -23,8 +23,7 @@ public class PlacePersistService {
     @Autowired(required = false)
     private PlaceSourceLinkRepository linkRepository;
 
-    @Autowired(required = false)
-    private OwnBasePlaceMatcher ownBasePlaceMatcher;
+    @Autowired private OwnBasePlaceMatcher ownBasePlaceMatcher;
 
     @Autowired(required = false)
     private DestinationAssignment destinationAssignment;
@@ -128,10 +127,7 @@ public class PlacePersistService {
     }
 
     private OwnBasePlaceMatcher matcher() {
-        if (ownBasePlaceMatcher != null) {
-            return ownBasePlaceMatcher;
-        }
-        return new OwnBasePlaceMatcher(placeRepository, linkRepository);
+        return ownBasePlaceMatcher;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -145,6 +141,9 @@ public class PlacePersistService {
             if (holder.isPresent()) {
                 existing = persistIdentity(holder.get());
                 if (existing.isEmpty()) {
+                    if (holder.get().getMergedIntoId() != null) {
+                        throw new br.voy.domain.exception.PlacePersistenceConflictException();
+                    }
                     return holder.get();
                 }
             }

@@ -12,6 +12,7 @@ import br.voy.domain.repository.DedupCandidateRepository;
 import br.voy.domain.repository.DestinationRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.PlaceSourceLinkRepository;
+import br.voy.domain.repository.TripadvisorMappingRepository;
 import br.voy.domain.utils.GeoCalculator;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -37,6 +38,9 @@ public class EntityResolutionService {
 
     @Autowired(required = false)
     private DestinationRepository destinationRepository;
+
+    @Autowired(required = false)
+    private TripadvisorMappingRepository tripadvisorMappingRepository;
 
     public EntityResolutionService() {
         this(null, null, null, 0.85d, 0.65d, 0.50d, 0.35d, 0.15d);
@@ -259,6 +263,7 @@ public class EntityResolutionService {
             for (PlaceSourceLink link : merged.getLinks()) {
                 linkRepository.save(link);
             }
+            moveTripadvisorMapping(merged.getMerged().getId(), survivor.getId());
         } else if (band == DedupBand.PENDING_REVIEW && incomingId != null) {
             Place incoming = incomingId.equals(older.getId()) ? older : newer;
             placeRepository.savePlace(hideIncoming(incoming));
@@ -281,6 +286,23 @@ public class EntityResolutionService {
                         right.getLongitude(),
                         6371d);
         return kilometers <= 0.5d;
+    }
+
+    public void moveTripadvisorMapping(Long absorbedId, Long survivorId) {
+        if (tripadvisorMappingRepository == null || absorbedId == null || survivorId == null) {
+            return;
+        }
+        if (tripadvisorMappingRepository.findByPlaceId(survivorId).isPresent()) {
+            return;
+        }
+        tripadvisorMappingRepository
+                .findByPlaceId(absorbedId)
+                .ifPresent(
+                        mapping -> {
+                            tripadvisorMappingRepository.save(
+                                    mapping.toBuilder().placeId(survivorId).build());
+                            tripadvisorMappingRepository.deleteByPlaceId(absorbedId);
+                        });
     }
 
     private Place reload(Place place) {

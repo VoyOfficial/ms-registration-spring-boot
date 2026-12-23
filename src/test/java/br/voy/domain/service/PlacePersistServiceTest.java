@@ -1,7 +1,6 @@
 package br.voy.domain.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,7 +24,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -36,7 +34,20 @@ class PlacePersistServiceTest {
 
     @Mock private PlaceSourceLinkRepository linkRepository;
 
-    @InjectMocks private PlacePersistService persistService;
+    private PlacePersistService persistService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUpPersist() {
+        persistService = new PlacePersistService();
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                persistService, "placeRepository", placeRepository);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                persistService, "linkRepository", linkRepository);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                persistService,
+                "ownBasePlaceMatcher",
+                new OwnBasePlaceMatcher(placeRepository, linkRepository));
+    }
 
     @Test
     @DisplayName("Should save place when it does not exist")
@@ -228,11 +239,10 @@ class PlacePersistServiceTest {
                 .thenReturn(Optional.of(absorbed));
         when(placeRepository.findPlaceById(18L)).thenReturn(Optional.of(hiddenSurvivor));
 
-        Place saved = persistService.upsertPreservingOrigin(incoming);
-
-        assertEquals(17L, saved.getId());
+        assertThrows(
+                br.voy.domain.exception.PlacePersistenceConflictException.class,
+                () -> persistService.upsertPreservingOrigin(incoming));
         verify(placeRepository, never()).savePlace(any(Place.class));
-        assertFalse(saved.getId().equals(18L));
     }
 
     @Test
@@ -262,7 +272,12 @@ class PlacePersistServiceTest {
         when(placeRepository.findPlaceByGooglePlaceId(googlePlaceId)).thenReturn(Optional.empty());
         when(linkRepository.findBySourceAndExternalId(PlaceSource.GOOGLE, googlePlaceId))
                 .thenReturn(Optional.empty());
-        when(placeRepository.findPlacesByNameContaining(name)).thenReturn(named);
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.eq(name),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(named);
         when(linkRepository.findByPlaceIds(anyList())).thenReturn(List.of());
     }
 

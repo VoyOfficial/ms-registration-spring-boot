@@ -43,6 +43,8 @@ class PlaceUpsertOriginTest {
         PlacePersistService persist = new PlacePersistService();
         org.springframework.test.util.ReflectionTestUtils.setField(
                 persist, "placeRepository", placeRepository);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                persist, "ownBasePlaceMatcher", new OwnBasePlaceMatcher(placeRepository, null));
         PlaceEnrichmentService enrichment =
                 new PlaceEnrichmentService(placeRepository, persist, googlePlacesPort);
 
@@ -83,6 +85,8 @@ class PlaceUpsertOriginTest {
         PlacePersistService persist = new PlacePersistService();
         org.springframework.test.util.ReflectionTestUtils.setField(
                 persist, "placeRepository", placeRepository);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                persist, "ownBasePlaceMatcher", new OwnBasePlaceMatcher(placeRepository, null));
         PlaceEnrichmentService enrichment =
                 new PlaceEnrichmentService(placeRepository, persist, googlePlacesPort);
 
