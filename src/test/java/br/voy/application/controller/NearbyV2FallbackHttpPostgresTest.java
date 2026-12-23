@@ -668,6 +668,72 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     }
 
     @Test
+    @DisplayName("A closed fallback hit closes the published twin and leaves the hidden twin open")
+    void closedFallbackSkipsCloserPendingReviewTwin() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Hidden Twin", -29.507, -51.007, true, false, 0.7);
+        Long published = insertPlace("Review Cafe", -29.50736, -51.007, false, false, 0.4);
+        Long hidden = insertPlace("Review Cafe", -29.507, -51.007, false, false, 0.4);
+        jdbcTemplate.update(
+                "UPDATE registration.place SET visibility = 'PENDING_REVIEW' WHERE id = ?", hidden);
+        stubClosedHit("Review Cafe", "ChIJ-review-closed", -29.507, -51.007);
+
+        discoverAt(-29.507, -51.007);
+
+        assertClosed(published, true);
+        assertClosed(hidden, false);
+        assertEquals(
+                "PENDING_REVIEW",
+                jdbcTemplate.queryForObject(
+                        "SELECT visibility FROM registration.place WHERE id = ?",
+                        String.class,
+                        hidden));
+    }
+
+    @Test
+    @DisplayName("An open fallback hit matches the published twin and leaves the hidden twin alone")
+    void openFallbackMatchesPublishedTwin() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Open Twin", -29.508, -51.008, true, false, 0.7);
+        Long published = insertPlace("Open Review Cafe", -29.50836, -51.008, false, false, 0.4);
+        Long hidden = insertPlace("Open Review Cafe", -29.508, -51.008, false, false, 0.4);
+        jdbcTemplate.update(
+                "UPDATE registration.place SET visibility = 'PENDING_REVIEW' WHERE id = ?", hidden);
+        stubGooglePlace("Open Review Cafe", "ChIJ-review-open", -29.508, -51.008);
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.508")
+                                .param("longitude", "-51.008")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Open Review Cafe")));
+        assertEquals(
+                "ChIJ-review-open",
+                jdbcTemplate.queryForObject(
+                        "SELECT google_place_id FROM registration.place WHERE id = ?",
+                        String.class,
+                        published));
+        assertEquals(
+                null,
+                jdbcTemplate.queryForObject(
+                        "SELECT google_place_id FROM registration.place WHERE id = ?",
+                        String.class,
+                        hidden));
+        assertClosed(hidden, false);
+        assertEquals(
+                "PENDING_REVIEW",
+                jdbcTemplate.queryForObject(
+                        "SELECT visibility FROM registration.place WHERE id = ?",
+                        String.class,
+                        hidden));
+    }
+
+    @Test
     @DisplayName("A Google failure still consumes the reserved quota")
     void failureKeepsQuotaConsumed() {
         stampCoverage();

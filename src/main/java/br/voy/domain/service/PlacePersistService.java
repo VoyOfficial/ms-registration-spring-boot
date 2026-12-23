@@ -8,7 +8,10 @@ import br.voy.domain.entity.PlaceVisibility;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.PlaceSourceLinkRepository;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -194,6 +197,7 @@ public class PlacePersistService {
             return Optional.empty();
         }
         String wanted = PlaceNameNormalizer.normalize(clipped);
+        Map<Long, List<PlaceSourceLink>> linksByPlace = googleLinksByPlace(named);
         Place closest = null;
         double closestKm = Double.POSITIVE_INFINITY;
         for (Place candidate : named) {
@@ -203,7 +207,11 @@ public class PlacePersistService {
             if (candidate.getOrigin() == PlaceOrigin.GOOGLE) {
                 continue;
             }
-            if (linkedToDifferentGoogle(candidate, incoming.getGooglePlaceId())) {
+            if (candidate.getVisibility() != null
+                    && candidate.getVisibility() != PlaceVisibility.PUBLISHED) {
+                continue;
+            }
+            if (linkedToDifferentGoogle(candidate, incoming.getGooglePlaceId(), linksByPlace)) {
                 continue;
             }
             String candidateClipped = PlaceRowDefaults.name(candidate.getName());
@@ -237,7 +245,33 @@ public class PlacePersistService {
         return Optional.ofNullable(closest);
     }
 
-    private boolean linkedToDifferentGoogle(Place candidate, String incomingGoogleId) {
+    private Map<Long, List<PlaceSourceLink>> googleLinksByPlace(List<Place> named) {
+        Map<Long, List<PlaceSourceLink>> linksByPlace = new HashMap<>();
+        if (linkRepository == null || named == null || named.isEmpty()) {
+            return linksByPlace;
+        }
+        List<Long> ids = new ArrayList<>();
+        for (Place candidate : named) {
+            if (candidate.getId() != null) {
+                ids.add(candidate.getId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return linksByPlace;
+        }
+        for (PlaceSourceLink link : linkRepository.findByPlaceIds(ids)) {
+            if (link.getPlaceId() == null) {
+                continue;
+            }
+            linksByPlace.computeIfAbsent(link.getPlaceId(), key -> new ArrayList<>()).add(link);
+        }
+        return linksByPlace;
+    }
+
+    private boolean linkedToDifferentGoogle(
+            Place candidate,
+            String incomingGoogleId,
+            Map<Long, List<PlaceSourceLink>> linksByPlace) {
         if (incomingGoogleId == null || incomingGoogleId.isBlank()) {
             return false;
         }
@@ -246,10 +280,11 @@ public class PlacePersistService {
                 && !incomingGoogleId.equals(candidate.getGooglePlaceId())) {
             return true;
         }
-        if (linkRepository == null || candidate.getId() == null) {
+        if (candidate.getId() == null) {
             return false;
         }
-        for (PlaceSourceLink link : linkRepository.findByPlaceId(candidate.getId())) {
+        List<PlaceSourceLink> links = linksByPlace.getOrDefault(candidate.getId(), List.of());
+        for (PlaceSourceLink link : links) {
             if (link.getSource() == PlaceSource.GOOGLE
                     && link.getExternalId() != null
                     && !incomingGoogleId.equals(link.getExternalId())) {
