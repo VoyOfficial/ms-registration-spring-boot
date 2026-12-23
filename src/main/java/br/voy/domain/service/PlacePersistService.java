@@ -90,8 +90,10 @@ public class PlacePersistService {
                 .build();
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public Place upsertPreservingOrigin(Place incoming) {
+    public Optional<Place> findExisting(Place incoming) {
+        if (incoming == null) {
+            return Optional.empty();
+        }
         Optional<Place> existing = Optional.empty();
         if (incoming.getId() != null) {
             existing = placeRepository.findPlaceById(incoming.getId());
@@ -109,6 +111,12 @@ public class PlacePersistService {
         if (existing.isEmpty()) {
             existing = matchOwnBase(incoming);
         }
+        return existing;
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Place upsertPreservingOrigin(Place incoming) {
+        Optional<Place> existing = findExisting(incoming);
         if (existing.isPresent()) {
             Place current = existing.get();
             PlaceOrigin origin =

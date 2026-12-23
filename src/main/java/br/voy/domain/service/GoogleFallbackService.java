@@ -10,7 +10,6 @@ import br.voy.domain.ports.DestinationQuotaPort;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.ports.TripadvisorPort;
 import br.voy.domain.repository.PlaceRepository;
-import br.voy.domain.repository.PlaceSourceLinkRepository;
 import br.voy.domain.repository.TripadvisorMappingRepository;
 import br.voy.domain.utils.GeoCalculator;
 import java.time.LocalDate;
@@ -40,7 +39,6 @@ public class GoogleFallbackService {
     private final TripadvisorPort tripadvisorPort;
     private final DestinationQuotaPort destinationQuotaPort;
     private final PlacePersistService placePersistService;
-    private final PlaceSourceLinkRepository linkRepository;
     private final TripadvisorMappingRepository tripadvisorMappingRepository;
     private final PlaceRepository placeRepository;
     private final HardExclusionPolicy hardExclusionPolicy;
@@ -57,7 +55,6 @@ public class GoogleFallbackService {
             TripadvisorPort tripadvisorPort,
             DestinationQuotaPort destinationQuotaPort,
             PlacePersistService placePersistService,
-            PlaceSourceLinkRepository linkRepository,
             TripadvisorMappingRepository tripadvisorMappingRepository,
             PlaceRepository placeRepository,
             HardExclusionPolicy hardExclusionPolicy,
@@ -68,7 +65,6 @@ public class GoogleFallbackService {
         this.tripadvisorPort = tripadvisorPort;
         this.destinationQuotaPort = destinationQuotaPort;
         this.placePersistService = placePersistService;
-        this.linkRepository = linkRepository;
         this.tripadvisorMappingRepository = tripadvisorMappingRepository;
         this.placeRepository = placeRepository;
         this.hardExclusionPolicy = hardExclusionPolicy;
@@ -386,7 +382,7 @@ public class GoogleFallbackService {
     }
 
     private void persistClosedMatch(Place place, Destination destination, LocalDateTime now) {
-        Optional<Place> existing = existingMatch(place);
+        Optional<Place> existing = placePersistService.findExisting(place);
         if (existing.isEmpty() || existing.get().isPermanentlyClosed()) {
             return;
         }
@@ -407,31 +403,6 @@ public class GoogleFallbackService {
                     "GOOGLE FALLBACK SERVICE - keeping the local page after save failed: {}",
                     ex.getMessage());
         }
-    }
-
-    private Optional<Place> existingMatch(Place place) {
-        if (placeRepository == null || place == null) {
-            return Optional.empty();
-        }
-        if (place.getGooglePlaceId() != null && !place.getGooglePlaceId().isBlank()) {
-            Optional<Place> byGoogle =
-                    placeRepository.findPlaceByGooglePlaceId(place.getGooglePlaceId());
-            if (byGoogle.isPresent()) {
-                return byGoogle;
-            }
-            if (linkRepository != null) {
-                Optional<Place> byLink =
-                        linkRepository
-                                .findBySourceAndExternalId(
-                                        br.voy.domain.entity.PlaceSource.GOOGLE,
-                                        place.getGooglePlaceId())
-                                .flatMap(link -> placeRepository.findPlaceById(link.getPlaceId()));
-                if (byLink.isPresent()) {
-                    return byLink;
-                }
-            }
-        }
-        return Optional.empty();
     }
 
     private long remaining(long started) {
