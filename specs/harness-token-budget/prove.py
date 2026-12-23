@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +22,49 @@ def check(claim: str, ok: bool, detail: str = "") -> None:
     else:
         print(f"FAIL {claim} {detail}".rstrip())
         FAILURES.append(claim)
+
+
+def merge_hides_unsaved_work() -> bool:
+    spec = importlib.util.spec_from_file_location(
+        "session_save_gate", ROOT / ".cursor/hooks/session-save-gate.py"
+    )
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+
+        def git(*args: str) -> str:
+            return subprocess.check_output(["git", *args], cwd=root, text=True)
+
+        git("init", "-q")
+        git("config", "user.email", "proof@example.com")
+        git("config", "user.name", "proof")
+        (root / "src").mkdir()
+        (root / "specs").mkdir()
+        (root / "docs/obsidian/Sessions").mkdir(parents=True)
+        (root / "src/A.java").write_text("base\n", encoding="utf-8")
+        (root / "docs/obsidian/CURRENT_WORK.md").write_text("work\n", encoding="utf-8")
+        git("add", ".")
+        git("commit", "-qm", "base")
+        git("branch", "-M", "develop")
+        base = git("rev-parse", "HEAD").strip()
+        git("checkout", "-qb", "feature")
+        (root / "src/A.java").write_text("changed\n", encoding="utf-8")
+        (root / "specs/x.md").write_text("spec\n", encoding="utf-8")
+        git("add", ".")
+        git("commit", "-qm", "feat: unsaved work")
+        git("checkout", "-q", "develop")
+        (root / "docs/obsidian/CURRENT_WORK.md").write_text("develop\n", encoding="utf-8")
+        git("add", ".")
+        git("commit", "-qm", "docs: develop current work")
+        git("checkout", "-q", "feature")
+        git("merge", "-q", "--no-edit", "develop")
+        if not gate.range_needs_session(root, base):
+            return False
+        (root / "docs/obsidian/Sessions/s.md").write_text("session\n", encoding="utf-8")
+        git("add", "docs/obsidian/Sessions/s.md")
+        git("commit", "-qm", "docs: save session")
+        return not gate.range_needs_session(root, base)
 
 
 def frontmatter(path: Path) -> str:
@@ -135,13 +180,32 @@ def main() -> int:
         capture_output=True,
         check=False,
     )
+
+    def guard(command: str) -> str:
+        result = subprocess.run(
+            ["python3", str(ROOT / ".cursor/hooks/guard-commit.py")],
+            input=json.dumps({"command": command}),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        return json.loads(result.stdout).get("permission", "")
+
     check(
         "C016",
         json.loads(denied.stdout).get("permission") == "deny"
         and json.loads(short.stdout).get("permission") == "deny"
         and json.loads(mentioned.stdout).get("permission") == "allow"
         and json.loads(newline.stdout).get("permission") == "deny"
-        and json.loads(untracked.stdout).get("permission") == "allow",
+        and json.loads(untracked.stdout).get("permission") == "allow"
+        and guard("git commit -m 'line1\nline2' --no-verify") == "deny"
+        and guard("git commit -m 'line1\nline2'") == "allow"
+        and guard("echo $(git commit --no-verify -m x)") == "deny"
+        and guard('echo "$(git commit --no-verify -m x)"') == "deny"
+        and guard("git -C $(echo '(') status; git commit --no-verify -m x") == "deny"
+        and guard("eval git commit -m 'docs mention --no-verify'") == "allow"
+        and guard("eval git commit --no-verify -m x") == "deny"
+        and merge_hides_unsaved_work(),
     )
 
     ignored = subprocess.run(

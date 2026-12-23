@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import shlex
 
-OPERATORS = {"&&", "||", ";", "|", "&", "(", ")", "\n"}
+OPERATORS = {"&&", "||", ";", "|", "&", "(", ")"}
 GLOBAL_WITH_VALUE = {
     "-C",
     "-c",
@@ -36,20 +36,112 @@ COMMIT_WITH_VALUE = {
 SHELLS = {"bash", "sh", "zsh", "dash"}
 
 
+def _closing_paren(command: str, start: int) -> int:
+    depth = 0
+    quote = ""
+    index = start
+    while index < len(command):
+        char = command[index]
+        if quote:
+            if char == quote and command[index - 1] != "\\":
+                quote = ""
+            index += 1
+            continue
+        if char in {"'", '"'}:
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return index
+        index += 1
+    return len(command)
+
+
+def split_statements(command: str) -> list[str]:
+    statements: list[str] = []
+    current: list[str] = []
+    quote = ""
+    index = 0
+    while index < len(command):
+        char = command[index]
+        if quote:
+            current.append(char)
+            if char == quote and command[index - 1] != "\\":
+                quote = ""
+            index += 1
+            continue
+        if char in {"'", '"'}:
+            quote = char
+            current.append(char)
+            index += 1
+            continue
+        if char == "\n":
+            statements.append("".join(current))
+            current = []
+            index += 1
+            continue
+        current.append(char)
+        index += 1
+    statements.append("".join(current))
+    return statements
+
+
+def substitutions(command: str) -> list[str]:
+    found: list[str] = []
+    index = 0
+    quote = ""
+    while index < len(command):
+        char = command[index]
+        if quote == "'":
+            if char == "'":
+                quote = ""
+            index += 1
+            continue
+        if char == "'" and quote != '"':
+            quote = "'"
+            index += 1
+            continue
+        if char == '"' and quote != "'":
+            quote = "" if quote == '"' else '"'
+            index += 1
+            continue
+        if char == "`":
+            end = command.find("`", index + 1)
+            if end < 0:
+                break
+            found.append(command[index + 1 : end])
+            index = end + 1
+            continue
+        if char == "$" and index + 1 < len(command) and command[index + 1] == "(":
+            end = _closing_paren(command, index + 1)
+            found.append(command[index + 2 : end])
+            index = end + 1
+            continue
+        index += 1
+    return found
+
+
 def mask_substitutions(command: str) -> str:
     out: list[str] = []
     index = 0
     quote = ""
     while index < len(command):
         char = command[index]
-        if quote:
+        if quote == "'":
             out.append(char)
-            if char == quote and (index == 0 or command[index - 1] != "\\"):
+            if char == "'":
                 quote = ""
             index += 1
             continue
-        if char in {"'", '"'}:
-            quote = char
+        if char == "'" and quote != '"':
+            quote = "'"
+            out.append(char)
+            index += 1
+            continue
+        if char == '"' and quote != "'":
+            quote = "" if quote == '"' else '"'
             out.append(char)
             index += 1
             continue
@@ -59,19 +151,9 @@ def mask_substitutions(command: str) -> str:
             index = len(command) if end < 0 else end + 1
             continue
         if char == "$" and index + 1 < len(command) and command[index + 1] == "(":
-            depth = 0
-            cursor = index + 1
-            while cursor < len(command):
-                if command[cursor] == "(":
-                    depth += 1
-                elif command[cursor] == ")":
-                    depth -= 1
-                    if depth == 0:
-                        cursor += 1
-                        break
-                cursor += 1
+            end = _closing_paren(command, index + 1)
             out.append("SUBST")
-            index = cursor
+            index = min(len(command), end + 1)
             continue
         out.append(char)
         index += 1
@@ -81,27 +163,22 @@ def mask_substitutions(command: str) -> str:
 def tokens(command: str) -> list[str]:
     lexer = shlex.shlex(mask_substitutions(command), posix=True, punctuation_chars=";&|()")
     lexer.whitespace_split = True
-    lexer.whitespace = " \t\r"
     try:
-        parts = list(lexer)
+        return list(lexer)
     except ValueError:
-        parts = command.split()
-    normalized: list[str] = []
-    for part in parts:
-        if "\n" in part and part not in OPERATORS:
-            chunks = part.split("\n")
-            for offset, chunk in enumerate(chunks):
-                if chunk:
-                    normalized.append(chunk)
-                if offset < len(chunks) - 1:
-                    normalized.append("\n")
-        else:
-            normalized.append(part)
-    return normalized
+        return command.split()
 
 
 def invocations(command: str) -> list[tuple[str, list[str], str | None]]:
-    parts = tokens(command)
+    found: list[tuple[str, list[str], str | None]] = []
+    for statement in split_statements(command):
+        for inner in substitutions(statement):
+            found.extend(invocations(inner))
+        found.extend(invocations_from_tokens(tokens(statement)))
+    return found
+
+
+def invocations_from_tokens(parts: list[str]) -> list[tuple[str, list[str], str | None]]:
     found: list[tuple[str, list[str], str | None]] = []
     index = 0
     while index < len(parts):
@@ -112,7 +189,11 @@ def invocations(command: str) -> list[tuple[str, list[str], str | None]]:
             index += 3
             continue
         if base == "eval" and index + 1 < len(parts):
-            found.extend(invocations(" ".join(parts[index + 1 :])))
+            rest = parts[index + 1 :]
+            if len(rest) == 1:
+                found.extend(invocations(rest[0]))
+            else:
+                found.extend(invocations_from_tokens(rest))
             break
         if token == "git" or token.endswith("/git"):
             subcommand, args, repo, index = _subcommand(parts, index + 1)

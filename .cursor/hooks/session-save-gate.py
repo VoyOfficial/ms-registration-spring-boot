@@ -27,24 +27,25 @@ def saved_path(path: str) -> bool:
     return path.startswith("docs/obsidian/Sessions/") or path == "docs/obsidian/CURRENT_WORK.md"
 
 
-def commit_names(root: Path, sha: str) -> list[str]:
+def commit_names(root: Path, sha: str) -> tuple[list[str], bool]:
     parents = git(root, "rev-list", "--parents", "-n", "1", sha).split()
-    if len(parents) > 2:
-        return git(root, "diff", "--name-only", f"{sha}^1", sha).splitlines()
-    return git(root, "show", "--pretty=format:", "--name-only", sha).splitlines()
+    merge = len(parents) > 2
+    if merge:
+        return git(root, "diff", "--name-only", f"{sha}^1", sha).splitlines(), True
+    return git(root, "show", "--pretty=format:", "--name-only", sha).splitlines(), False
 
 
 def range_needs_session(root: Path, since: str) -> bool:
     if not since:
         return False
-    commits = git(root, "rev-list", "--reverse", f"{since}..HEAD").splitlines()
+    commits = git(root, "rev-list", "--first-parent", "--reverse", f"{since}..HEAD").splitlines()
     last_work = -1
     last_save = -1
     for index, sha in enumerate(commits):
-        names = commit_names(root, sha)
+        names, merge = commit_names(root, sha)
         if any(interesting(name) for name in names):
             last_work = index
-        if any(saved_path(name) for name in names):
+        if not merge and any(saved_path(name) for name in names):
             last_save = index
     return last_work >= 0 and last_save < last_work
 
