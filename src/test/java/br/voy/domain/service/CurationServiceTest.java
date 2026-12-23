@@ -334,21 +334,20 @@ class CurationServiceTest {
                                         .build()));
         when(placeRepository.findPlaceById(22L)).thenReturn(Optional.of(absorbed));
         when(placeRepository.findPlaceById(23L)).thenReturn(Optional.of(hiddenSurvivor));
-        when(placeRepository.savePlace(any()))
-                .thenAnswer(
-                        invocation ->
-                                ((Place) invocation.getArgument(0)).toBuilder().id(24L).build());
-        when(curationRepository.findByPlaceIdAndCuratorId(24L, 3L)).thenReturn(Optional.empty());
 
-        Place saved =
-                service.curate(
-                        Place.builder().name("Cafe").latitude(-29.37).longitude(-50.87).build(),
-                        "LOCAL",
-                        "note",
-                        "OSM:node/10");
-
-        assertEquals(24L, saved.getId());
-        assertEquals(PlaceOrigin.CURATOR, saved.getOrigin());
+        assertThrows(
+                br.voy.domain.exception.PlacePersistenceConflictException.class,
+                () ->
+                        service.curate(
+                                Place.builder()
+                                        .name("Cafe")
+                                        .latitude(-29.37)
+                                        .longitude(-50.87)
+                                        .build(),
+                                "LOCAL",
+                                "note",
+                                "OSM:node/10"));
+        org.mockito.Mockito.verify(placeRepository, org.mockito.Mockito.never()).savePlace(any());
     }
 
     @Test

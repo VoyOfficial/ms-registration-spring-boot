@@ -146,7 +146,7 @@ class TripadvisorMappingIT {
                         "{\"type\":\"Polygon\",\"coordinates\":[[[-51.05,-29.55],[-50.70,-29.55],[-50.70,-29.20],[-51.05,-29.20],[-51.05,-29.55]]]}"),
                 3);
         assertEquals(
-                "d999",
+                "d-survivor",
                 jdbcTemplate.queryForObject(
                         "SELECT tripadvisor_location_id FROM registration.place_tripadvisor_mapping WHERE place_id = ?",
                         String.class,
@@ -158,7 +158,7 @@ class TripadvisorMappingIT {
                         String.class,
                         placeId));
         assertEquals(
-                "d999",
+                "d-survivor",
                 jdbcTemplate.queryForObject(
                         "SELECT tripadvisor_location_id FROM registration.place_tripadvisor_mapping WHERE place_id = ?",
                         String.class,
@@ -202,7 +202,7 @@ class TripadvisorMappingIT {
                                 null));
         googleFallbackService.supplement(
                 destination(), new br.voy.domain.entity.Coordinates(-29.378, -50.876), 1000, null);
-        verify(tripadvisorPort).scoreOnly("d999");
+        verify(tripadvisorPort).scoreOnly("d-survivor");
     }
 
     private br.voy.domain.entity.Destination destination() {

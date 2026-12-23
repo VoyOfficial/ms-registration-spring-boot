@@ -1,5 +1,6 @@
 package br.voy.domain.service;
 
+import br.voy.domain.entity.Place;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;

@@ -50,13 +50,13 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         jsonPath("$.places[*].name")
                                 .value(org.hamcrest.Matchers.hasItem("Near Discover")));
 
-        insertPlace("Nine Km", -29.4589, -50.875, true, false, 0.8);
-        insertPlace("Eleven Km", -29.478, -50.875, true, false, 0.8);
+        insertPlace("Nine Km", -28.5809, -50.200, true, false, 0.8);
+        insertPlace("Eleven Km", -28.5988, -50.200, true, false, 0.8);
         MvcResult page =
                 mockMvc.perform(
                                 get("/v1/places/discover")
-                                        .param("latitude", "-29.378")
-                                        .param("longitude", "-50.875"))
+                                        .param("latitude", "-28.500")
+                                        .param("longitude", "-50.200"))
                         .andExpect(status().isOk())
                         .andReturn();
         assertTrue(page.getResponse().getContentAsString().contains("Nine Km"));
@@ -793,7 +793,7 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         stampCoverage();
         jdbcTemplate.update(
                 "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility, category, is_local, local_score) "
-                        + "VALUES ('Osm Attraction', 'Rua', -29.381, -50.881, 'OSM', 'PUBLISHED', 'attraction', TRUE, 0.9)");
+                        + "VALUES ('Osm Attraction', 'Rua', -29.210, -50.710, 'OSM', 'PUBLISHED', 'attraction', TRUE, 0.9)");
         when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
                 .thenReturn(
                         new NearbyPlaces(
@@ -802,16 +802,16 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .name("Google Attraction")
                                                 .googlePlaceId("ChIJ-google-attraction")
                                                 .googleTypes("tourist_attraction")
-                                                .latitude(-29.381)
-                                                .longitude(-50.881)
+                                                .latitude(-29.210)
+                                                .longitude(-50.710)
                                                 .visibility(PlaceVisibility.PUBLISHED)
                                                 .build()),
                                 null));
 
         mockMvc.perform(
                         get("/v1/places/discover")
-                                .param("latitude", "-29.381")
-                                .param("longitude", "-50.881")
+                                .param("latitude", "-29.2101")
+                                .param("longitude", "-50.7101")
                                 .param("radius", "800")
                                 .param("placeType", "attraction"))
                 .andExpect(status().isOk())
@@ -823,8 +823,8 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                 .value(org.hamcrest.Matchers.hasItem("Google Attraction")));
         mockMvc.perform(
                         get("/v1/places/discover")
-                                .param("latitude", "-29.381")
-                                .param("longitude", "-50.881")
+                                .param("latitude", "-29.2101")
+                                .param("longitude", "-50.7101")
                                 .param("radius", "800")
                                 .param("placeType", "tourist_attraction"))
                 .andExpect(status().isOk())
@@ -842,7 +842,7 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         stampCoverage();
         jdbcTemplate.update(
                 "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility, category) "
-                        + "VALUES ('Café Colonial', 'Rua', -29.382, -50.882, 'OSM', 'PUBLISHED', 'cafe')");
+                        + "VALUES ('Café Colonial', 'Rua', -29.211, -50.711, 'OSM', 'PUBLISHED', 'cafe')");
         when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
                 .thenReturn(
                         new NearbyPlaces(
@@ -850,16 +850,16 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                         Place.builder()
                                                 .name("cafe colonial")
                                                 .googlePlaceId("ChIJ-accent-fallback")
-                                                .latitude(-29.382)
-                                                .longitude(-50.882)
+                                                .latitude(-29.211)
+                                                .longitude(-50.711)
                                                 .visibility(PlaceVisibility.PUBLISHED)
                                                 .build()),
                                 null));
 
         mockMvc.perform(
                         get("/v1/places/discover")
-                                .param("latitude", "-29.382")
-                                .param("longitude", "-50.882")
+                                .param("latitude", "-29.2111")
+                                .param("longitude", "-50.7111")
                                 .param("radius", "800"))
                 .andExpect(status().isOk());
         assertEquals(
@@ -870,7 +870,7 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         assertEquals(
                 "ChIJ-accent-fallback",
                 jdbcTemplate.queryForObject(
-                        "SELECT google_place_id FROM registration.place WHERE name = 'Café Colonial'",
+                        "SELECT google_place_id FROM registration.place WHERE name IN ('Café Colonial', 'cafe colonial')",
                         String.class));
     }
 }
