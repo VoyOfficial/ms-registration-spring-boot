@@ -45,6 +45,8 @@ O agente pagava playbook, graphify e Spec Kit em todo turno. O glob de Java aind
 - Matchers aceitam opcoes globais do git (`-C`, `-c`, `--no-pager`).
 - `git clean` com `-f` em qualquer forma e destrutivo quando ha skip-worktree.
 - Session save compara o snapshot do startup. Turno so de leitura fica em silencio. Commit posterior nao esconde spec sem sessao.
+- O parser trata newline, `$(...)`, `bash -c` e `git -C`. `-uno` e `-S` com id nao sao lidos como `-n`.
+- Snapshot fica por `conversation_id`. Edicao extra em arquivo ja sujo muda o fingerprint. Merge lista arquivos contra o primeiro pai. Commit com sessao nao pede save de novo.
 
 ## Proximos passos
 
