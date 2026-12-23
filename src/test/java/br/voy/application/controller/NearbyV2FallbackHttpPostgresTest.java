@@ -471,6 +471,57 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     }
 
     @Test
+    @DisplayName("A closed fallback hit closes a matching own-base row by name and coordinates")
+    void closedFallbackClosesOwnBaseNameMatch() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Closed Match Own", -29.492, -50.992, true, false, 0.7);
+        Long osmId = insertPlace("Osm Closed Match", -29.492, -50.992, true, false, 0.7);
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Osm Closed Match")
+                                                .googlePlaceId("ChIJ-osm-closed-match")
+                                                .permanentlyClosed(true)
+                                                .latitude(-29.492)
+                                                .longitude(-50.992)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.492")
+                                .param("longitude", "-50.992")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem(
+                                                        "Osm Closed Match"))));
+        assertEquals(
+                Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        osmId));
+        assertEquals(
+                osmId,
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM registration.place WHERE google_place_id = 'ChIJ-osm-closed-match'",
+                        Long.class));
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE name = 'Osm Closed Match'",
+                        Integer.class));
+    }
+
+    @Test
     @DisplayName("A Google failure still consumes the reserved quota")
     void failureKeepsQuotaConsumed() {
         stampCoverage();

@@ -134,7 +134,6 @@ class TripadvisorScoreAdapterTest {
                             adapter,
                             quota,
                             persist,
-                            new br.voy.testsupport.EmptyPlaceSourceLinkRepository(),
                             new br.voy.domain.repository.TripadvisorMappingRepository() {
                                 @Override
                                 public br.voy.domain.entity.TripadvisorMapping save(

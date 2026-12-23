@@ -99,6 +99,36 @@ class GoogleRevalidationServiceTest {
     }
 
     @Test
+    @DisplayName("Revalidation keeps a closed row when Google omits the status")
+    void revalidationKeepsClosedWhenStatusMissing() {
+        Place place =
+                Place.builder()
+                        .id(4L)
+                        .destinationId(9L)
+                        .origin(PlaceOrigin.GOOGLE)
+                        .googlePlaceId("ChIJ-1")
+                        .permanentlyClosed(true)
+                        .build();
+        when(destinationRepository.findById(9L))
+                .thenReturn(
+                        Optional.of(Destination.builder().id(9L).dailyGoogleCalls(150).build()));
+        when(destinationQuotaPort.tryConsume(
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
+        when(googlePlacesPort.getPlaceDetailsWithoutPhotos("ChIJ-1"))
+                .thenReturn(PlaceDetails.builder().rating(4.0f).build());
+        when(placePersistService.upsertPreservingOrigin(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Place updated = service().revalidate(place);
+
+        org.junit.jupiter.api.Assertions.assertTrue(updated.isPermanentlyClosed());
+        verify(placePersistService).upsertPreservingOrigin(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     @DisplayName("A failed revalidation leaves the row unchanged")
     void failureKeepsTheRow() {
         Place place =

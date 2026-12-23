@@ -47,4 +47,20 @@ class PlaceNearbyMappingTest {
         org.junit.jupiter.api.Assertions.assertTrue(
                 Place.toNearbyPlace(status).isPermanentlyClosed());
     }
+
+    @Test
+    @DisplayName("Missing Google status stays unknown and OPERATIONAL maps to open")
+    void missingStatusStaysUnknownAndOperationalOpens() {
+        PlacesSearchResult unknown = new PlacesSearchResult();
+        unknown.placeId = "unknown";
+        unknown.name = "Unknown";
+        assertNull(Place.toNearbyPlace(unknown).getPermanentlyClosed());
+
+        PlacesSearchResult open = new PlacesSearchResult();
+        open.placeId = "open";
+        open.name = "Open";
+        open.businessStatus = "OPERATIONAL";
+        assertEquals(Boolean.FALSE, Place.toNearbyPlace(open).getPermanentlyClosed());
+        assertFalse(Place.toNearbyPlace(open).isPermanentlyClosed());
+    }
 }

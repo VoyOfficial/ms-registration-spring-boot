@@ -40,8 +40,6 @@ class GoogleFallbackServiceTest {
     @Mock private TripadvisorPort tripadvisorPort;
     @Mock private DestinationQuotaPort destinationQuotaPort;
     @Mock private PlacePersistService placePersistService;
-    private final br.voy.domain.repository.PlaceSourceLinkRepository linkRepository =
-            new br.voy.testsupport.EmptyPlaceSourceLinkRepository();
     private final br.voy.domain.repository.TripadvisorMappingRepository mappingRepository =
             org.mockito.Mockito.mock(br.voy.domain.repository.TripadvisorMappingRepository.class);
     private final br.voy.domain.repository.PlaceRepository placeRepository =
@@ -57,7 +55,6 @@ class GoogleFallbackServiceTest {
                         tripadvisorPort,
                         destinationQuotaPort,
                         placePersistService,
-                        linkRepository,
                         mappingRepository,
                         placeRepository,
                         new HardExclusionPolicy(),
