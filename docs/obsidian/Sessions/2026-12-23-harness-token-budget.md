@@ -54,6 +54,7 @@ O agente pagava playbook, graphify e Spec Kit em todo turno. O glob de Java aind
 - Startup nao cai no Windows se `os.getuid` faltar. Substituicao em posicao de flag, `core.hooksPath` e `python3 -c` nao pulam o guard. Fix em `52e60df`.
 - Cauda do playbook lida: sem Kiro, sem `verification.md` do autor. Formato de commit e convencoes deixam de apontar para `AGENTS.md` e `docs/memory/`, que nao guardam essa politica.
 - Guard de commit le `core.hooksPath` nas opcoes do git, nao no texto da mensagem. Substituicao colada em `-m` ou `--message=` nao e tratada como bypass. Matcher aceita `python3 -u -c` e global fora da lista curta. Snapshot abre o diretorio com `O_NOFOLLOW`.
+- `-SUBST` e `-qSUBST` nao passam como valor de opcao. Alias ignora maiuscula e alias de shell com `!` e reparseado. Override de hooks no ambiente atravessa `bash -c`. Reset trata `SUBST` depois de `-q` ou da revisao como possivel `--hard`.
 
 ## Proximos passos
 
