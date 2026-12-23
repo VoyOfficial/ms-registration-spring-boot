@@ -158,7 +158,12 @@ Definicao de pronto para documentacao:
 ### Session Startup
 
 1. Ler `docs/obsidian/CURRENT_WORK.md`
-2. Consultar `docs/obsidian/Sessions/ISSUE-<n>-*.md`
+2. Nao consultar sessoes neste passo
+
+### Feedforward
+
+1. Consultar a sessao mais recente `docs/obsidian/Sessions/ISSUE-<n>-*.md` e o parent, se houver
+2. Se nao achar, dizer que nao achou
 3. Carregar contexto via links
 
 ### Durante Trabalho

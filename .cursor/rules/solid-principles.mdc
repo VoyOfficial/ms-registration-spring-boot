@@ -1,299 +1,34 @@
 ---
-description: SOLID principles and refactoring patterns. Loads when src/**/*.java is in context.
-globs: src/**/*.java
+description: SOLID principles for implementation feedforward and new features. Not attached by the source glob.
 alwaysApply: false
 ---
 
-# PRINCÍPIOS SOLID E BOAS PRÁTICAS DE DESENVOLVIMENTO
+# SOLID
 
-> **Versão**: 1.0.0
-> **Status**: Ativo
+Carregar no feedforward de implementacao ou feature nova. Nao anexar pelo glob de `src/`.
 
-Este documento descreve os princípios SOLID e boas práticas de desenvolvimento de software aplicados ao projeto ms-registration-spring-boot (Java / Spring Boot).
+## Principios
 
-## 📚 Índice
+- **S — Single Responsibility.** Uma classe, uma razao para mudar. Neste servico: um UseCase e um Service por acao de negocio (`GetUser`, `UserRegistry`). Validacao de entrada fica no `Request`; persistencia, no repository.
+- **O — Open/Closed.** Estender por nova implementacao ou estrategia, sem reabrir um Service estavel para cada variante. Ex.: novo sender atras de uma interface, sem `if` de tipo no fluxo principal.
+- **L — Liskov Substitution.** Implementacao de Repository ou UseCase respeita o contrato: mesmo significado de ausencia (`Optional.empty()`, nao `null`), mesmas excecoes de dominio, sem apertar pre-condicao.
+- **I — Interface Segregation.** Contratos pequenos. Nao colocar registry, login e busca na mesma interface de UseCase ou Repository.
+- **D — Dependency Inversion.** Service depende de `domain.repository`, nunca de `JpaRepository` ou `Model`. Controller depende do UseCase, nunca do repository.
 
-1. [Princípios SOLID](#princípios-solid)
-2. [SOLID e Clean Architecture](#solid-e-clean-architecture)
-3. [Padrões de Refatoração](#padrões-de-refatoração)
-4. [Checklist de Qualidade](#checklist-de-qualidade)
+## Clean Architecture
 
----
+SOLID aqui e a regra de dependencia: `domain` no centro, adapters fora. Detalhe de camada em `architecture.mdc`.
 
-## 🎯 Princípios SOLID
+## Refactor
 
-### S - Single Responsibility Principle (Princípio da Responsabilidade Única)
+- Refatorar com a suite que cobre o comportamento verde antes e depois.
+- Extract Method quando um Service mistura validacao, regra e persistencia.
+- Nao introduzir abstracao sem segundo caso de uso.
 
-**Definição**: Uma classe/método deve ter apenas uma razão para mudar. Cada módulo deve ter responsabilidade sobre uma única parte da funcionalidade.
+## Checklist
 
-#### ✅ Aplicação Correta
-
-```java
-// ✅ BOM: Cada classe tem uma única responsabilidade
-
-@Service
-public class UserRegistryService implements UserRegistryUseCase {
-
-    @Autowired
-    private UserRepository repository;
-
-    @Override
-    public Long registry(User userDomain) {
-        userIsValid(userDomain);
-        var savedUser = repository.saveUser(userDomain);
-        return savedUser.getId();
-    }
-
-    private void userIsValid(User userDomain) {
-        if (isNull(userDomain) || isNull(userDomain.getName())) {
-            throw new InvalidUserException();
-        }
-    }
-}
-```
-
-Na Clean Architecture deste projeto, este princípio se traduz diretamente em **um UseCase (interface) + um Service (implementação) por ação de negócio** (ver `.cursor/rules/architecture.mdc`).
-
-### O - Open/Closed Principle (Princípio Aberto/Fechado)
-
-**Definição**: Entidades de software devem estar abertas para extensão, mas fechadas para modificação.
-
-#### ✅ Aplicação Correta
-
-```java
-// ✅ BOM: Usa Strategy Pattern (interface) para extensibilidade
-
-public interface NotificationSender {
-    void send(String to, String message);
-}
-
-@Service("emailNotificationSender")
-public class EmailNotificationSender implements NotificationSender {
-    @Override
-    public void send(String to, String message) {
-        // envia e-mail
-    }
-}
-
-@Service("smsNotificationSender")
-public class SmsNotificationSender implements NotificationSender {
-    @Override
-    public void send(String to, String message) {
-        // envia SMS
-    }
-}
-
-// Uso: adicionar novo canal sem modificar código existente,
-// apenas implementando NotificationSender e registrando um novo bean.
-```
-
-### L - Liskov Substitution Principle (Princípio da Substituição de Liskov)
-
-**Definição**: Implementações de uma interface devem poder substituir umas às outras sem quebrar o comportamento esperado pelo contrato.
-
-#### ✅ Aplicação Correta
-
-```java
-// ✅ BOM: qualquer implementação de UserRepository pode substituir outra
-// sem alterar o comportamento esperado pelo Service que a consome.
-
-public interface UserRepository {
-    User saveUser(User userDomain);
-    Optional<User> findById(Long userId);
-    Optional<User> findByCpf(String cpf);
-}
-
-@Repository
-public class RelationalUserRepository implements UserRepository { /* JPA/Postgres */ }
-
-// Uma implementação alternativa (ex.: cache, outro banco) deve
-// respeitar exatamente o mesmo contrato (inclusive Optional.empty()
-// quando não encontrado, nunca null ou exception não documentada).
-```
-
-### I - Interface Segregation Principle (Princípio da Segregação de Interface)
-
-**Definição**: Clientes não devem ser forçados a depender de interfaces que não utilizam.
-
-#### ✅ Aplicação Correta
-
-```java
-// ✅ BOM: UseCases pequenos e focados em vez de uma "UserUseCase" gigante
-
-public interface GetUserUseCase {
-    User getUserById(Long userId);
-}
-
-public interface UserRegistryUseCase {
-    Long registry(User user);
-}
-
-// O Controller depende apenas da interface que precisa para cada endpoint,
-// nao de uma interface unica com todos os metodos de User.
-```
-
-### D - Dependency Inversion Principle (Princípio da Inversão de Dependência)
-
-**Definição**: Módulos de alto nível não devem depender de módulos de baixo nível. Ambos devem depender de abstrações.
-
-#### ✅ Aplicação Correta
-
-```java
-// ✅ BOM: Service (alto nivel) depende da interface UserRepository,
-// nao da implementação concreta RelationalUserRepository.
-
-@Service
-public class UserRegistryService implements UserRegistryUseCase {
-
-    @Autowired
-    private UserRepository repository; // interface, injetada pelo Spring
-
-    @Override
-    public Long registry(User userDomain) {
-        return repository.saveUser(userDomain).getId();
-    }
-}
-```
-
----
-
-## 🏗️ SOLID e Clean Architecture
-
-O DIP (Dependency Inversion) é o princípio que sustenta a Clean Architecture usada neste projeto (ver `.cursor/rules/architecture.mdc`):
-
-- O contrato (`Repository` **interface**) vive em `domain/repository/` — módulo de alto nível.
-- A implementação concreta (`RelationalXxxRepository`) vive em `infrastructure/repository/relational/` — módulo de baixo nível, que depende da abstração do `domain`, nunca o contrário.
-- `Service` (domain) recebe o `Repository` (interface) via injeção do Spring — nunca instancia `RelationalXxxRepository`/`XxxJpaRepository` diretamente com `new`.
-
-```java
-// domain/repository/UserRepository.java (abstração - alto nível)
-public interface UserRepository {
-    User saveUser(User userDomain);
-}
-
-// infrastructure/repository/relational/RelationalUserRepository.java (implementação - baixo nível)
-@Repository
-public class RelationalUserRepository implements UserRepository { /* ... */ }
-
-// domain/service/UserRegistryService.java (depende da abstração)
-@Service
-public class UserRegistryService implements UserRegistryUseCase {
-    @Autowired
-    private UserRepository repository;
-}
-```
-
----
-
-## 🔄 Padrões de Refatoração
-
-### 1. Refatoração com a suíte verde
-
-**Processo recomendado:**
-
-1. **Escrever testes abrangentes** para comportamento atual
-2. **Executar testes** (`mvn test`) para garantir que passam
-3. **Refatorar código** aplicando princípios SOLID
-4. **Executar testes novamente** para garantir que comportamento não mudou
-5. **Adicionar novos testes** para novos casos de uso
-
-### 2. Extract Method (Extrair Método)
-
-```java
-// ❌ Antes: método longo com múltiplas responsabilidades
-@Override
-public Long registry(User userDomain) {
-    if (isNull(userDomain) || isNull(userDomain.getName())) {
-        throw new InvalidUserException();
-    }
-
-    if (userDomain.getDateBirth().isAfter(LocalDate.now().minusYears(18))) {
-        throw new InvalidUserException("user.underage.default.message");
-    }
-
-    var savedUser = repository.saveUser(userDomain);
-    logger.info("Registered User: {}", savedUser.getId());
-    return savedUser.getId();
-}
-
-// ✅ Depois: métodos extraídos com responsabilidades únicas
-@Override
-public Long registry(User userDomain) {
-    userIsValid(userDomain);
-    userIsOfLegalAge(userDomain);
-
-    var savedUser = repository.saveUser(userDomain);
-
-    logger.info("Registered User: {}", savedUser.getId());
-
-    return savedUser.getId();
-}
-
-private void userIsValid(User userDomain) {
-    if (isNull(userDomain) || isNull(userDomain.getName())) {
-        throw new InvalidUserException();
-    }
-}
-
-private void userIsOfLegalAge(User userDomain) {
-    var legalAgeThreshold = LocalDate.now().minusYears(18);
-    if (userDomain.getDateBirth().isAfter(legalAgeThreshold)) {
-        throw new InvalidUserException("user.underage.default.message");
-    }
-}
-```
-
----
-
-## ✅ Checklist de Qualidade
-
-### Antes de Submeter Código
-
-Use este checklist para garantir qualidade:
-
-#### Single Responsibility
-- [ ] Cada classe/método/UseCase tem apenas uma razão para mudar?
-- [ ] O nome descreve claramente sua única responsabilidade?
-- [ ] O método tem menos de 20 linhas?
-- [ ] Não há comentários explicando "seções" do método?
-
-#### Open/Closed
-- [ ] Posso adicionar novo comportamento sem modificar código existente?
-- [ ] Usei interfaces/abstrações para permitir extensão?
-- [ ] Evitei `switch`/`if` baseados em tipo quando um polimorfismo resolveria melhor?
-
-#### Liskov Substitution
-- [ ] Implementações alternativas de uma interface respeitam o mesmo contrato (retorno, exceptions)?
-- [ ] `Repository` sempre retorna `Optional.empty()` (nunca `null`) quando não encontra o registro?
-
-#### Interface Segregation
-- [ ] Minhas interfaces (`UseCase`) são pequenas e focadas?
-- [ ] Clientes (`Controller`) não são forçados a depender de métodos que não usam?
-
-#### Dependency Inversion
-- [ ] Módulos de alto nível (`domain`) dependem apenas de abstrações?
-- [ ] `Repository` interface está em `domain`, implementação em `infrastructure`?
-- [ ] Evitei instanciar dependências concretas diretamente dentro de `Service` (`new RelationalXxxRepository()`)?
-
-#### Testes
-- [ ] Escrevi testes antes da refatoração?
-- [ ] Todos os testes passam após refatoração (`mvn test`)?
-- [ ] Cobertura de testes está acima de 80%?
-- [ ] Testei casos extremos e erros?
-
----
-
-## 🎓 Conclusão
-
-Aplicar os princípios SOLID não é sobre seguir regras rigidamente, mas sobre escrever código que seja:
-
-- **Fácil de entender** - Responsabilidades claras
-- **Fácil de manter** - Mudanças isoladas
-- **Fácil de testar** - Dependências controláveis
-- **Fácil de estender** - Sem modificar código existente
-
-Lembre-se: **Refatore incrementalmente**. Não tente aplicar todos os princípios de uma vez. Comece pequeno, escreva testes, e melhore continuamente.
-
----
-
-> Esta documentação deve ser atualizada conforme o time adquire mais experiência e identifica novos padrões no projeto.
+- [ ] Um UseCase por acao
+- [ ] Service depende so da interface de Repository
+- [ ] Controller depende so do UseCase
+- [ ] Contrato de ausencia e excecao preservado
+- [ ] Interface nova so quando ha mais de uma implementacao ou a acao e distinta

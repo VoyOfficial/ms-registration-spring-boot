@@ -44,9 +44,8 @@ docs/
 
 1. Obter branch atual: `git branch --show-current`.
 2. Identificar a Issue do GitHub relacionada (pelo nome da branch, quando existir).
-3. Ler `docs/obsidian/CURRENT_WORK.md`.
-4. Ler sessoes recentes em `docs/obsidian/Sessions/`.
-5. Se houver Issue pai/filha, carregar contexto relacionado.
+3. Ler `docs/obsidian/CURRENT_WORK.md`. Ausente ou ilegivel: falha de startup.
+4. Nao ler sessoes, grafo nem glossario neste passo.
 
 Saida esperada para o usuario:
 
@@ -54,17 +53,14 @@ Saida esperada para o usuario:
 
 ## 2) Feedforward (antes de editar codigo)
 
+Contexto pesado so aqui: implementar, continuar a Issue, grill ou kickoff.
+
 1. Ler a Issue no GitHub (`gh issue view <n>`) - titulo, descricao, acceptance criteria.
-2. Consultar instrucoes relevantes em `.cursor/rules/`.
-3. Validar alinhamento com arquitetura e convencoes (Clean Architecture / Ports & Adapters, SOLID, code style).
-4. **Garantir Work Item local existe** (OBRIGATORIO):
-   - Verificar: `docs/obsidian/Work Items/[Tasks|Features|Bugs]/ISSUE-<n>.md`
-   - SE nao existir → CRIAR usando template da secao 8
-   - Paths por tipo:
-     - Feature: `docs/obsidian/Work Items/Features/ISSUE-<n>.md`
-     - Bug: `docs/obsidian/Work Items/Bugs/ISSUE-<n>.md`
-     - Task: `docs/obsidian/Work Items/Tasks/ISSUE-<n>.md`
-5. Definir estrategia de teste (unit em `domain.service`; integration em `application.controller`/`infrastructure.repository`).
+2. Work Item local. Se nao existir, dizer que nao achou e criar pelo template da secao 8.
+3. Sessao mais recente da Issue e o `parent_session`, se houver. Se nao achar, dizer que nao achou. Nao varrer `Sessions/` inteiro.
+4. Recorte do grafo so se `.graphify/GRAPH_REPORT.md` existir. Nao ler o arquivo inteiro por padrao.
+5. Carregar `architecture.mdc`, `solid-principles.mdc`, `testing-workflow.mdc` e `definition-of-done.mdc`.
+6. Definir estrategia de teste (unit em `domain.service`; integration em `application.controller`/`infrastructure.repository`).
 
 ## 3) Ordem de Consulta (3 camadas)
 

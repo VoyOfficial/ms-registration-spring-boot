@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Guard destructive git when skip-worktree files exist. Does not run for git status."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+DESTRUCTIVE = ("reset --hard", "clean -fd", "clean -f", "stash drop", "stash pop", "stash clear")
+
+
+def skipped(root: Path) -> bool:
+    result = subprocess.run(
+        ["git", "ls-files", "-v"],
+        cwd=root,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return any(line.startswith("S ") or line.startswith("S\t") for line in result.stdout.splitlines())
+
+
+def main() -> int:
+    raw = sys.stdin.read()
+    try:
+        data = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        json.dump({"permission": "allow"}, sys.stdout)
+        sys.stdout.write("\n")
+        return 0
+    command = str(data.get("command") or "")
+    root = Path(data.get("cwd") or ".").resolve()
+    destructive = any(token in command for token in DESTRUCTIVE)
+    if destructive and skipped(root):
+        json.dump(
+            {
+                "permission": "deny",
+                "agent_message": "Ha arquivos skip-worktree. Nao use reset/clean/stash destrutivo.",
+                "user_message": "Hook bloqueou git destrutivo com skip-worktree.",
+            },
+            sys.stdout,
+        )
+        sys.stdout.write("\n")
+        return 0
+    json.dump({"permission": "allow"}, sys.stdout)
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

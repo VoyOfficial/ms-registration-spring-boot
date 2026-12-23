@@ -14,8 +14,8 @@ Considerar o texto do usuario antes de seguir. Se vier um numero, tratar como Gi
 
 ## Passos
 
-1. Session startup curto: branch atual, `docs/obsidian/CURRENT_WORK.md`, sessao da Issue se existir.
-2. Ler a Issue (titulo, descricao, criterios de aceite) ou o pedido do usuario.
+1. Session startup curto: branch atual e `docs/obsidian/CURRENT_WORK.md`. Nao ler sessao neste passo.
+2. Feedforward: Issue, Work Item, sessao mais recente da Issue e o parent se houver. Se faltar, dizer que nao achou.
 3. Procurar reuso em `src/main/java` antes de propor tipo novo (UseCase, Service, Validator, Repository, config).
 4. Escolher o slug: `specs/<issue>-<kebab>` (ex.: `specs/43-sponsor-eligibility`). Se o diretorio ja tiver um `plan.md` tradicional preenchido, nao sobrescrever: perguntar.
 5. Escrever `specs/<slug>/plan.md` com as secoes abaixo, em portugues, concreto para este servico. Sem catalogo de componentes e sem template do Spec Kit.
