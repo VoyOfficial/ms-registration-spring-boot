@@ -143,7 +143,22 @@ def main() -> int:
     start_payload = json.loads(start.stdout)
     context = start_payload.get("additional_context", "")
     nonempty = [line for line in context.splitlines() if line.strip()]
-    check("C015", start.returncode == 0 and "CURRENT_WORK.md" in context and len(nonempty) <= 8)
+    snapshot_dir = Path("/tmp/ms-registration-harness")
+    snapshot_files = list(snapshot_dir.glob("*.json")) if snapshot_dir.is_dir() else []
+    private = (
+        snapshot_dir.is_dir()
+        and not snapshot_dir.is_symlink()
+        and snapshot_dir.stat().st_mode & 0o077 == 0
+        and snapshot_files
+        and all(path.stat().st_mode & 0o077 == 0 for path in snapshot_files)
+    )
+    check(
+        "C015",
+        start.returncode == 0
+        and "CURRENT_WORK.md" in context
+        and len(nonempty) <= 8
+        and private,
+    )
 
     denied = subprocess.run(
         ["python3", str(ROOT / ".cursor/hooks/guard-commit.py")],
