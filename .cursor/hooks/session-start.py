@@ -19,7 +19,10 @@ def main() -> int:
         data = {}
     roots = data.get("workspace_roots") or []
     root = Path(roots[0]) if roots else Path.cwd()
-    write_snapshot(root, data)
+    try:
+        write_snapshot(root, data)
+    except Exception:
+        pass
     current = root / "docs/obsidian/CURRENT_WORK.md"
     if not current.is_file():
         context = (

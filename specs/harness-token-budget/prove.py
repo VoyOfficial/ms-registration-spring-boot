@@ -222,6 +222,11 @@ def main() -> int:
         and guard("eval git commit --no-verify -m x") == "deny"
         and guard('eval "git commit --no-verify -m x" extra') == "deny"
         and guard("echo \"foo \\\" bar ' $(git commit --no-verify -m x)\"") == "deny"
+        and guard("git commit $(printf -- --no-verify) -m x") == "deny"
+        and guard("git commit -m \"$(cat msg)\"") == "allow"
+        and guard("git -c core.hooksPath=/dev/null commit -m x") == "deny"
+        and guard("python3 -c 'import os; os.system(\"git commit --no-verify -m x\")'") == "deny"
+        and guard("python3 -c \"import subprocess; subprocess.run(['git','commit','--no-verify','-m','x'])\"") == "deny"
         and merge_hides_unsaved_work(),
     )
 

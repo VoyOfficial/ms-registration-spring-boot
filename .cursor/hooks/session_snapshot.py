@@ -7,9 +7,14 @@ import json
 import os
 import stat
 import subprocess
+import tempfile
 from pathlib import Path
 
-SNAPSHOT_DIR = Path("/tmp/ms-registration-harness")
+SNAPSHOT_DIR = (
+    Path(tempfile.gettempdir()) / "ms-registration-harness"
+    if os.name == "nt"
+    else Path("/tmp/ms-registration-harness")
+)
 
 
 def git(root: Path, *args: str) -> str:
@@ -28,13 +33,18 @@ def snapshot_dir() -> Path:
         raise OSError("snapshot directory is a symlink")
     SNAPSHOT_DIR.mkdir(mode=0o700, exist_ok=True)
     info = SNAPSHOT_DIR.stat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+    if not stat.S_ISDIR(info.st_mode):
         raise OSError("snapshot directory is not private")
-    os.chmod(SNAPSHOT_DIR, 0o700)
+    if hasattr(os, "getuid") and info.st_uid != os.getuid():
+        raise OSError("snapshot directory is not private")
+    if os.name != "nt":
+        os.chmod(SNAPSHOT_DIR, 0o700)
     for child in SNAPSHOT_DIR.iterdir():
         if child.is_symlink() or not child.is_file():
             continue
-        if child.stat().st_uid == os.getuid():
+        if hasattr(os, "getuid") and child.stat().st_uid != os.getuid():
+            continue
+        if os.name != "nt":
             os.chmod(child, 0o600)
     return SNAPSHOT_DIR
 
@@ -81,26 +91,29 @@ def write_snapshot(root: Path, data: dict) -> None:
             flags |= os.O_NOFOLLOW
         fd = os.open(path, flags, 0o600)
         try:
-            os.fchmod(fd, 0o600)
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 fd = -1
                 handle.write(json.dumps(capture(root)))
         finally:
             if fd >= 0:
                 os.close(fd)
-    except OSError:
+    except (OSError, AttributeError):
         return
 
 
 def load_snapshot(root: Path, data: dict) -> dict | None:
     try:
         path = snapshot_path(root, data)
-    except OSError:
+    except (OSError, AttributeError):
         return None
     if path.is_symlink() or not path.is_file():
         return None
     info = path.stat()
-    if info.st_uid != os.getuid() or info.st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+    if hasattr(os, "getuid") and info.st_uid != os.getuid():
+        return None
+    if os.name != "nt" and info.st_mode & (stat.S_IRWXG | stat.S_IRWXO):
         return None
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
