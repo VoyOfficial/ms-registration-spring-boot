@@ -505,9 +505,9 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         assertEquals(
                 1,
                 jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place WHERE name = ? OR google_place_id = 'ChIJ-long-name'",
+                        "SELECT COUNT(*) FROM registration.place WHERE id = ? AND google_place_id = 'ChIJ-long-name'",
                         Integer.class,
-                        clipped));
+                        osmId));
         assertEquals(
                 "OSM",
                 jdbcTemplate.queryForObject(
@@ -689,6 +689,53 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-off-type'",
                         Integer.class));
+    }
+
+    @Test
+    @DisplayName("A closed Google hit with a long name closes the clipped OSM row")
+    void closedFallbackClosesClippedLongOsmName() throws Exception {
+        String longName = "Pousada Recanto das Hortensias no Vale Encantado Gramado";
+        String clipped = longName.substring(0, 50);
+        insertPlace("Open Neighbor Closed Long", -29.211, -50.711, true, false, 0.8);
+        Long osmId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place "
+                                + "(name, address, latitude, longitude, origin, visibility, destination_id) "
+                                + "VALUES (?, 'Rua', -29.211, -50.711, 'OSM', 'PUBLISHED', "
+                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                        Long.class,
+                        clipped);
+        stampCoverage();
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name(longName)
+                                                .googlePlaceId("ChIJ-closed-long")
+                                                .latitude(-29.211)
+                                                .longitude(-50.711)
+                                                .permanentlyClosed(true)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.2111")
+                                .param("longitude", "-50.7111")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem(clipped))));
+        assertEquals(
+                Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        osmId));
     }
 
     @Test

@@ -108,6 +108,34 @@ public class MapPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    public List<Place> findOwnBaseCandidates(double latitude, double longitude, int radiusMeters) {
+        var box =
+                br.voy.domain.utils.GeoCalculator.boundingBox(
+                        latitude, longitude, radiusMeters / 1000d, 6371d);
+        List<Place> matched = new ArrayList<>();
+        for (Place place : places.values()) {
+            if (place.getMergedIntoId() != null) {
+                continue;
+            }
+            if (place.getVisibility() != null
+                    && place.getVisibility() != PlaceVisibility.PUBLISHED) {
+                continue;
+            }
+            if (place.getOrigin() == br.voy.domain.entity.PlaceOrigin.GOOGLE) {
+                continue;
+            }
+            if (place.getLatitude() < box.getMinLat()
+                    || place.getLatitude() > box.getMaxLat()
+                    || place.getLongitude() < box.getMinLon()
+                    || place.getLongitude() > box.getMaxLon()) {
+                continue;
+            }
+            matched.add(place);
+        }
+        return matched;
+    }
+
+    @Override
     public List<Place> findPlacesWithMissingCoordinates() {
         return List.of();
     }

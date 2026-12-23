@@ -73,7 +73,7 @@ class TripadvisorMappingIT {
             "OSM ref fills mapping, curator can correct it, and unmapped fallback skips Tripadvisor")
     void mappingFillCorrectionAndUnmappedFallback() throws Exception {
         List<OpenPlaceRecord> nativeOsm =
-                new OsmExtractAdapter("classpath:opendata/osm-overpass.json").readAll();
+                new OsmExtractAdapter("classpath:opendata/osm-overpass.json", "").readAll();
         openDataIngestionService.ingest(
                 nativeOsm,
                 br.voy.testsupport.GeoJsonPolygons.parse(

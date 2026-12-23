@@ -11,6 +11,7 @@ import br.voy.domain.entity.RoleName;
 import br.voy.domain.exception.CuratorPlaceDuplicateException;
 import br.voy.domain.exception.CuratorPlaceSourceInvalidException;
 import br.voy.domain.exception.ForbiddenException;
+import br.voy.domain.exception.PlacePersistenceConflictException;
 import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.repository.CuratorRepository;
@@ -103,9 +104,9 @@ public class CurationService implements CurationUseCase {
         String storedVerdict = verdict == null || verdict.isBlank() ? "LOCAL" : verdict.trim();
         boolean localProof = "LOCAL".equalsIgnoreCase(storedVerdict);
         var hotspots =
-                touristHotspotRepository == null
+                touristHotspotRepository == null || place.getDestinationId() == null
                         ? List.<br.voy.domain.entity.TouristHotspot>of()
-                        : touristHotspotRepository.findAll();
+                        : touristHotspotRepository.findByDestinationId(place.getDestinationId());
         Place scored = place.toBuilder().local(place.isLocal() || localProof).build();
         var score = localScoreCalculator.calculate(localPlaceSignals.signals(scored, hotspots));
         Place saved =
@@ -223,11 +224,11 @@ public class CurationService implements CurationUseCase {
             if (link.isPresent()) {
                 Optional<Place> linked = placeRepository.findPlaceById(link.get().getPlaceId());
                 if (linked.isEmpty()) {
-                    throw new br.voy.domain.exception.PlacePersistenceConflictException();
+                    throw new PlacePersistenceConflictException();
                 }
                 Optional<Place> survivor = ownBasePlaceMatcher.canonicalPublished(linked.get());
                 if (survivor.isEmpty()) {
-                    throw new br.voy.domain.exception.PlacePersistenceConflictException();
+                    throw new PlacePersistenceConflictException();
                 }
                 return survivor;
             }

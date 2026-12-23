@@ -33,7 +33,7 @@ class DiscoverSnapshotCapHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     private int snapshotMax;
 
     @Test
-    @DisplayName("Discover returns 503 when the configured snapshot cap blocks a next page")
+    @DisplayName("Discover returns 200 with items when the snapshot store is at cap")
     void snapshotCapReturnsServiceUnavailable() throws Exception {
         jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
         for (int i = 0; i < snapshotMax; i++) {
@@ -49,11 +49,9 @@ class DiscoverSnapshotCapHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                 .param("latitude", "-29.250")
                                 .param("longitude", "-50.750")
                                 .param("radius", "2000"))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(
-                        jsonPath("$.message")
-                                .value(
-                                        "Discover pagination is temporarily unavailable because the snapshot store is full. Retry shortly."));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.places.length()").value(20))
+                .andExpect(jsonPath("$.places[0].name").value("Cap Place 0"));
         jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
     }
 

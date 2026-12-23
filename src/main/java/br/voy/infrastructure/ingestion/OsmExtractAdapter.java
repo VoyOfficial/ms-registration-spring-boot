@@ -15,10 +15,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class OsmExtractAdapter extends FileOpenDataAdapter {
 
-    public OsmExtractAdapter(String uri) {
-        this(uri, "");
-    }
-
     @org.springframework.beans.factory.annotation.Autowired
     public OsmExtractAdapter(
             @Value("${voy.opendata.osm.uri:}") String uri,

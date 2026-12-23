@@ -13,10 +13,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class FsqOsPlacesAdapter extends FileOpenDataAdapter {
 
-    public FsqOsPlacesAdapter(String uri) {
-        this(uri, "");
-    }
-
     @org.springframework.beans.factory.annotation.Autowired
     public FsqOsPlacesAdapter(
             @Value("${voy.opendata.fsq-os.uri:}") String uri,

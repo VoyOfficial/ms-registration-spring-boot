@@ -38,14 +38,16 @@ public class OwnBasePlaceMatcher {
         if (incoming == null || incoming.getName() == null || incoming.getName().isBlank()) {
             return Optional.empty();
         }
-        String clipped = PlaceRowDefaults.name(incoming.getName());
         List<Place> named =
                 placeRepository.findOwnBaseCandidates(
-                        clipped, incoming.getLatitude(), incoming.getLongitude(), 50);
+                        incoming.getLatitude(), incoming.getLongitude(), 50);
         if (named == null) {
             return Optional.empty();
         }
-        String wanted = PlaceNameNormalizer.normalize(incoming.getName());
+        String wanted = PlaceNameNormalizer.matchKey(incoming.getName());
+        if (wanted.isEmpty()) {
+            return Optional.empty();
+        }
         Map<Long, List<PlaceSourceLink>> linksByPlace = googleLinksByPlace(named);
         Place closest = null;
         double closestKm = Double.POSITIVE_INFINITY;
@@ -63,7 +65,7 @@ public class OwnBasePlaceMatcher {
             if (linkedToDifferentGoogle(candidate, incoming.getGooglePlaceId(), linksByPlace)) {
                 continue;
             }
-            if (!wanted.equals(PlaceNameNormalizer.normalize(candidate.getName()))) {
+            if (!wanted.equals(PlaceNameNormalizer.matchKey(candidate.getName()))) {
                 continue;
             }
             double kilometers =

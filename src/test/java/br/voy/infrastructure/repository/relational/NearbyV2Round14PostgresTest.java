@@ -182,8 +182,7 @@ class NearbyV2Round14PostgresTest {
                         + "VALUES ('Bound Cafe', 'Rua', -29.374, -50.874, 'OSM', 'PUBLISHED', ?)",
                 survivor);
 
-        List<Place> candidates =
-                placeRepository.findOwnBaseCandidates("Bound Cafe", -29.374, -50.874, 50);
+        List<Place> candidates = placeRepository.findOwnBaseCandidates(-29.374, -50.874, 50);
 
         assertEquals(1, candidates.size());
         assertEquals(survivor, candidates.get(0).getId());
@@ -246,9 +245,7 @@ class NearbyV2Round14PostgresTest {
                 "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
                         + "VALUES ('Café Colonial', 'Rua', -29.376, -50.876, 'OSM', 'PUBLISHED')");
         assertTrue(
-                placeRepository
-                        .findOwnBaseCandidates("cafe colonial", -29.376, -50.876, 50)
-                        .stream()
+                placeRepository.findOwnBaseCandidates(-29.376, -50.876, 50).stream()
                         .anyMatch(place -> "Café Colonial".equals(place.getName())));
         assertEquals(
                 "Café Colonial",
@@ -324,5 +321,22 @@ class NearbyV2Round14PostgresTest {
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place WHERE name = 'Published Twin Cafe' AND google_place_id = 'ChIJ-round15-twin'",
                         Integer.class));
+    }
+
+    @Test
+    @DisplayName("Nearby lookup keeps a zero latitude when longitude is not zero")
+    void nearbyKeepsZeroLatitudeWithNonZeroLongitude() {
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
+                        + "VALUES ('Equator Cafe', 'Rua', 0, -50.875, 'OSM', 'PUBLISHED')");
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
+                        + "VALUES ('Null Island', 'Rua', 0, 0, 'OSM', 'PUBLISHED')");
+        var names =
+                placeRepository.findNearbyPlacesByCoordinates(0d, -50.875d, 800).stream()
+                        .map(Place::getName)
+                        .toList();
+        assertTrue(names.contains("Equator Cafe"));
+        assertFalse(names.contains("Null Island"));
     }
 }

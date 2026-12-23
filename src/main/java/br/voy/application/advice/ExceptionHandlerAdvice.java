@@ -7,6 +7,7 @@ import br.voy.domain.exception.CuratorPlaceSourceInvalidException;
 import br.voy.domain.exception.DedupAlreadyResolvedException;
 import br.voy.domain.exception.DedupCandidateNotFoundException;
 import br.voy.domain.exception.DedupDecisionInvalidException;
+import br.voy.domain.exception.DestinationMissingException;
 import br.voy.domain.exception.DiscoverSnapshotUnavailableException;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.ForbiddenException;
@@ -15,6 +16,7 @@ import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
 import br.voy.domain.exception.InvalidDiscoverRadiusException;
 import br.voy.domain.exception.InvalidUserException;
 import br.voy.domain.exception.PlaceAlreadyExistsException;
+import br.voy.domain.exception.PlaceMissingException;
 import br.voy.domain.exception.PlacePageSizeExceededException;
 import br.voy.domain.exception.PlacePersistenceConflictException;
 import br.voy.domain.exception.PlaceSearchRangeExceededException;
@@ -670,6 +672,23 @@ public class ExceptionHandlerAdvice {
     public ResponseEntity<StandardError> missingTripadvisorPlace(
             TripadvisorMappingPlaceNotFoundException exception, HttpServletRequest request) {
         return keyedAuthError(request, HttpStatus.NOT_FOUND, "Not Found", exception.getMessage());
+    }
+
+    @ExceptionHandler(PlaceMissingException.class)
+    public ResponseEntity<StandardError> missingPlace(
+            PlaceMissingException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request, HttpStatus.NOT_FOUND, "Not Found", PlaceMissingException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(DestinationMissingException.class)
+    public ResponseEntity<StandardError> missingDestination(
+            DestinationMissingException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request,
+                HttpStatus.NOT_FOUND,
+                "Not Found",
+                DestinationMissingException.MESSAGE_KEY);
     }
 
     @ExceptionHandler(DedupCandidateNotFoundException.class)

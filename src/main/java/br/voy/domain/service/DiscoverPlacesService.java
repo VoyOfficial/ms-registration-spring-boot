@@ -6,7 +6,6 @@ import br.voy.domain.entity.DiscoverSnapshot;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceOrigin;
-import br.voy.domain.exception.DiscoverSnapshotUnavailableException;
 import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
 import br.voy.domain.exception.InvalidDiscoverRadiusException;
 import br.voy.domain.exception.PlaceSearchRangeExceededException;
@@ -120,10 +119,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         long expires = System.currentTimeMillis() + paginationTtlSeconds * 1000L;
         String key = "";
         if (frozen.size() > pageSize) {
-            key =
-                    snapshotPort
-                            .put(frozen, lastResortIds, expires)
-                            .orElseThrow(DiscoverSnapshotUnavailableException::new);
+            key = snapshotPort.put(frozen, lastResortIds, expires).orElse("");
         }
         return pageFrozen(
                 frozen, 0, binding, key, expires, overlay, new HashSet<>(lastResortIds), started);

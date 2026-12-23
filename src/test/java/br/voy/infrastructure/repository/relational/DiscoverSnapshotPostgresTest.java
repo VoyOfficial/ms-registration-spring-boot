@@ -135,8 +135,8 @@ class DiscoverSnapshotPostgresTest {
         assertTrue(
                 snapshotAdapter
                         .put(List.of(99L), List.of(), System.currentTimeMillis() + 60_000L)
-                        .isEmpty());
-        assertTrue(snapshotAdapter.get(first, System.currentTimeMillis()).isPresent());
+                        .isPresent());
+        assertTrue(snapshotAdapter.get(first, System.currentTimeMillis()).isEmpty());
         Integer count =
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.discover_snapshot", Integer.class);

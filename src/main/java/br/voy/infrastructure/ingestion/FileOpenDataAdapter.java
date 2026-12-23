@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -153,17 +154,42 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
                     .getResourceAsStream(location.substring("classpath:".length()));
         }
         if (location.startsWith("http://") || location.startsWith("https://")) {
-            URI uri = URI.create(location);
-            if (!hostAllowed(uri.getHost())) {
-                throw new IOException("open data host is not allowed");
-            }
-            return uri.toURL().openStream();
+            return openRemote(URI.create(location));
         }
         Path path = Path.of(location);
         if (!Files.exists(path)) {
             return null;
         }
         return Files.newInputStream(path);
+    }
+
+    private InputStream openRemote(URI start) throws IOException {
+        URI current = start;
+        for (int hop = 0; hop < 5; hop++) {
+            if (!hostAllowed(current.getHost())) {
+                throw new IOException("open data host is not allowed");
+            }
+            HttpURLConnection connection = (HttpURLConnection) current.toURL().openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(10000);
+            int status = connection.getResponseCode();
+            if (status >= 300 && status < 400) {
+                String location = connection.getHeaderField("Location");
+                connection.disconnect();
+                if (location == null || location.isBlank()) {
+                    throw new IOException("open data redirect is missing");
+                }
+                current = current.resolve(location);
+                continue;
+            }
+            if (status >= 400) {
+                connection.disconnect();
+                throw new IOException("open data host returned " + status);
+            }
+            return connection.getInputStream();
+        }
+        throw new IOException("open data redirect limit exceeded");
     }
 
     private boolean hostAllowed(String host) {

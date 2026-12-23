@@ -34,7 +34,6 @@ import javax.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -65,9 +64,6 @@ public class PlaceController {
     @Autowired private SearchPlacesUseCase searchPlacesUseCase;
 
     @Autowired private DiscoverPlacesUseCase discoverPlacesUseCase;
-
-    @Value("${voy.places.v2.nearby-enabled:false}")
-    private boolean nearbyV2Enabled;
 
     @Operation(
             summary = "Search places by name",
@@ -250,17 +246,8 @@ public class PlaceController {
                 longitude);
 
         var nearbyPlaces =
-                nearbyV2Enabled
-                        ? discoverPlacesUseCase.discover(
-                                new Coordinates(latitude, longitude),
-                                radius,
-                                placeType,
-                                nextPageToken)
-                        : getNearbyPlacesUseCase.getNearbyPlaces(
-                                new Coordinates(latitude, longitude),
-                                radius,
-                                placeType,
-                                nextPageToken);
+                getNearbyPlacesUseCase.getNearbyPlaces(
+                        new Coordinates(latitude, longitude), radius, placeType, nextPageToken);
 
         var placeResponses =
                 nearbyPlaces.getPlaces().stream()

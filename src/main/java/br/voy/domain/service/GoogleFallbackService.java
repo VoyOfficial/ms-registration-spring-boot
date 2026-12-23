@@ -118,8 +118,16 @@ public class GoogleFallbackService {
         }
         LocalDateTime now = LocalDateTime.now();
         List<Place> kept = new ArrayList<>();
-        for (Place place : google.getPlaces()) {
-            if (place != null && place.isPermanentlyClosed()) {
+        for (Place raw : google.getPlaces()) {
+            if (raw == null) {
+                continue;
+            }
+            Place place =
+                    raw.toBuilder()
+                            .name(PlaceRowDefaults.name(raw.getName()))
+                            .address(PlaceRowDefaults.address(raw.getAddress()))
+                            .build();
+            if (place.isPermanentlyClosed()) {
                 persistClosedMatch(place, destination, now);
                 continue;
             }

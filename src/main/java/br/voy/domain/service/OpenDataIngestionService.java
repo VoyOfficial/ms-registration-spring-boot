@@ -86,6 +86,22 @@ public class OpenDataIngestionService {
                         : ownBasePlaceMatcher;
     }
 
+    public int syncAll() {
+        if (destinationRepository == null) {
+            return 0;
+        }
+        java.util.Map<PlaceSource, List<OpenPlaceRecord>> extracts =
+                new java.util.EnumMap<>(PlaceSource.class);
+        for (OpenDataSourcePort source : sources) {
+            extracts.put(source.source(), source.readAll());
+        }
+        int created = 0;
+        for (Destination destination : destinationRepository.findAll()) {
+            created += ingestDestination(destination, extracts);
+        }
+        return created;
+    }
+
     public int sync(String destinationSlug) {
         int created = 0;
         for (OpenDataSourcePort source : sources) {
@@ -109,6 +125,33 @@ public class OpenDataIngestionService {
             created += ingest(source.readWithin(polygon, buffer), polygon, buffer);
         }
         return created;
+    }
+
+    private int ingestDestination(
+            Destination destination, java.util.Map<PlaceSource, List<OpenPlaceRecord>> extracts) {
+        if (geoJsonPolygonPort == null) {
+            return 0;
+        }
+        GeoPolygon polygon = geoJsonPolygonPort.parse(destination.getPolygonGeoJson());
+        double buffer = destination.getBufferKm() == null ? 3d : destination.getBufferKm();
+        int created = 0;
+        for (OpenDataSourcePort source : sources) {
+            List<OpenPlaceRecord> records = extracts.getOrDefault(source.source(), List.of());
+            created += ingest(filterWithin(records, polygon, buffer), polygon, buffer);
+        }
+        return created;
+    }
+
+    private static List<OpenPlaceRecord> filterWithin(
+            List<OpenPlaceRecord> records, GeoPolygon polygon, double bufferKm) {
+        List<OpenPlaceRecord> inside = new java.util.ArrayList<>();
+        for (OpenPlaceRecord record : records) {
+            if (polygon == null
+                    || polygon.contains(record.getLatitude(), record.getLongitude(), bufferKm)) {
+                inside.add(record);
+            }
+        }
+        return inside;
     }
 
     public int ingest(List<OpenPlaceRecord> records, GeoPolygon polygon, double bufferKm) {

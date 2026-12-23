@@ -225,11 +225,11 @@ public class EntityResolutionService {
         Place left =
                 placeRepository
                         .findPlaceById(leftId)
-                        .orElseThrow(() -> new IllegalArgumentException("place.missing"));
+                        .orElseThrow(br.voy.domain.exception.PlaceMissingException::new);
         Place right =
                 placeRepository
                         .findPlaceById(rightId)
-                        .orElseThrow(() -> new IllegalArgumentException("place.missing"));
+                        .orElseThrow(br.voy.domain.exception.PlaceMissingException::new);
         return persistPair(left, right, null);
     }
 

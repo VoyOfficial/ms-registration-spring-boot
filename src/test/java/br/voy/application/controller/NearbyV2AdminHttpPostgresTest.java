@@ -166,4 +166,37 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         Boolean.class,
                         hiddenSurvivor));
     }
+
+    @Test
+    @DisplayName("Curator scoring uses only hotspots of the place destination")
+    void curatorScoreUsesDestinationHotspots() throws Exception {
+        Long otherDestination =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.destination (slug, name, centroid_latitude, centroid_longitude, polygon_geojson, buffer_km, default_radius_km) "
+                                + "VALUES ('other-dest', 'Other', -10.0, -40.0, '{\"type\":\"Polygon\",\"coordinates\":[[[-40.1,-10.1],[-39.9,-10.1],[-39.9,-9.9],[-40.1,-9.9],[-40.1,-10.1]]]}', 3, 10) RETURNING id",
+                        Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO registration.tourist_hotspot (destination_id, name, latitude, longitude, radius_meters, weight) "
+                        + "VALUES (?, 'Foreign Hotspot', -29.372, -50.872, 5000, 1)",
+                otherDestination);
+        Long userId = insertUser("Hotspot Curator", "54000000000988", "10987654318");
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
+                userId);
+        jdbcTemplate.update(
+                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        mockMvc.perform(
+                        post("/v1/curators/places")
+                                .header("X-User-Token", jwt(userId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Hotspot Scope Cafe\",\"latitude\":-29.372,\"longitude\":-50.872}"))
+                .andExpect(status().isCreated());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                Boolean.FALSE,
+                jdbcTemplate.queryForObject(
+                        "SELECT em_observacao FROM registration.place WHERE name = 'Hotspot Scope Cafe'",
+                        Boolean.class));
+    }
 }

@@ -60,7 +60,6 @@ class CurationServiceTest {
     void curatorSetsLocalAndRecordsCuration() {
         givenActiveCurator(7L, 3L);
         when(placeRepository.findOwnBaseCandidates(
-                        org.mockito.ArgumentMatchers.eq("Cafe"),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyInt()))
@@ -94,7 +93,6 @@ class CurationServiceTest {
     void curatorCreateNeverWritesChain() {
         givenActiveCurator(7L, 3L);
         when(placeRepository.findOwnBaseCandidates(
-                        org.mockito.ArgumentMatchers.eq("Cafe"),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyInt()))
@@ -140,7 +138,6 @@ class CurationServiceTest {
                         .build();
         givenActiveCurator(7L, 3L);
         when(placeRepository.findOwnBaseCandidates(
-                        org.mockito.ArgumentMatchers.eq("Cafe"),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyInt()))
@@ -166,7 +163,6 @@ class CurationServiceTest {
     void nonLocalVerdictDoesNotProveLocal() {
         givenActiveCurator(7L, 3L);
         when(placeRepository.findOwnBaseCandidates(
-                        org.mockito.ArgumentMatchers.eq("Cafe"),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyInt()))
@@ -233,7 +229,6 @@ class CurationServiceTest {
                         .longitude(-50.87)
                         .build();
         when(placeRepository.findOwnBaseCandidates(
-                        org.mockito.ArgumentMatchers.eq("Cafe"),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyInt()))
@@ -355,7 +350,6 @@ class CurationServiceTest {
     void duplicateCurationConflicts() {
         givenActiveCurator(7L, 3L);
         when(placeRepository.findOwnBaseCandidates(
-                        org.mockito.ArgumentMatchers.eq("Cafe"),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyInt()))

@@ -92,7 +92,7 @@ class PlacePersistServiceTest {
                         1L, "Review Cafe", PlaceVisibility.PENDING_REVIEW, -29.507, -51.007);
         Place published =
                 ownBaseCandidate(2L, "Review Cafe", PlaceVisibility.PUBLISHED, -29.50736, -51.007);
-        stubOwnBaseLookup("ChIJ-review", "Review Cafe", List.of(hidden, published));
+        stubOwnBaseLookup("ChIJ-review", List.of(hidden, published));
 
         Optional<Place> found = persistService.findExisting(incoming);
 
@@ -106,7 +106,7 @@ class PlacePersistServiceTest {
     void ownBaseMatchTreatsNullVisibilityAsPublished() {
         Place incoming = ownBaseIncoming("Null Cafe", "ChIJ-null-vis", -29.509, -51.009);
         Place published = ownBaseCandidate(3L, "Null Cafe", null, -29.509, -51.009);
-        stubOwnBaseLookup("ChIJ-null-vis", "Null Cafe", List.of(published));
+        stubOwnBaseLookup("ChIJ-null-vis", List.of(published));
 
         Optional<Place> found = persistService.findExisting(incoming);
 
@@ -211,7 +211,7 @@ class PlacePersistServiceTest {
         Place incoming = ownBaseIncoming("cafe colonial", "ChIJ-case", -29.37, -50.87);
         Place published =
                 ownBaseCandidate(21L, "Café Colonial", PlaceVisibility.PUBLISHED, -29.37, -50.87);
-        stubOwnBaseLookup("ChIJ-case", "cafe colonial", List.of(published));
+        stubOwnBaseLookup("ChIJ-case", List.of(published));
 
         Optional<Place> found = persistService.findExisting(incoming);
 
@@ -287,12 +287,11 @@ class PlacePersistServiceTest {
                 .build();
     }
 
-    private void stubOwnBaseLookup(String googlePlaceId, String name, List<Place> named) {
+    private void stubOwnBaseLookup(String googlePlaceId, List<Place> named) {
         when(placeRepository.findPlaceByGooglePlaceId(googlePlaceId)).thenReturn(Optional.empty());
         when(linkRepository.findBySourceAndExternalId(PlaceSource.GOOGLE, googlePlaceId))
                 .thenReturn(Optional.empty());
         when(placeRepository.findOwnBaseCandidates(
-                        org.mockito.ArgumentMatchers.eq(name),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyInt()))

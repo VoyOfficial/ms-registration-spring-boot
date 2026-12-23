@@ -46,12 +46,13 @@ class NativeOpenDataIngestPostgresTest {
     void nativePbfAndParquetPersistOnMigratedSchema() throws Exception {
         int osmCreated =
                 openDataIngestionService.ingest(
-                        new OsmExtractAdapter(NativeOpenDataFixtures.osmPbf().toString()).readAll(),
+                        new OsmExtractAdapter(NativeOpenDataFixtures.osmPbf().toString(), "")
+                                .readAll(),
                         GRAMADO,
                         3);
         int fsqCreated =
                 openDataIngestionService.ingest(
-                        new FsqOsPlacesAdapter(NativeOpenDataFixtures.fsqParquet().toString())
+                        new FsqOsPlacesAdapter(NativeOpenDataFixtures.fsqParquet().toString(), "")
                                 .readAll(),
                         GRAMADO,
                         3);
@@ -91,12 +92,13 @@ class NativeOpenDataIngestPostgresTest {
 
         int osmAgain =
                 openDataIngestionService.ingest(
-                        new OsmExtractAdapter(NativeOpenDataFixtures.osmPbf().toString()).readAll(),
+                        new OsmExtractAdapter(NativeOpenDataFixtures.osmPbf().toString(), "")
+                                .readAll(),
                         GRAMADO,
                         3);
         int fsqAgain =
                 openDataIngestionService.ingest(
-                        new FsqOsPlacesAdapter(NativeOpenDataFixtures.fsqParquet().toString())
+                        new FsqOsPlacesAdapter(NativeOpenDataFixtures.fsqParquet().toString(), "")
                                 .readAll(),
                         GRAMADO,
                         3);

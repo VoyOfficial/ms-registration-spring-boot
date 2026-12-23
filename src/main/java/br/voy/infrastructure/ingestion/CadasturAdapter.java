@@ -16,10 +16,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class CadasturAdapter extends FileOpenDataAdapter {
 
-    public CadasturAdapter(String uri) {
-        this(uri, "");
-    }
-
     @org.springframework.beans.factory.annotation.Autowired
     public CadasturAdapter(
             @Value("${voy.opendata.cadastur.uri:}") String uri,

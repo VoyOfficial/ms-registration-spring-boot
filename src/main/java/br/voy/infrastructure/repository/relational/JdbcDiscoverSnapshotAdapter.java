@@ -48,10 +48,11 @@ public class JdbcDiscoverSnapshotAdapter implements DiscoverSnapshotPort {
                 },
                 SNAPSHOT_LOCK_KEY);
         purgeExpired(System.currentTimeMillis());
+        evictOldestUntilRoom();
         Integer count =
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.discover_snapshot", Integer.class);
-        if (count != null && count >= maxSnapshots) {
+        if (maxSnapshots <= 0 || (count != null && count >= maxSnapshots)) {
             return Optional.empty();
         }
         String id = UUID.randomUUID().toString();
@@ -110,6 +111,27 @@ public class JdbcDiscoverSnapshotAdapter implements DiscoverSnapshotPort {
 
     int maxSnapshots() {
         return maxSnapshots;
+    }
+
+    private void evictOldestUntilRoom() {
+        if (maxSnapshots <= 0) {
+            return;
+        }
+        Integer count =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.discover_snapshot", Integer.class);
+        while (count != null && count >= maxSnapshots) {
+            int deleted =
+                    jdbcTemplate.update(
+                            "DELETE FROM registration.discover_snapshot WHERE id = ("
+                                    + "SELECT id FROM registration.discover_snapshot ORDER BY expires_at ASC, id ASC LIMIT 1)");
+            if (deleted == 0) {
+                return;
+            }
+            count =
+                    jdbcTemplate.queryForObject(
+                            "SELECT COUNT(*) FROM registration.discover_snapshot", Integer.class);
+        }
     }
 
     private static String join(List<Long> ids) {

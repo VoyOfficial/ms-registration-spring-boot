@@ -325,11 +325,7 @@ public class RelationalPlaceRepository implements PlaceRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Place> findOwnBaseCandidates(
-            String name, double latitude, double longitude, int radiusMeters) {
-        if (name == null || name.isBlank()) {
-            return List.of();
-        }
+    public List<Place> findOwnBaseCandidates(double latitude, double longitude, int radiusMeters) {
         var box =
                 br.voy.domain.utils.GeoCalculator.boundingBox(
                         latitude, longitude, radiusMeters / 1000d, 6371d);

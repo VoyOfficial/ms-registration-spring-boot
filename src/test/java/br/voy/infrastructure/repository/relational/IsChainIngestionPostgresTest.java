@@ -57,15 +57,15 @@ class IsChainIngestionPostgresTest {
     @DisplayName("OSM brand and FSQ chains set is_chain; Cadastur stays false; hidden/value follow")
     void ingestionSetsChainFromOpenSources() {
         openDataIngestionService.ingest(
-                new OsmExtractAdapter("classpath:opendata/osm-overpass.json").readAll(),
+                new OsmExtractAdapter("classpath:opendata/osm-overpass.json", "").readAll(),
                 GRAMADO,
                 3);
         openDataIngestionService.ingest(
-                new FsqOsPlacesAdapter("classpath:opendata/fsq-os-native.json").readAll(),
+                new FsqOsPlacesAdapter("classpath:opendata/fsq-os-native.json", "").readAll(),
                 GRAMADO,
                 3);
         openDataIngestionService.ingest(
-                new CadasturAdapter("classpath:opendata/cadastur-native.csv").readAll(),
+                new CadasturAdapter("classpath:opendata/cadastur-native.csv", "").readAll(),
                 GRAMADO,
                 3);
 
@@ -106,7 +106,7 @@ class IsChainIngestionPostgresTest {
     @DisplayName("Curator verdict never writes is_chain on the migrated schema")
     void curatorDoesNotWriteChain() {
         openDataIngestionService.ingest(
-                new OsmExtractAdapter("classpath:opendata/osm-overpass.json").readAll(),
+                new OsmExtractAdapter("classpath:opendata/osm-overpass.json", "").readAll(),
                 GRAMADO,
                 3);
         assertEquals(Boolean.TRUE, chain("Lago Negro"));
@@ -161,7 +161,7 @@ class IsChainIngestionPostgresTest {
     @DisplayName("Reingest updates is_chain from the open source on the migrated schema")
     void reingestUpdatesChainFromSource() {
         openDataIngestionService.ingest(
-                new OsmExtractAdapter("classpath:opendata/osm-overpass.json").readAll(),
+                new OsmExtractAdapter("classpath:opendata/osm-overpass.json", "").readAll(),
                 GRAMADO,
                 3);
         assertEquals(Boolean.TRUE, chain("Lago Negro"));
@@ -208,7 +208,7 @@ class IsChainIngestionPostgresTest {
                         + "\"tags\":{\"name\":\"Wiki Chain Cafe\",\"tourism\":\"attraction\","
                         + "\"brand:wikidata\":\"Q38076\"}}]}");
         openDataIngestionService.ingest(
-                new OsmExtractAdapter(overpass.toString()).readAll(), GRAMADO, 3);
+                new OsmExtractAdapter(overpass.toString(), "").readAll(), GRAMADO, 3);
         assertEquals(Boolean.TRUE, chain("Wiki Chain Cafe"));
         java.nio.file.Files.deleteIfExists(overpass);
     }

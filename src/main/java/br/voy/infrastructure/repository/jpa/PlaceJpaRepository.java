@@ -31,7 +31,7 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
     @Query(
             value =
                     "SELECT * FROM registration.place p "
-                            + "WHERE p.latitude != 0 AND p.longitude != 0 "
+                            + "WHERE NOT (p.latitude = 0 AND p.longitude = 0) "
                             + "AND (6371000 * acos(cos(radians(:latitude)) * cos(radians(p.latitude)) * "
                             + "cos(radians(p.longitude) - radians(:longitude)) + sin(radians(:latitude)) * "
                             + "sin(radians(p.latitude)))) <= :radiusInMeters "

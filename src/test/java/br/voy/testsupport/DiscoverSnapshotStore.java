@@ -25,7 +25,8 @@ public class DiscoverSnapshotStore implements DiscoverSnapshotPort {
     public Optional<String> put(
             List<Long> placeIds, List<Long> lastResortIds, long expiresAtEpochMillis) {
         purgeExpired(System.currentTimeMillis());
-        if (snapshots.size() >= maxSnapshots) {
+        evictOldestUntilRoom();
+        if (maxSnapshots <= 0 || snapshots.size() >= maxSnapshots) {
             return Optional.empty();
         }
         String key = UUID.randomUUID().toString();
@@ -62,6 +63,29 @@ public class DiscoverSnapshotStore implements DiscoverSnapshotPort {
 
     public int size() {
         return snapshots.size();
+    }
+
+    private void evictOldestUntilRoom() {
+        if (maxSnapshots <= 0) {
+            return;
+        }
+        while (snapshots.size() >= maxSnapshots) {
+            String oldest = null;
+            long oldestExpiry = Long.MAX_VALUE;
+            for (var entry : snapshots.entrySet()) {
+                long expiry = entry.getValue().getExpiresAtEpochMillis();
+                if (oldest == null
+                        || expiry < oldestExpiry
+                        || (expiry == oldestExpiry && entry.getKey().compareTo(oldest) < 0)) {
+                    oldest = entry.getKey();
+                    oldestExpiry = expiry;
+                }
+            }
+            if (oldest == null) {
+                return;
+            }
+            snapshots.remove(oldest);
+        }
     }
 
     private static List<Long> copy(List<Long> ids) {

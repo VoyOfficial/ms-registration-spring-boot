@@ -41,9 +41,8 @@ public interface PlaceRepository {
 
     List<Place> findPlacesByNameContaining(String placeName);
 
-    default List<Place> findOwnBaseCandidates(
-            String name, double latitude, double longitude, int radiusMeters) {
-        return findPlacesByNameContaining(name);
+    default List<Place> findOwnBaseCandidates(double latitude, double longitude, int radiusMeters) {
+        return List.of();
     }
 
     List<Place> findPlacesWithMissingCoordinates();
