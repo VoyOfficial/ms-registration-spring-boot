@@ -2,6 +2,7 @@ package br.voy.infrastructure.ingestion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -69,6 +70,39 @@ class FileOpenDataAdapterHostTest {
         } finally {
             allowed.stop(0);
             blocked.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("A remote open-data read times out instead of waiting forever")
+    void remoteReadTimesOut() throws Exception {
+        var slow =
+                com.sun.net.httpserver.HttpServer.create(
+                        new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        slow.createContext(
+                "/places.json",
+                exchange -> {
+                    try {
+                        Thread.sleep(12_000L);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                    byte[] body = "[]".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(200, body.length);
+                    exchange.getResponseBody().write(body);
+                    exchange.close();
+                });
+        slow.start();
+        try {
+            OsmExtractAdapter adapter =
+                    new OsmExtractAdapter(
+                            "http://127.0.0.1:" + slow.getAddress().getPort() + "/places.json",
+                            "127.0.0.1");
+            long started = System.currentTimeMillis();
+            assertThrows(IllegalStateException.class, adapter::readAll);
+            assertTrue(System.currentTimeMillis() - started < 12_000L);
+        } finally {
+            slow.stop(0);
         }
     }
 }

@@ -87,12 +87,19 @@ public class OpenDataIngestionService {
     }
 
     public int syncAll() {
+        return syncAll(null);
+    }
+
+    public int syncAll(PlaceSource wanted) {
         if (destinationRepository == null) {
             return 0;
         }
         java.util.Map<PlaceSource, List<OpenPlaceRecord>> extracts =
                 new java.util.EnumMap<>(PlaceSource.class);
         for (OpenDataSourcePort source : sources) {
+            if (wanted != null && source.source() != wanted) {
+                continue;
+            }
             extracts.put(source.source(), source.readAll());
         }
         int created = 0;
@@ -114,7 +121,7 @@ public class OpenDataIngestionService {
         Destination destination =
                 destinationRepository
                         .findBySlug(destinationSlug)
-                        .orElseThrow(() -> new IllegalArgumentException("destination.missing"));
+                        .orElseThrow(br.voy.domain.exception.DestinationMissingException::new);
         GeoPolygon polygon = geoJsonPolygonPort.parse(destination.getPolygonGeoJson());
         double buffer = destination.getBufferKm() == null ? 3d : destination.getBufferKm();
         int created = 0;

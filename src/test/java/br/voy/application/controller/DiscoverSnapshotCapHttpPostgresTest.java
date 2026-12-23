@@ -51,7 +51,8 @@ class DiscoverSnapshotCapHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                 .param("radius", "2000"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.places.length()").value(20))
-                .andExpect(jsonPath("$.places[0].name").value("Cap Place 0"));
+                .andExpect(jsonPath("$.places[0].name").value("Cap Place 0"))
+                .andExpect(jsonPath("$.nextPageToken").isNotEmpty());
         jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
     }
 

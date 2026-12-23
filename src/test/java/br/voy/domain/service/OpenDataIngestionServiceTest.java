@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import br.voy.domain.entity.GeoPolygon;
 import br.voy.domain.entity.OpenPlaceRecord;
@@ -35,6 +37,8 @@ class OpenDataIngestionServiceTest {
 
     @Mock private PlaceRepository placeRepository;
     @Mock private PlaceSourceLinkRepository linkRepository;
+    @Mock private br.voy.domain.repository.DestinationRepository destinationRepository;
+    @Mock private br.voy.domain.ports.OpenDataSourcePort cadasturSource;
 
     @Test
     @DisplayName("Open records become real rows and a second run does not duplicate them")
@@ -135,6 +139,45 @@ class OpenDataIngestionServiceTest {
         assertEquals(PlaceOrigin.FSQ_OS, memory.places.get(1L).getOrigin());
         assertEquals(-28.5, memory.places.get(1L).getLatitude());
         assertTrue(memory.contains("FSQ_OS:fsq-1"));
+    }
+
+    @Test
+    @DisplayName("A Cadastur sync run parses the extract once for every destination")
+    void cadasturSyncParsesOnceForAllDestinations() {
+        MemoryPlaces memory = new MemoryPlaces();
+        when(cadasturSource.source()).thenReturn(PlaceSource.CADASTUR);
+        when(cadasturSource.readAll()).thenReturn(List.of());
+        when(destinationRepository.findAll())
+                .thenReturn(
+                        List.of(
+                                br.voy.domain.entity.Destination.builder()
+                                        .id(1L)
+                                        .slug("one")
+                                        .polygonGeoJson(SQUARE)
+                                        .bufferKm(3d)
+                                        .build(),
+                                br.voy.domain.entity.Destination.builder()
+                                        .id(2L)
+                                        .slug("two")
+                                        .polygonGeoJson(SQUARE)
+                                        .bufferKm(3d)
+                                        .build()));
+        OpenDataIngestionService service =
+                new OpenDataIngestionService(
+                        memory,
+                        memory.links(),
+                        destinationRepository,
+                        List.of(cadasturSource),
+                        null,
+                        null,
+                        null,
+                        null,
+                        br.voy.testsupport.GeoJsonPolygons::parse,
+                        null);
+
+        service.syncAll(PlaceSource.CADASTUR);
+
+        verify(cadasturSource, times(1)).readAll();
     }
 
     private static final class MemoryPlaces extends MapPlaceRepository {
