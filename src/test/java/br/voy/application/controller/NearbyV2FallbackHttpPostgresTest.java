@@ -35,6 +35,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -211,13 +212,12 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                             .name("Far Fallback " + i)
                             .googlePlaceId("ChIJ-far-photo-" + i)
                             .principalPhoto("far-ref-" + i)
-                            .latitude(-29.486)
-                            .longitude(-50.986)
+                            .latitude(-29.484)
+                            .longitude(-50.984)
                             .visibility(PlaceVisibility.PUBLISHED)
                             .build());
         }
         google.add(
-                0,
                 Place.builder()
                         .name("Near Fallback")
                         .googlePlaceId("ChIJ-near-photo")
@@ -255,6 +255,61 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                 .value(org.hamcrest.Matchers.hasItem("bmVhcg==")));
         verify(googlePlacesPort, never())
                 .fetchListPhoto(org.mockito.ArgumentMatchers.startsWith("far-ref-"));
+    }
+
+    @Test
+    @DisplayName("Page-two last-resort photos are fetched only after that page is requested")
+    void secondPageFetchesOnlyItsLastResortPhotos() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        List<Place> google = new java.util.ArrayList<>();
+        for (int i = 0; i < 21; i++) {
+            google.add(
+                    Place.builder()
+                            .name("Paged Fallback " + i)
+                            .googlePlaceId("ChIJ-page-photo-" + i)
+                            .principalPhoto("page-ref-" + i)
+                            .latitude(-29.490 - (i * 0.0001))
+                            .longitude(-50.990)
+                            .visibility(PlaceVisibility.PUBLISHED)
+                            .build());
+        }
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(new NearbyPlaces(google, null));
+        when(googlePlacesPort.fetchListPhoto(org.mockito.ArgumentMatchers.startsWith("page-ref-")))
+                .thenAnswer(
+                        invocation ->
+                                PlacePhoto.builder()
+                                        .photoReference(invocation.getArgument(0))
+                                        .imageBase64("cGFnZQ==")
+                                        .build());
+
+        MvcResult first =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.490")
+                                        .param("longitude", "-50.990")
+                                        .param("radius", "1500"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.places.length()").value(20))
+                        .andReturn();
+        verify(googlePlacesPort, never()).fetchListPhoto("page-ref-20");
+        String token =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(first.getResponse().getContentAsString())
+                        .path("nextPageToken")
+                        .asText();
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.490")
+                                .param("longitude", "-50.990")
+                                .param("radius", "1500")
+                                .param("nextPageToken", token))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[?(@.name=='Paged Fallback 20')].photo")
+                                .value(org.hamcrest.Matchers.hasItem("cGFnZQ==")));
+        verify(googlePlacesPort).fetchListPhoto("page-ref-20");
     }
 
     @Test

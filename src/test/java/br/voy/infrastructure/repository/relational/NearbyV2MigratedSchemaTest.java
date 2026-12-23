@@ -241,7 +241,7 @@ class NearbyV2MigratedSchemaTest {
     }
 
     @Test
-    @DisplayName("Upsert copies blank photo and types and writes a Google closed flag")
+    @DisplayName("Upsert copies blank photo and types and writes Google closed status both ways")
     void upsertFillsBlankGoogleFields() {
         Long id =
                 jdbcTemplate.queryForObject(
@@ -273,6 +273,21 @@ class NearbyV2MigratedSchemaTest {
                         id));
         assertEquals(
                 Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        id));
+        placePersistService.upsertPreservingOrigin(
+                Place.builder()
+                        .googlePlaceId("ChIJ-blank-fields")
+                        .name("Blank Fields")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .permanentlyClosed(false)
+                        .origin(PlaceOrigin.GOOGLE)
+                        .build());
+        assertEquals(
+                Boolean.FALSE,
                 jdbcTemplate.queryForObject(
                         "SELECT permanently_closed FROM registration.place WHERE id = ?",
                         Boolean.class,
