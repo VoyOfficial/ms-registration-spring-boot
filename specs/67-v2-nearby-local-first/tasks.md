@@ -113,6 +113,11 @@
 - [x] T061 Keep an unmerged unpublished Google holder on exact lookup and never insert a duplicate `google_place_id`
 - [x] T062 Align plan/checks/tasks with the round 14 proofs
 
+## Phase 16: Independent round 14 Postgres proofs
+
+- [x] T063 Prove merged Google holder conflict, published survivor follow, expired Google filters, bounded matcher query and reingest on the survivor against migrated Postgres
+- [x] T064 Prove V1 page 2 drops a hidden pending Google id and V45 moves a chained Google source link
+
 ## Dependencies
 
 - Phase 2 after Phase 1
@@ -127,6 +132,7 @@
 - Round 12 after round 11
 - Round 13 after round 12
 - Round 14 after round 13
+- Independent round 14 proofs after round 14
 
 ## Parallel opportunities
 
