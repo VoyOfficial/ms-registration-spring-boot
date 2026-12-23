@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Round 10 keeps a stored closed flag when Google omits the status, reopens only on OPERATIONAL or an explicit open, and closes a matching open row when fallback returns a closed hit, including own-base name and coordinate matches. Brand-new closed hits stay unpersisted. The 450 peak cap and the page-photo budget stay unchanged. Lean-checks aligned plan/checks/tasks and closed the remaining proof gaps. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-23-issue-67-lean-checks-round-10]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Round 11 skips own-base matches already linked to a different Google id, picks the closest same-name row within 50 m, breaks a distance tie with the lower id, and never replaces a stored Google id. Discover reloads fallback rows in bulk. Lean-checks aligned plan/checks/tasks and closed the remaining proof gaps. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-23-issue-67-lean-checks-round-11]].
 
 ## Blocked
 
