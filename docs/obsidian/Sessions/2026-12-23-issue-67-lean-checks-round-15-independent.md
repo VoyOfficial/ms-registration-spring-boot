@@ -22,6 +22,7 @@ Rodar `/speckit.lean-checks` numa sessao nova sobre `plan/67-v2-nearby-places` e
 - [x] Prova HTTP Postgres: mapeamento Tripadvisor sem sobrevivente publicado responde 404
 - [x] Recalculo persiste o sinal de hotspot em precisao plena
 - [x] Lookup de coordenada ausente, hosts permitidos, tabela de tipos e chaves i18n conferidos
+- [x] `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 536/0/0/0, Failsafe 35/0/0/2
 
 ## Arquivos
 
