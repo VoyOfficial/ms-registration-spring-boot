@@ -134,6 +134,34 @@ class TripadvisorMappingIT {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"tripadvisorLocationId\":\"d000\"}"))
                 .andExpect(status().isNotFound());
+        Long hiddenSurvivor =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
+                                + "VALUES ('Hidden Mapped Survivor', 'Rua', -29.378, -50.875, 'OSM', 'PENDING_REVIEW') RETURNING id",
+                        Long.class);
+        Long hiddenAbsorbed =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility, merged_into_id) "
+                                + "VALUES ('Hidden Mapped Absorbed', 'Rua', -29.378, -50.875, 'GOOGLE', 'PUBLISHED', ?) RETURNING id",
+                        Long.class,
+                        hiddenSurvivor);
+        mockMvc.perform(
+                        put("/v1/curators/places/" + hiddenAbsorbed + "/tripadvisor-mapping")
+                                .header("X-User-Token", jwt(curatorUser))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"tripadvisorLocationId\":\"d-hidden\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(
+                        put("/v1/curators/places/" + hiddenSurvivor + "/tripadvisor-mapping")
+                                .header("X-User-Token", jwt(curatorUser))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"tripadvisorLocationId\":\"d-hidden\"}"))
+                .andExpect(status().isNotFound());
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place_tripadvisor_mapping WHERE tripadvisor_location_id = 'd-hidden'",
+                        Integer.class));
         mockMvc.perform(
                         put("/v1/curators/places/" + placeId + "/tripadvisor-mapping")
                                 .header("X-User-Token", jwt(curatorUser))

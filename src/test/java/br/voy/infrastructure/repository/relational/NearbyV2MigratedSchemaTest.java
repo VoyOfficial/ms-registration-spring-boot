@@ -31,8 +31,10 @@ import br.voy.domain.service.LocalScoreCalculator;
 import br.voy.domain.service.OpenDataIngestionService;
 import br.voy.domain.service.PlacePersistService;
 import br.voy.domain.service.RecommendationSeedPolicy;
+import br.voy.domain.utils.GeoCalculator;
 import br.voy.infrastructure.job.GoogleRevalidationJob;
 import br.voy.infrastructure.job.LocalScoreRecomputeJob;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -168,6 +170,7 @@ class NearbyV2MigratedSchemaTest {
     @Test
     @DisplayName("The recompute job persists a nonzero hotspot signal from tourist_hotspot")
     void recomputePersistsHotspot() {
+        jdbcTemplate.update("DELETE FROM registration.tourist_hotspot");
         jdbcTemplate.update(
                 "INSERT INTO registration.tourist_hotspot "
                         + "(destination_id, name, latitude, longitude, radius_meters, weight) "
@@ -203,6 +206,12 @@ class NearbyV2MigratedSchemaTest {
         Matcher hotspot = Pattern.compile("\"hotspot\":\\s*([0-9.]+)").matcher(signals);
         assertTrue(hotspot.find());
         assertTrue(Double.parseDouble(hotspot.group(1)) > 0.05d);
+        double meters =
+                GeoCalculator.haversineKm(-29.482, -51.000, -29.500, -51.000, 6371d) * 1000d;
+        String expected =
+                BigDecimal.valueOf(localScoreCalculator.hotspotSignal(meters)).toPlainString();
+        assertEquals(expected, hotspot.group(1));
+        assertTrue(expected.substring(expected.indexOf('.') + 1).length() > 3);
         assertTrue(signals.contains("\"localShare\":0") || signals.contains("\"localShare\": 0"));
     }
 

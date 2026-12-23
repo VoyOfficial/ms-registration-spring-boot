@@ -1,6 +1,7 @@
 package br.voy.application.controller;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
@@ -111,5 +112,58 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place WHERE name IN ('Café Colonial', 'cafe colonial')",
                         Integer.class));
+    }
+
+    @Test
+    @DisplayName("Curator source link without a published survivor returns 409")
+    void curatorSourceLinkWithoutPublishedSurvivorConflicts() throws Exception {
+        Long hiddenSurvivor =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
+                                + "VALUES ('Hidden Link Survivor', 'Rua', -29.381, -50.881, 'OSM', 'PENDING_REVIEW') RETURNING id",
+                        Long.class);
+        Long absorbed =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility, merged_into_id) "
+                                + "VALUES ('Absorbed Link Holder', 'Rua', -29.381, -50.881, 'OSM', 'PUBLISHED', ?) RETURNING id",
+                        Long.class,
+                        hiddenSurvivor);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place_source_link (place_id, source, external_id, linked_at) "
+                        + "VALUES (?, 'OSM', 'node/round15-conflict', CURRENT_TIMESTAMP)",
+                absorbed);
+        Long userId = insertUser("Conflict Curator", "54000000000989", "10987654319");
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
+                userId);
+        jdbcTemplate.update(
+                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        int before =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class);
+
+        mockMvc.perform(
+                        post("/v1/curators/places")
+                                .header("X-User-Token", jwt(userId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Hidden Link Survivor\",\"latitude\":-29.381,\"longitude\":-50.881,\"externalId\":\"OSM:node/round15-conflict\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(
+                        jsonPath("$.message")
+                                .value(
+                                        "This place cannot be saved because its published survivor is unavailable"));
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                before,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                Boolean.FALSE,
+                jdbcTemplate.queryForObject(
+                        "SELECT is_local FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        hiddenSurvivor));
     }
 }

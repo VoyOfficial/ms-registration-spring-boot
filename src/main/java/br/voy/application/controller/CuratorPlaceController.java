@@ -63,7 +63,7 @@ public class CuratorPlaceController {
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "curator.place.duplicate",
+            description = "curator.place.duplicate or place.persistence.conflict",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
             responseCode = "422",
