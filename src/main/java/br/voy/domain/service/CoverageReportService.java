@@ -47,7 +47,7 @@ public class CoverageReportService {
         Destination current =
                 destinationRepository
                         .findBySlug(slug)
-                        .orElseThrow(() -> new IllegalArgumentException("destination missing"));
+                        .orElseThrow(() -> new IllegalArgumentException("destination.missing"));
         return destinationRepository.save(verify(current, ratesBySource));
     }
 
@@ -56,7 +56,7 @@ public class CoverageReportService {
         if (!measured(rates)) {
             return destinationRepository
                     .findBySlug(slug)
-                    .orElseThrow(() -> new IllegalArgumentException("destination missing"));
+                    .orElseThrow(() -> new IllegalArgumentException("destination.missing"));
         }
         return verifyAndStore(slug, rates);
     }
@@ -65,7 +65,7 @@ public class CoverageReportService {
         Destination destination =
                 destinationRepository
                         .findBySlug(slug)
-                        .orElseThrow(() -> new IllegalArgumentException("destination missing"));
+                        .orElseThrow(() -> new IllegalArgumentException("destination.missing"));
         Map<String, Double> rates = new LinkedHashMap<>();
         if (placeRepository == null || linkRepository == null) {
             return rates;

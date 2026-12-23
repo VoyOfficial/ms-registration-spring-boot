@@ -238,4 +238,91 @@ class NearbyV2Round14PostgresTest {
                         String.class,
                         absorbed));
     }
+
+    @Test
+    @DisplayName("Own-base candidate query returns case and accent variants inside 50 m")
+    void ownBaseCandidatesIncludeCaseAndAccentVariants() {
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
+                        + "VALUES ('Café Colonial', 'Rua', -29.376, -50.876, 'OSM', 'PUBLISHED')");
+        assertTrue(
+                placeRepository
+                        .findOwnBaseCandidates("cafe colonial", -29.376, -50.876, 50)
+                        .stream()
+                        .anyMatch(place -> "Café Colonial".equals(place.getName())));
+        assertEquals(
+                "Café Colonial",
+                placePersistService
+                        .findExisting(
+                                Place.builder()
+                                        .name("cafe colonial")
+                                        .googlePlaceId("ChIJ-accent")
+                                        .latitude(-29.376)
+                                        .longitude(-50.876)
+                                        .build())
+                        .orElseThrow()
+                        .getName());
+    }
+
+    @Test
+    @DisplayName("Missing-coordinate lookup skips merged and pending-review rows")
+    void missingCoordinatesSkipHiddenRows() {
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
+                        + "VALUES ('Missing Published', 'Rua', 0, 0, 'OSM', 'PUBLISHED')");
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
+                        + "VALUES ('Missing Hidden', 'Rua', 0, 0, 'OSM', 'PENDING_REVIEW')");
+        Long survivor =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
+                                + "VALUES ('Missing Survivor', 'Rua', -29.37, -50.87, 'OSM', 'PUBLISHED') RETURNING id",
+                        Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility, merged_into_id) "
+                        + "VALUES ('Missing Merged', 'Rua', 0, 0, 'GOOGLE', 'PUBLISHED', ?)",
+                survivor);
+        var names =
+                placeRepository.findPlacesWithMissingCoordinates().stream()
+                        .map(Place::getName)
+                        .toList();
+        assertTrue(names.contains("Missing Published"));
+        assertFalse(names.contains("Missing Hidden"));
+        assertFalse(names.contains("Missing Merged"));
+    }
+
+    @Test
+    @DisplayName(
+            "Upsert conflicts when a Google id is held by an absorbed row and a published twin exists")
+    void upsertConflictsBeforeMatchingPublishedTwin() {
+        Long hiddenSurvivor =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
+                                + "VALUES ('Hidden Twin Survivor', 'Rua', -29.373, -50.873, 'OSM', 'PENDING_REVIEW') RETURNING id",
+                        Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility, google_place_id, merged_into_id) "
+                        + "VALUES ('Absorbed Twin Holder', 'Rua', -29.373, -50.873, 'GOOGLE', 'PUBLISHED', 'ChIJ-round15-twin', ?)",
+                hiddenSurvivor);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
+                        + "VALUES ('Published Twin Cafe', 'Rua', -29.373, -50.873, 'OSM', 'PUBLISHED')");
+
+        assertThrows(
+                PlacePersistenceConflictException.class,
+                () ->
+                        placePersistService.upsertPreservingOrigin(
+                                Place.builder()
+                                        .name("Published Twin Cafe")
+                                        .googlePlaceId("ChIJ-round15-twin")
+                                        .latitude(-29.373)
+                                        .longitude(-50.873)
+                                        .origin(PlaceOrigin.GOOGLE)
+                                        .build()));
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE name = 'Published Twin Cafe' AND google_place_id = 'ChIJ-round15-twin'",
+                        Integer.class));
+    }
 }

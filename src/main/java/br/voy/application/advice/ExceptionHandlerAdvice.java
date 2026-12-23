@@ -16,6 +16,7 @@ import br.voy.domain.exception.InvalidDiscoverRadiusException;
 import br.voy.domain.exception.InvalidUserException;
 import br.voy.domain.exception.PlaceAlreadyExistsException;
 import br.voy.domain.exception.PlacePageSizeExceededException;
+import br.voy.domain.exception.PlacePersistenceConflictException;
 import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.exception.RecommendedPlacesNotFoundException;
 import br.voy.domain.exception.SponsorshipNotEligibleException;
@@ -647,6 +648,16 @@ public class ExceptionHandlerAdvice {
             CuratorPlaceSourceInvalidException exception, HttpServletRequest request) {
         return keyedAuthError(
                 request, HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable", exception.getMessage());
+    }
+
+    @ExceptionHandler(PlacePersistenceConflictException.class)
+    public ResponseEntity<StandardError> placePersistenceConflict(
+            PlacePersistenceConflictException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request,
+                HttpStatus.CONFLICT,
+                "Conflict",
+                PlacePersistenceConflictException.MESSAGE_KEY);
     }
 
     @ExceptionHandler(CuratorPlaceDuplicateException.class)

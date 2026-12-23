@@ -335,11 +335,7 @@ public class RelationalPlaceRepository implements PlaceRepository {
                         latitude, longitude, radiusMeters / 1000d, 6371d);
         return toListWithoutPhotos(
                 placeJpaRepository.findOwnBaseCandidates(
-                        name.trim(),
-                        box.getMinLat(),
-                        box.getMaxLat(),
-                        box.getMinLon(),
-                        box.getMaxLon()));
+                        box.getMinLat(), box.getMaxLat(), box.getMinLon(), box.getMaxLon()));
     }
 
     @Override

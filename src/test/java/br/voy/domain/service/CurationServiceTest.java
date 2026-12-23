@@ -387,6 +387,46 @@ class CurationServiceTest {
                                 null));
     }
 
+    @Test
+    @DisplayName("A source link without a published survivor conflicts and does not insert")
+    void sourceLinkWithoutPublishedSurvivorConflicts() {
+        givenActiveCurator(7L, 3L);
+        Place absorbed =
+                Place.builder()
+                        .id(30L)
+                        .name("Cafe")
+                        .mergedIntoId(31L)
+                        .visibility(br.voy.domain.entity.PlaceVisibility.PUBLISHED)
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        when(linkRepository.findBySourceAndExternalId(
+                        br.voy.domain.entity.PlaceSource.OSM, "node/missing"))
+                .thenReturn(
+                        Optional.of(
+                                br.voy.domain.entity.PlaceSourceLink.builder()
+                                        .placeId(30L)
+                                        .source(br.voy.domain.entity.PlaceSource.OSM)
+                                        .externalId("node/missing")
+                                        .build()));
+        when(placeRepository.findPlaceById(30L)).thenReturn(Optional.of(absorbed));
+        when(placeRepository.findPlaceById(31L)).thenReturn(Optional.empty());
+
+        assertThrows(
+                br.voy.domain.exception.PlacePersistenceConflictException.class,
+                () ->
+                        service.curate(
+                                Place.builder()
+                                        .name("Cafe")
+                                        .latitude(-29.37)
+                                        .longitude(-50.87)
+                                        .build(),
+                                "LOCAL",
+                                null,
+                                "OSM:node/missing"));
+        org.mockito.Mockito.verify(placeRepository, org.mockito.Mockito.never()).savePlace(any());
+    }
+
     private void givenActiveCurator(long userId, long curatorId) {
         when(currentUserPort.getCurrentUserId()).thenReturn(userId);
         when(roleRepository.hasRole(userId, RoleName.CURATOR)).thenReturn(true);

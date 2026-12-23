@@ -130,6 +130,7 @@ voy:
         min-score: 0.8
         minimum-sponsored: 5
   opendata:
+    allowed-hosts: ${VOY_OPENDATA_ALLOWED_HOSTS:}
     osm:
       uri: ${VOY_OPENDATA_OSM_URI:}
     fsq-os:

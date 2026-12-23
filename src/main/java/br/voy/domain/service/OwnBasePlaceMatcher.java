@@ -45,7 +45,7 @@ public class OwnBasePlaceMatcher {
         if (named == null) {
             return Optional.empty();
         }
-        String wanted = PlaceNameNormalizer.normalize(clipped);
+        String wanted = PlaceNameNormalizer.normalize(incoming.getName());
         Map<Long, List<PlaceSourceLink>> linksByPlace = googleLinksByPlace(named);
         Place closest = null;
         double closestKm = Double.POSITIVE_INFINITY;
@@ -63,13 +63,7 @@ public class OwnBasePlaceMatcher {
             if (linkedToDifferentGoogle(candidate, incoming.getGooglePlaceId(), linksByPlace)) {
                 continue;
             }
-            String candidateClipped = PlaceRowDefaults.name(candidate.getName());
-            String candidateNormalized = PlaceNameNormalizer.normalize(candidateClipped);
-            if (!wanted.equals(candidateNormalized)) {
-                continue;
-            }
-            if (!PlaceRowDefaults.name(incoming.getName())
-                    .equals(PlaceRowDefaults.name(candidate.getName()))) {
+            if (!wanted.equals(PlaceNameNormalizer.normalize(candidate.getName()))) {
                 continue;
             }
             double kilometers =

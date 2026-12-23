@@ -4,9 +4,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-final class GoogleFallbackTypes {
+public final class GoogleFallbackTypes {
 
-    private static final Map<String, String> OSM_TO_GOOGLE = Map.of("theme_park", "amusement_park");
+    private static final Map<String, String> OSM_TO_GOOGLE =
+            Map.of("theme_park", "amusement_park", "attraction", "tourist_attraction");
 
     private static final Set<String> GOOGLE_TYPES =
             Set.of(
@@ -109,7 +110,7 @@ final class GoogleFallbackTypes {
 
     private GoogleFallbackTypes() {}
 
-    static String googleType(String placeType) {
+    public static String googleType(String placeType) {
         if (placeType == null || placeType.isBlank()) {
             return null;
         }
@@ -122,5 +123,42 @@ final class GoogleFallbackTypes {
             return normalized;
         }
         return "";
+    }
+
+    public static boolean matches(Place place, String requested) {
+        if (requested == null || requested.isBlank()) {
+            return true;
+        }
+        if (place == null) {
+            return false;
+        }
+        String wanted = requested.trim().toLowerCase(Locale.ROOT);
+        String mapped = googleType(wanted);
+        if (place.getCategory() != null) {
+            String category = place.getCategory().trim().toLowerCase(Locale.ROOT);
+            if (wanted.equals(category)) {
+                return true;
+            }
+            String categoryMapped = googleType(category);
+            if (mapped != null && !mapped.isBlank() && mapped.equals(categoryMapped)) {
+                return true;
+            }
+        }
+        return contains(place.getGoogleTypes(), wanted)
+                || (mapped != null
+                        && !mapped.isBlank()
+                        && contains(place.getGoogleTypes(), mapped));
+    }
+
+    private static boolean contains(String types, String needle) {
+        if (types == null || types.isBlank() || needle == null || needle.isBlank()) {
+            return false;
+        }
+        for (String type : types.split(",")) {
+            if (type.trim().equalsIgnoreCase(needle.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

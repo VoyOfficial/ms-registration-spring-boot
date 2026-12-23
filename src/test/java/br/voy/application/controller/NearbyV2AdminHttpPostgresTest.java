@@ -85,4 +85,31 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                         "{\"name\":\"No Row Cafe\",\"latitude\":-29.37,\"longitude\":-50.87}"))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    @DisplayName("Curator linking matches a case and accent variant of an OSM name")
+    void curatorLinksAccentVariant() throws Exception {
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
+                        + "VALUES ('Café Colonial', 'Rua', -29.379, -50.879, 'OSM', 'PUBLISHED')");
+        Long userId = insertUser("Accent Curator", "54000000000990", "10987654320");
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
+                userId);
+        jdbcTemplate.update(
+                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        mockMvc.perform(
+                        post("/v1/curators/places")
+                                .header("X-User-Token", jwt(userId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"cafe colonial\",\"latitude\":-29.379,\"longitude\":-50.879}"))
+                .andExpect(status().isCreated());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE name IN ('Café Colonial', 'cafe colonial')",
+                        Integer.class));
+    }
 }

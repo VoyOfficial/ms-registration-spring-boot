@@ -22,7 +22,9 @@ class IsLocalProvenanceTest {
                                     String source = Files.readString(path);
                                     if (source.contains(".local(true)")
                                             || source.contains("setLocal(true)")
-                                            || source.contains("setLocal(Boolean.TRUE)")) {
+                                            || source.contains("setLocal(Boolean.TRUE)")
+                                            || source.contains(
+                                                    ".local(place.isLocal() || localProof)")) {
                                         assertTrue(
                                                 path.toString().endsWith("CurationService.java"),
                                                 path.toString());
@@ -36,5 +38,12 @@ class IsLocalProvenanceTest {
                 Files.readString(
                         Path.of("src/main/resources/db/migration/V26__v2_place_provenance.sql"));
         assertFalse(migrations.toLowerCase().contains("is_local = true"));
+        String curation =
+                Files.readString(
+                        Path.of("src/main/java/br/voy/domain/service/CurationService.java"));
+        assertTrue(
+                curation.contains(
+                        "boolean localProof = \"LOCAL\".equalsIgnoreCase(storedVerdict)"));
+        assertTrue(curation.contains(".local(place.isLocal() || localProof)"));
     }
 }

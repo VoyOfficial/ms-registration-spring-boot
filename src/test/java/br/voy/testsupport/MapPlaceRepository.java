@@ -151,6 +151,10 @@ public class MapPlaceRepository implements PlaceRepository {
         List<Place> expired = new ArrayList<>();
         for (Place place : places.values()) {
             if (place.getGooglePlaceId() != null
+                    && place.getMergedIntoId() == null
+                    && (place.getVisibility() == null
+                            || place.getVisibility()
+                                    == br.voy.domain.entity.PlaceVisibility.PUBLISHED)
                     && (place.getGoogleExpiresAt() == null
                             || place.getGoogleExpiresAt().isBefore(now))) {
                 expired.add(place);

@@ -343,21 +343,6 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     }
 
     private static boolean matchesType(Place place, String placeType) {
-        if (placeType == null || placeType.isBlank()) {
-            return true;
-        }
-        if (placeType.equalsIgnoreCase(place.getCategory())) {
-            return true;
-        }
-        String types = place.getGoogleTypes();
-        if (types == null) {
-            return false;
-        }
-        for (String type : types.split(",")) {
-            if (type.trim().equalsIgnoreCase(placeType.trim())) {
-                return true;
-            }
-        }
-        return false;
+        return GoogleFallbackTypes.matches(place, placeType);
     }
 }

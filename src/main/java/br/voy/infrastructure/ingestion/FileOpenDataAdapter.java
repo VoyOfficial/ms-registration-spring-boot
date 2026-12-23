@@ -17,11 +17,17 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
 
     private final PlaceSource source;
     private final String location;
+    private final String allowedHosts;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     protected FileOpenDataAdapter(PlaceSource source, String location) {
+        this(source, location, "");
+    }
+
+    protected FileOpenDataAdapter(PlaceSource source, String location, String allowedHosts) {
         this.source = source;
         this.location = location;
+        this.allowedHosts = allowedHosts == null ? "" : allowedHosts;
     }
 
     @Override
@@ -140,19 +146,35 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
                 || (node.path("chains").isArray() && node.path("chains").size() > 0);
     }
 
-    private static InputStream open(String location) throws IOException {
+    private InputStream open(String location) throws IOException {
         if (location.startsWith("classpath:")) {
             return FileOpenDataAdapter.class
                     .getClassLoader()
                     .getResourceAsStream(location.substring("classpath:".length()));
         }
         if (location.startsWith("http://") || location.startsWith("https://")) {
-            return URI.create(location).toURL().openStream();
+            URI uri = URI.create(location);
+            if (!hostAllowed(uri.getHost())) {
+                throw new IOException("open data host is not allowed");
+            }
+            return uri.toURL().openStream();
         }
         Path path = Path.of(location);
         if (!Files.exists(path)) {
             return null;
         }
         return Files.newInputStream(path);
+    }
+
+    private boolean hostAllowed(String host) {
+        if (host == null || host.isBlank() || allowedHosts.isBlank()) {
+            return false;
+        }
+        for (String allowed : allowedHosts.split(",")) {
+            if (host.equalsIgnoreCase(allowed.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

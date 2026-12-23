@@ -221,9 +221,15 @@ public class CurationService implements CurationUseCase {
             Optional<PlaceSourceLink> link =
                     linkRepository.findBySourceAndExternalId(source, parts[1]);
             if (link.isPresent()) {
-                return placeRepository
-                        .findPlaceById(link.get().getPlaceId())
-                        .flatMap(ownBasePlaceMatcher::canonicalPublished);
+                Optional<Place> linked = placeRepository.findPlaceById(link.get().getPlaceId());
+                if (linked.isEmpty()) {
+                    throw new br.voy.domain.exception.PlacePersistenceConflictException();
+                }
+                Optional<Place> survivor = ownBasePlaceMatcher.canonicalPublished(linked.get());
+                if (survivor.isEmpty()) {
+                    throw new br.voy.domain.exception.PlacePersistenceConflictException();
+                }
+                return survivor;
             }
         }
         return ownBasePlaceMatcher.match(incoming);

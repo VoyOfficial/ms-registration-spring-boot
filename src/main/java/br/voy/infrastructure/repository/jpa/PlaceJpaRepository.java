@@ -48,7 +48,7 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
             @Param("radiusInMeters") int radiusInMeters);
 
     @Query(
-            "SELECT p FROM PlaceModel p WHERE (p.latitude = 0 OR p.latitude IS NULL) AND (p.longitude = 0 OR p.longitude IS NULL)")
+            "SELECT p FROM PlaceModel p WHERE (p.latitude = 0 OR p.latitude IS NULL) AND (p.longitude = 0 OR p.longitude IS NULL) AND p.mergedIntoId IS NULL AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED')")
     List<PlaceModel> findPlacesWithMissingCoordinates();
 
     List<PlaceModel> findByNameContainingIgnoreCase(String name);
@@ -101,9 +101,8 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
     List<PlaceModel> findExpiredGoogle(@Param("now") LocalDateTime now);
 
     @Query(
-            "SELECT p FROM PlaceModel p WHERE lower(p.name) LIKE lower(concat('%', :name, '%')) AND p.mergedIntoId IS NULL AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') AND (p.origin IS NULL OR p.origin <> 'GOOGLE') AND p.latitude BETWEEN :minLat AND :maxLat AND p.longitude BETWEEN :minLon AND :maxLon")
+            "SELECT p FROM PlaceModel p WHERE p.mergedIntoId IS NULL AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') AND (p.origin IS NULL OR p.origin <> 'GOOGLE') AND p.latitude BETWEEN :minLat AND :maxLat AND p.longitude BETWEEN :minLon AND :maxLon")
     List<PlaceModel> findOwnBaseCandidates(
-            @Param("name") String name,
             @Param("minLat") double minLat,
             @Param("maxLat") double maxLat,
             @Param("minLon") double minLon,

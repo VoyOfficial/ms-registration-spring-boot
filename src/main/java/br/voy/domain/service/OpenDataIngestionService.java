@@ -35,7 +35,7 @@ public class OpenDataIngestionService {
 
     public OpenDataIngestionService(
             PlaceRepository placeRepository, PlaceSourceLinkRepository linkRepository) {
-        this(placeRepository, linkRepository, null, List.of(), null, null, null, null, null);
+        this(placeRepository, linkRepository, null, List.of(), null, null, null, null, null, null);
     }
 
     public OpenDataIngestionService(
@@ -54,6 +54,7 @@ public class OpenDataIngestionService {
                 destinationAssignment,
                 null,
                 null,
+                null,
                 null);
     }
 
@@ -67,7 +68,8 @@ public class OpenDataIngestionService {
             DestinationAssignment destinationAssignment,
             TripadvisorMappingService tripadvisorMappingService,
             PlatformTransactionManager transactionManager,
-            GeoJsonPolygonPort geoJsonPolygonPort) {
+            GeoJsonPolygonPort geoJsonPolygonPort,
+            OwnBasePlaceMatcher ownBasePlaceMatcher) {
         this.placeRepository = placeRepository;
         this.linkRepository = linkRepository;
         this.destinationRepository = destinationRepository;
@@ -78,7 +80,10 @@ public class OpenDataIngestionService {
         this.transactionTemplate =
                 transactionManager == null ? null : new TransactionTemplate(transactionManager);
         this.geoJsonPolygonPort = geoJsonPolygonPort;
-        this.ownBasePlaceMatcher = new OwnBasePlaceMatcher(placeRepository, linkRepository);
+        this.ownBasePlaceMatcher =
+                ownBasePlaceMatcher == null
+                        ? new OwnBasePlaceMatcher(placeRepository, linkRepository)
+                        : ownBasePlaceMatcher;
     }
 
     public int sync(String destinationSlug) {
@@ -93,7 +98,7 @@ public class OpenDataIngestionService {
         Destination destination =
                 destinationRepository
                         .findBySlug(destinationSlug)
-                        .orElseThrow(() -> new IllegalArgumentException("destination missing"));
+                        .orElseThrow(() -> new IllegalArgumentException("destination.missing"));
         GeoPolygon polygon = geoJsonPolygonPort.parse(destination.getPolygonGeoJson());
         double buffer = destination.getBufferKm() == null ? 3d : destination.getBufferKm();
         int created = 0;

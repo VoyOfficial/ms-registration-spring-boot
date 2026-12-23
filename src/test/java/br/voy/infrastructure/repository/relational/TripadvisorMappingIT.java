@@ -110,6 +110,24 @@ class TripadvisorMappingIT {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"tripadvisorLocationId\":\"d000\"}"))
                 .andExpect(status().isForbidden());
+        Long absorbed =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility, merged_into_id) "
+                                + "VALUES ('Mapped Absorbed', 'Rua', -29.378, -50.875, 'GOOGLE', 'PUBLISHED', ?) RETURNING id",
+                        Long.class,
+                        placeId);
+        mockMvc.perform(
+                        put("/v1/curators/places/" + absorbed + "/tripadvisor-mapping")
+                                .header("X-User-Token", jwt(curatorUser))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"tripadvisorLocationId\":\"d-survivor\"}"))
+                .andExpect(status().isOk());
+        assertEquals(
+                "d-survivor",
+                jdbcTemplate.queryForObject(
+                        "SELECT tripadvisor_location_id FROM registration.place_tripadvisor_mapping WHERE place_id = ?",
+                        String.class,
+                        placeId));
         mockMvc.perform(
                         put("/v1/curators/places/999999/tripadvisor-mapping")
                                 .header("X-User-Token", jwt(curatorUser))

@@ -26,18 +26,21 @@ public class TripadvisorMappingService implements TripadvisorMappingUseCase {
     private final CuratorRepository curatorRepository;
     private final PlaceRepository placeRepository;
     private final TripadvisorMappingRepository mappingRepository;
+    private final OwnBasePlaceMatcher ownBasePlaceMatcher;
 
     public TripadvisorMappingService(
             CurrentUserPort currentUserPort,
             RoleRepository roleRepository,
             CuratorRepository curatorRepository,
             PlaceRepository placeRepository,
-            TripadvisorMappingRepository mappingRepository) {
+            TripadvisorMappingRepository mappingRepository,
+            OwnBasePlaceMatcher ownBasePlaceMatcher) {
         this.currentUserPort = currentUserPort;
         this.roleRepository = roleRepository;
         this.curatorRepository = curatorRepository;
         this.placeRepository = placeRepository;
         this.mappingRepository = mappingRepository;
+        this.ownBasePlaceMatcher = ownBasePlaceMatcher;
     }
 
     public TripadvisorMapping correct(Long placeId, String tripadvisorLocationId) {
@@ -46,9 +49,13 @@ public class TripadvisorMappingService implements TripadvisorMappingUseCase {
                 placeRepository
                         .findPlaceById(placeId)
                         .orElseThrow(TripadvisorMappingPlaceNotFoundException::new);
+        Place survivor =
+                ownBasePlaceMatcher
+                        .canonicalPublished(place)
+                        .orElseThrow(TripadvisorMappingPlaceNotFoundException::new);
         return mappingRepository.save(
                 TripadvisorMapping.builder()
-                        .placeId(place.getId())
+                        .placeId(survivor.getId())
                         .tripadvisorLocationId(tripadvisorLocationId.trim())
                         .origin("CURATOR")
                         .updatedAt(LocalDateTime.now())

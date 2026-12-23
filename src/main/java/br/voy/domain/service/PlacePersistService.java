@@ -110,13 +110,23 @@ public class PlacePersistService {
                             .flatMap(link -> placeRepository.findPlaceById(link.getPlaceId()));
         }
         if (existing.isPresent()) {
-            return persistIdentity(existing.get());
+            Optional<Place> identity = persistIdentity(existing.get());
+            if (identity.isEmpty() && heldGoogleId(incoming, existing.get())) {
+                throw new br.voy.domain.exception.PlacePersistenceConflictException();
+            }
+            return identity;
         }
-        return matcher().match(incoming);
+        return ownBasePlaceMatcher.match(incoming);
+    }
+
+    private static boolean heldGoogleId(Place incoming, Place holder) {
+        return incoming.getGooglePlaceId() != null
+                && !incoming.getGooglePlaceId().isBlank()
+                && incoming.getGooglePlaceId().equals(holder.getGooglePlaceId());
     }
 
     private Optional<Place> persistIdentity(Place hit) {
-        Optional<Place> published = matcher().canonicalPublished(hit);
+        Optional<Place> published = ownBasePlaceMatcher.canonicalPublished(hit);
         if (published.isPresent()) {
             return published;
         }
@@ -124,10 +134,6 @@ public class PlacePersistService {
             return Optional.of(hit);
         }
         return Optional.empty();
-    }
-
-    private OwnBasePlaceMatcher matcher() {
-        return ownBasePlaceMatcher;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -230,7 +236,7 @@ public class PlacePersistService {
                 || holder.get().getId().equals(survivor.getId())) {
             return survivor;
         }
-        Optional<Place> holderSurvivor = matcher().canonicalPublished(holder.get());
+        Optional<Place> holderSurvivor = ownBasePlaceMatcher.canonicalPublished(holder.get());
         if (holderSurvivor.isEmpty()
                 || holderSurvivor.get().getId() == null
                 || !holderSurvivor.get().getId().equals(survivor.getId())) {

@@ -28,34 +28,6 @@ public class PlaceEnrichmentService {
         this.googlePlacesPort = googlePlacesPort;
     }
 
-    public Place applyGoogleDetails(Place existing, PlaceDetails details) {
-        Place incoming =
-                existing.toBuilder()
-                        .name(details.getName() != null ? details.getName() : existing.getName())
-                        .latitude(
-                                details.getLatitude() != null
-                                        ? details.getLatitude()
-                                        : existing.getLatitude())
-                        .longitude(
-                                details.getLongitude() != null
-                                        ? details.getLongitude()
-                                        : existing.getLongitude())
-                        .rating(details.getRating())
-                        .userRatingsTotal(details.getUserRatingsTotal())
-                        .address(details.getAddress())
-                        .googlePlaceId(
-                                existing.getGooglePlaceId() != null
-                                        ? existing.getGooglePlaceId()
-                                        : details.getGooglePlaceId())
-                        .origin(existing.getOrigin())
-                        .permanentlyClosed(
-                                details.closedStatus() != null
-                                        ? details.closedStatus()
-                                        : existing.getPermanentlyClosed())
-                        .build();
-        return placePersistService.upsertPreservingOrigin(incoming);
-    }
-
     public Place geocodeIfMissing(Place place) {
         if (place.getLatitude() != 0d || place.getLongitude() != 0d) {
             return place;

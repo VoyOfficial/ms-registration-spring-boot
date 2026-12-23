@@ -161,7 +161,9 @@ class PlacePersistServiceTest {
                 .thenReturn(Optional.of(absorbed));
         when(placeRepository.findPlaceById(13L)).thenReturn(Optional.empty());
 
-        assertTrue(persistService.findExisting(incoming).isEmpty());
+        assertThrows(
+                br.voy.domain.exception.PlacePersistenceConflictException.class,
+                () -> persistService.findExisting(incoming));
 
         Place hiddenSurvivor =
                 Place.builder()
@@ -172,7 +174,9 @@ class PlacePersistServiceTest {
                         .build();
         when(placeRepository.findPlaceById(13L)).thenReturn(Optional.of(hiddenSurvivor));
 
-        assertTrue(persistService.findExisting(incoming).isEmpty());
+        assertThrows(
+                br.voy.domain.exception.PlacePersistenceConflictException.class,
+                () -> persistService.findExisting(incoming));
     }
 
     @Test
@@ -196,7 +200,22 @@ class PlacePersistServiceTest {
         when(placeRepository.findPlaceById(15L)).thenReturn(Optional.of(right));
         when(placeRepository.findPlaceById(14L)).thenReturn(Optional.of(left));
 
-        assertTrue(persistService.findExisting(incoming).isEmpty());
+        assertThrows(
+                br.voy.domain.exception.PlacePersistenceConflictException.class,
+                () -> persistService.findExisting(incoming));
+    }
+
+    @Test
+    @DisplayName("Own-base match accepts case and accent variants of the same name")
+    void ownBaseMatchAcceptsCaseAndAccentVariants() {
+        Place incoming = ownBaseIncoming("cafe colonial", "ChIJ-case", -29.37, -50.87);
+        Place published =
+                ownBaseCandidate(21L, "Café Colonial", PlaceVisibility.PUBLISHED, -29.37, -50.87);
+        stubOwnBaseLookup("ChIJ-case", "cafe colonial", List.of(published));
+
+        Optional<Place> found = persistService.findExisting(incoming);
+
+        assertEquals(21L, found.orElseThrow().getId());
     }
 
     @Test

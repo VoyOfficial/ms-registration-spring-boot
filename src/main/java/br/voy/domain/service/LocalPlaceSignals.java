@@ -4,7 +4,6 @@ import br.voy.domain.entity.Place;
 import br.voy.domain.entity.TouristHotspot;
 import br.voy.domain.utils.GeoCalculator;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -61,7 +60,7 @@ public class LocalPlaceSignals {
         if (signal > 1d) {
             signal = 1d;
         }
-        return BigDecimal.valueOf(signal).setScale(3, RoundingMode.HALF_UP).toPlainString();
+        return BigDecimal.valueOf(signal).toPlainString();
     }
 
     private static String hiddenSignal(Place place) {

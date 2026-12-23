@@ -72,7 +72,6 @@ class NearbyV2MigratedSchemaTest {
     @Autowired private DiscoverPlacesService discoverPlacesService;
     @Autowired private CoverageReportService coverageReportService;
     @Autowired private PlacePersistService placePersistService;
-    @Autowired private br.voy.domain.service.PlaceEnrichmentService placeEnrichmentService;
     @Autowired private Environment environment;
     @Autowired private RecommendationSeedPolicy recommendationSeedPolicy;
     @Autowired private br.voy.infrastructure.job.EntityResolutionJob entityResolutionJob;
@@ -366,8 +365,7 @@ class NearbyV2MigratedSchemaTest {
                         closedId));
 
         Place existing = placeRepository.findPlaceById(closedId).orElseThrow();
-        placeEnrichmentService.applyGoogleDetails(
-                existing, PlaceDetails.builder().name("Unknown Closed").rating(4.1f).build());
+        placePersistService.upsertPreservingOrigin(existing.toBuilder().rating(4.1f).build());
         assertEquals(
                 Boolean.TRUE,
                 jdbcTemplate.queryForObject(
@@ -375,9 +373,11 @@ class NearbyV2MigratedSchemaTest {
                         Boolean.class,
                         closedId));
 
-        placeEnrichmentService.applyGoogleDetails(
-                placeRepository.findPlaceById(closedId).orElseThrow(),
-                PlaceDetails.builder().businessStatus("OPERATIONAL").rating(4.1f).build());
+        placePersistService.upsertPreservingOrigin(
+                placeRepository.findPlaceById(closedId).orElseThrow().toBuilder()
+                        .rating(4.1f)
+                        .permanentlyClosed(false)
+                        .build());
         assertEquals(
                 Boolean.FALSE,
                 jdbcTemplate.queryForObject(
@@ -385,9 +385,11 @@ class NearbyV2MigratedSchemaTest {
                         Boolean.class,
                         closedId));
 
-        placeEnrichmentService.applyGoogleDetails(
-                placeRepository.findPlaceById(closedId).orElseThrow(),
-                PlaceDetails.builder().businessStatus("CLOSED_PERMANENTLY").rating(4.1f).build());
+        placePersistService.upsertPreservingOrigin(
+                placeRepository.findPlaceById(closedId).orElseThrow().toBuilder()
+                        .rating(4.1f)
+                        .permanentlyClosed(true)
+                        .build());
         assertEquals(
                 Boolean.TRUE,
                 jdbcTemplate.queryForObject(

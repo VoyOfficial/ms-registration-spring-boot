@@ -50,6 +50,7 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         jsonPath("$.places[*].name")
                                 .value(org.hamcrest.Matchers.hasItem("Near Discover")));
 
+        insertPlace("Nine Km", -29.4589, -50.875, true, false, 0.8);
         insertPlace("Eleven Km", -29.478, -50.875, true, false, 0.8);
         MvcResult page =
                 mockMvc.perform(
@@ -58,6 +59,7 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                         .param("longitude", "-50.875"))
                         .andExpect(status().isOk())
                         .andReturn();
+        assertTrue(page.getResponse().getContentAsString().contains("Nine Km"));
         assertFalse(page.getResponse().getContentAsString().contains("Eleven Km"));
 
         mockMvc.perform(
@@ -783,5 +785,92 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         Integer.class));
         org.mockito.Mockito.verify(googlePlacesPort, org.mockito.Mockito.never())
                 .getNearbyPlaces(any(), anyInt(), any(), any());
+    }
+
+    @Test
+    @DisplayName("placeType attraction and tourist_attraction keep OSM and Google rows")
+    void placeTypeMapsOsmAttractionToGoogle() throws Exception {
+        stampCoverage();
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility, category, is_local, local_score) "
+                        + "VALUES ('Osm Attraction', 'Rua', -29.381, -50.881, 'OSM', 'PUBLISHED', 'attraction', TRUE, 0.9)");
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Google Attraction")
+                                                .googlePlaceId("ChIJ-google-attraction")
+                                                .googleTypes("tourist_attraction")
+                                                .latitude(-29.381)
+                                                .longitude(-50.881)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.381")
+                                .param("longitude", "-50.881")
+                                .param("radius", "800")
+                                .param("placeType", "attraction"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Osm Attraction")))
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Google Attraction")));
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.381")
+                                .param("longitude", "-50.881")
+                                .param("radius", "800")
+                                .param("placeType", "tourist_attraction"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Osm Attraction")))
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(org.hamcrest.Matchers.hasItem("Google Attraction")));
+    }
+
+    @Test
+    @DisplayName("Fallback matches an OSM row whose name differs only by case and accent")
+    void fallbackMatchesAccentVariant() throws Exception {
+        stampCoverage();
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility, category) "
+                        + "VALUES ('Café Colonial', 'Rua', -29.382, -50.882, 'OSM', 'PUBLISHED', 'cafe')");
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("cafe colonial")
+                                                .googlePlaceId("ChIJ-accent-fallback")
+                                                .latitude(-29.382)
+                                                .longitude(-50.882)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.382")
+                                .param("longitude", "-50.882")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE name IN ('Café Colonial', 'cafe colonial')",
+                        Integer.class));
+        assertEquals(
+                "ChIJ-accent-fallback",
+                jdbcTemplate.queryForObject(
+                        "SELECT google_place_id FROM registration.place WHERE name = 'Café Colonial'",
+                        String.class));
     }
 }

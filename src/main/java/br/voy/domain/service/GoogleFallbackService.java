@@ -426,25 +426,8 @@ public class GoogleFallbackService {
         if (requested == null || requested.isBlank()) {
             return true;
         }
-        if (requested.equalsIgnoreCase(place.getCategory())) {
-            return true;
-        }
-        if (containsType(place.getGoogleTypes(), requested)) {
-            return true;
-        }
-        return googleType != null && containsType(place.getGoogleTypes(), googleType);
-    }
-
-    private static boolean containsType(String types, String needle) {
-        if (types == null || types.isBlank() || needle == null || needle.isBlank()) {
-            return false;
-        }
-        for (String type : types.split(",")) {
-            if (type.trim().equalsIgnoreCase(needle.trim())) {
-                return true;
-            }
-        }
-        return false;
+        return GoogleFallbackTypes.matches(place, requested)
+                || (googleType != null && GoogleFallbackTypes.matches(place, googleType));
     }
 
     private static double distanceKm(Coordinates center, Place place) {
