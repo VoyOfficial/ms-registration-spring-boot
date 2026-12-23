@@ -75,6 +75,13 @@
 - [x] T038 Round only the final normalized LocalScore and keep the 450 peak cap
 - [x] T039 Align plan/checks/tasks with the round 9 proofs
 
+## Phase 11: Round 10 unknown closed status and closed fallback matches
+
+- [x] T040 Keep a stored `permanently_closed` when Google omits the status on enrichment, revalidation and upsert
+- [x] T041 Close a matching open row when fallback returns a closed hit, including own-base name and coordinate matches
+- [x] T042 Skip persist for brand-new closed fallback hits and drop closed matches from the discover response
+- [x] T043 Align plan/checks/tasks with the round 10 proofs
+
 ## Dependencies
 
 - Phase 2 after Phase 1
@@ -84,6 +91,7 @@
 - Polish after all stories
 - Round 8 after polish
 - Round 9 after round 8
+- Round 10 after round 9
 
 ## Parallel opportunities
 
