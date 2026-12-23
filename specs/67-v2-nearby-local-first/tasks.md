@@ -98,6 +98,21 @@
 - [x] T052 Prove a published twin is chosen over a closer `PENDING_REVIEW` twin, and that a null-visibility own-base row still matches
 - [x] T053 Align plan/checks/tasks with the round 12 proofs
 
+## Phase 14: Round 13 merged survivor and shared matcher
+
+- [x] T054 Follow `merged_into_id` to the published survivor in `findExisting` and curation, with a cycle guard
+- [x] T055 Move `google_place_id` from the absorbed row to the survivor after flushing the absorbed row
+- [x] T056 Add Flyway `V43__move_merged_google_place_id.sql`
+- [x] T057 Share `OwnBasePlaceMatcher` between persist and curation
+- [x] T058 Align plan/checks/tasks with the round 13 proofs
+
+## Phase 15: Round 14 V43 proof, chain repair and unpublished Google holder
+
+- [x] T059 Prove V43 on migrated Postgres, including uniqueness and a second run
+- [x] T060 Add Flyway `V44__move_chained_merged_google_place_id.sql` for merge chains
+- [x] T061 Keep an unmerged unpublished Google holder on exact lookup and never insert a duplicate `google_place_id`
+- [x] T062 Align plan/checks/tasks with the round 14 proofs
+
 ## Dependencies
 
 - Phase 2 after Phase 1
@@ -110,6 +125,8 @@
 - Round 10 after round 9
 - Round 11 after round 10
 - Round 12 after round 11
+- Round 13 after round 12
+- Round 14 after round 13
 
 ## Parallel opportunities
 
