@@ -20,7 +20,7 @@ Rodar `/speckit.lean-checks` numa sessao nova sobre `plan/67-v2-nearby-places` e
 - [x] Cadastur agendado le o extract uma vez para todos os destinos
 - [x] Destino ausente na ingestao lanca `DestinationMissingException`
 - [x] Provas Postgres para corte de nome/endereco, dobra nao latina, 404 i18n, snapshot sem vaga e nearby `(0,0)`
-- [ ] `./mvnw clean verify` com `IT_DATASOURCE_*`
+- [x] `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 552/0/0/0, Failsafe 35/0/0/2
 
 ## Arquivos
 
