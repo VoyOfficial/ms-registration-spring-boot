@@ -279,6 +279,56 @@ class CurationServiceTest {
     }
 
     @Test
+    @DisplayName("Curator source link does not attach to an unpublished survivor")
+    void curatorSourceLinkSkipsUnpublishedSurvivor() {
+        givenActiveCurator(7L, 3L);
+        Place absorbed =
+                Place.builder()
+                        .id(22L)
+                        .name("Cafe")
+                        .origin(PlaceOrigin.GOOGLE)
+                        .mergedIntoId(23L)
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        Place hiddenSurvivor =
+                Place.builder()
+                        .id(23L)
+                        .name("Cafe")
+                        .origin(PlaceOrigin.OSM)
+                        .visibility(br.voy.domain.entity.PlaceVisibility.PENDING_REVIEW)
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        when(linkRepository.findBySourceAndExternalId(
+                        br.voy.domain.entity.PlaceSource.OSM, "node/10"))
+                .thenReturn(
+                        Optional.of(
+                                br.voy.domain.entity.PlaceSourceLink.builder()
+                                        .placeId(22L)
+                                        .source(br.voy.domain.entity.PlaceSource.OSM)
+                                        .externalId("node/10")
+                                        .build()));
+        when(placeRepository.findPlaceById(22L)).thenReturn(Optional.of(absorbed));
+        when(placeRepository.findPlaceById(23L)).thenReturn(Optional.of(hiddenSurvivor));
+        when(placeRepository.savePlace(any()))
+                .thenAnswer(
+                        invocation ->
+                                ((Place) invocation.getArgument(0)).toBuilder().id(24L).build());
+        when(curationRepository.findByPlaceIdAndCuratorId(24L, 3L)).thenReturn(Optional.empty());
+
+        Place saved =
+                service.curate(
+                        Place.builder().name("Cafe").latitude(-29.37).longitude(-50.87).build(),
+                        "LOCAL",
+                        "note",
+                        "OSM:node/10");
+
+        assertEquals(24L, saved.getId());
+        assertEquals(PlaceOrigin.CURATOR, saved.getOrigin());
+    }
+
+    @Test
     @DisplayName("A second verdict from the same curator conflicts")
     void duplicateCurationConflicts() {
         givenActiveCurator(7L, 3L);

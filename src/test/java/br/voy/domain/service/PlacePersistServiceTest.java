@@ -1,6 +1,7 @@
 package br.voy.domain.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -100,6 +101,138 @@ class PlacePersistServiceTest {
 
         assertEquals(3L, found.orElseThrow().getId());
         verify(linkRepository).findByPlaceIds(anyList());
+    }
+
+    @Test
+    @DisplayName("findExisting follows a merged Google row to the published survivor")
+    void findExistingFollowsPublishedSurvivor() {
+        Place incoming = ownBaseIncoming("Merge Cafe", "ChIJ-merge-follow", -29.37, -50.87);
+        Place absorbed =
+                Place.builder()
+                        .id(10L)
+                        .name("Merge Cafe")
+                        .googlePlaceId("ChIJ-merge-follow")
+                        .mergedIntoId(11L)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        Place survivor =
+                Place.builder()
+                        .id(11L)
+                        .name("Merge Cafe")
+                        .origin(PlaceOrigin.OSM)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        when(placeRepository.findPlaceByGooglePlaceId("ChIJ-merge-follow"))
+                .thenReturn(Optional.of(absorbed));
+        when(placeRepository.findPlaceById(11L)).thenReturn(Optional.of(survivor));
+
+        Optional<Place> found = persistService.findExisting(incoming);
+
+        assertEquals(11L, found.orElseThrow().getId());
+    }
+
+    @Test
+    @DisplayName("findExisting returns empty when the survivor is missing or unpublished")
+    void findExistingRejectsMissingOrUnpublishedSurvivor() {
+        Place incoming = ownBaseIncoming("Gone Cafe", "ChIJ-gone", -29.37, -50.87);
+        Place absorbed =
+                Place.builder()
+                        .id(12L)
+                        .googlePlaceId("ChIJ-gone")
+                        .mergedIntoId(13L)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        when(placeRepository.findPlaceByGooglePlaceId("ChIJ-gone"))
+                .thenReturn(Optional.of(absorbed));
+        when(placeRepository.findPlaceById(13L)).thenReturn(Optional.empty());
+
+        assertTrue(persistService.findExisting(incoming).isEmpty());
+
+        Place hiddenSurvivor =
+                Place.builder()
+                        .id(13L)
+                        .visibility(PlaceVisibility.PENDING_REVIEW)
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        when(placeRepository.findPlaceById(13L)).thenReturn(Optional.of(hiddenSurvivor));
+
+        assertTrue(persistService.findExisting(incoming).isEmpty());
+    }
+
+    @Test
+    @DisplayName("findExisting returns empty when merged_into_id cycles")
+    void findExistingRejectsMergeCycle() {
+        Place incoming = ownBaseIncoming("Cycle Cafe", "ChIJ-cycle", -29.37, -50.87);
+        Place left =
+                Place.builder()
+                        .id(14L)
+                        .googlePlaceId("ChIJ-cycle")
+                        .mergedIntoId(15L)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        Place right =
+                Place.builder()
+                        .id(15L)
+                        .mergedIntoId(14L)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        when(placeRepository.findPlaceByGooglePlaceId("ChIJ-cycle")).thenReturn(Optional.of(left));
+        when(placeRepository.findPlaceById(15L)).thenReturn(Optional.of(right));
+        when(placeRepository.findPlaceById(14L)).thenReturn(Optional.of(left));
+
+        assertTrue(persistService.findExisting(incoming).isEmpty());
+    }
+
+    @Test
+    @DisplayName("findExisting keeps an unmerged unpublished row that already holds the Google id")
+    void findExistingKeepsUnmergedUnpublishedGoogleHolder() {
+        Place incoming = ownBaseIncoming("Hidden Cafe", "ChIJ-hidden-holder", -29.37, -50.87);
+        Place hidden =
+                Place.builder()
+                        .id(16L)
+                        .name("Hidden Cafe")
+                        .googlePlaceId("ChIJ-hidden-holder")
+                        .visibility(PlaceVisibility.PENDING_REVIEW)
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        when(placeRepository.findPlaceByGooglePlaceId("ChIJ-hidden-holder"))
+                .thenReturn(Optional.of(hidden));
+
+        Optional<Place> found = persistService.findExisting(incoming);
+
+        assertEquals(16L, found.orElseThrow().getId());
+        assertEquals(PlaceVisibility.PENDING_REVIEW, found.orElseThrow().getVisibility());
+    }
+
+    @Test
+    @DisplayName(
+            "Upsert does not insert a second row when the Google id sits on an unpublished survivor")
+    void upsertDoesNotDuplicateGoogleIdOnUnpublishedSurvivor() {
+        Place incoming = ownBaseIncoming("Hidden Survivor", "ChIJ-hidden-survivor", -29.37, -50.87);
+        Place absorbed =
+                Place.builder()
+                        .id(17L)
+                        .googlePlaceId("ChIJ-hidden-survivor")
+                        .mergedIntoId(18L)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .build();
+        Place hiddenSurvivor =
+                Place.builder().id(18L).visibility(PlaceVisibility.PENDING_REVIEW).build();
+        when(placeRepository.findPlaceByGooglePlaceId("ChIJ-hidden-survivor"))
+                .thenReturn(Optional.of(absorbed));
+        when(placeRepository.findPlaceById(18L)).thenReturn(Optional.of(hiddenSurvivor));
+
+        Place saved = persistService.upsertPreservingOrigin(incoming);
+
+        assertEquals(17L, saved.getId());
+        verify(placeRepository, never()).savePlace(any(Place.class));
+        assertFalse(saved.getId().equals(18L));
     }
 
     @Test

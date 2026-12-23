@@ -74,6 +74,30 @@ class EntityResolutionServiceTest {
     }
 
     @Test
+    @DisplayName("Merge keeps a Google id already stored on the survivor")
+    void mergeKeepsSurvivorGoogleId() {
+        Place osm =
+                Place.builder()
+                        .id(1L)
+                        .name("Cafe")
+                        .origin(PlaceOrigin.OSM)
+                        .googlePlaceId("ChIJ-survivor")
+                        .build();
+        Place google =
+                Place.builder()
+                        .id(2L)
+                        .name("Cafe")
+                        .origin(PlaceOrigin.GOOGLE)
+                        .googlePlaceId("ChIJ-absorbed")
+                        .build();
+
+        var merged = service.merge(osm, google, List.of());
+
+        assertEquals("ChIJ-survivor", merged.getSurvivor().getGooglePlaceId());
+        assertEquals("ChIJ-absorbed", merged.getMerged().getGooglePlaceId());
+    }
+
+    @Test
     @DisplayName("Review hides only the incoming place")
     void reviewHidesIncomingOnly() {
         Place published = Place.builder().id(3L).visibility(PlaceVisibility.PUBLISHED).build();
