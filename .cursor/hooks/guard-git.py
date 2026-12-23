@@ -8,7 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-DESTRUCTIVE = ("reset --hard", "clean -fd", "clean -f", "stash drop", "stash pop", "stash clear")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from git_command import destructive, invocations
 
 
 def skipped(root: Path) -> bool:
@@ -32,8 +33,8 @@ def main() -> int:
         return 0
     command = str(data.get("command") or "")
     root = Path(data.get("cwd") or ".").resolve()
-    destructive = any(token in command for token in DESTRUCTIVE)
-    if destructive and skipped(root):
+    blocked = skipped(root) and any(destructive(name, args) for name, args in invocations(command))
+    if blocked:
         json.dump(
             {
                 "permission": "deny",

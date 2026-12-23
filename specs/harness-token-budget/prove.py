@@ -80,7 +80,12 @@ def main() -> int:
         all(not re.search(matcher, command) for matcher in matchers for command in benign),
         str(matchers),
     )
-    check("C013", any(re.search(matcher, "git commit -m x") for matcher in matchers))
+    check(
+        "C013",
+        any(re.search(matcher, "git commit -m x") for matcher in matchers)
+        and any(re.search(matcher, "git -C . commit -m x") for matcher in matchers)
+        and any(re.search(matcher, "git --no-pager push") for matcher in matchers),
+    )
     check("C014", any(re.search(matcher, "git push") for matcher in matchers))
 
     start = subprocess.run(
@@ -102,7 +107,26 @@ def main() -> int:
         capture_output=True,
         check=False,
     )
-    check("C016", json.loads(denied.stdout).get("permission") == "deny")
+    short = subprocess.run(
+        ["python3", str(ROOT / ".cursor/hooks/guard-commit.py")],
+        input=json.dumps({"command": "git commit -n -m x"}),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    mentioned = subprocess.run(
+        ["python3", str(ROOT / ".cursor/hooks/guard-commit.py")],
+        input=json.dumps({"command": 'git commit -m "docs mention --no-verify"'}),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    check(
+        "C016",
+        json.loads(denied.stdout).get("permission") == "deny"
+        and json.loads(short.stdout).get("permission") == "deny"
+        and json.loads(mentioned.stdout).get("permission") == "allow",
+    )
 
     ignored = subprocess.run(
         ["git", "check-ignore", "-q", "docs/obsidian/CURRENT_WORK.md"],

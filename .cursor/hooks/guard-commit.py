@@ -1,10 +1,28 @@
 #!/usr/bin/env python3
-"""Block --no-verify on commit/push. Matcher must not see status/log/diff/branch."""
+"""Block --no-verify and commit -n. Ignore the same text inside a message."""
 
 from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from git_command import commit_skips_hooks, invocations, push_skips_hooks
+
+
+def emit(payload: dict) -> None:
+    json.dump(payload, sys.stdout)
+    sys.stdout.write("\n")
+
+
+def bypasses(command: str) -> bool:
+    for subcommand, args in invocations(command):
+        if subcommand == "commit" and commit_skips_hooks(args):
+            return True
+        if subcommand == "push" and push_skips_hooks(args):
+            return True
+    return False
 
 
 def main() -> int:
@@ -12,29 +30,24 @@ def main() -> int:
     try:
         data = json.loads(raw) if raw.strip() else {}
     except json.JSONDecodeError:
-        json.dump({"permission": "allow"}, sys.stdout)
-        sys.stdout.write("\n")
+        emit({"permission": "allow"})
         return 0
     command = str(data.get("command") or "")
-    if "--no-verify" in command:
-        json.dump(
+    if bypasses(command):
+        emit(
             {
                 "permission": "deny",
                 "agent_message": "Commit/push sem --no-verify. Formato em .cursor/rules/harness-engineering.mdc.",
                 "user_message": "Hook bloqueou --no-verify.",
-            },
-            sys.stdout,
+            }
         )
-        sys.stdout.write("\n")
         return 0
-    json.dump(
+    emit(
         {
             "permission": "allow",
             "agent_message": "Commit: Conventional Commits em .cursor/rules/harness-engineering.mdc. Nao pule hooks.",
-        },
-        sys.stdout,
+        }
     )
-    sys.stdout.write("\n")
     return 0
 
 
