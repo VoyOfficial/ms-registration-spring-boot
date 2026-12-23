@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Round 12 skips own-base matches whose visibility is set and is not `PUBLISHED`, treats null visibility as published, and loads candidate Google links in one `findByPlaceIds` batch. Lean-checks aligned Criteria 9 with C9 and added persist-service proofs. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-23-issue-67-lean-checks-round-12]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Round 14 keeps an unmerged unpublished Google holder on exact lookup, proves V43 on Postgres, and adds V44 to move a chained absorbed `google_place_id` onto the unmerged survivor. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-23-issue-67-lean-checks-round-14]].
 
 ## Blocked
 
