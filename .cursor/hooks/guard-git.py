@@ -34,7 +34,7 @@ def main() -> int:
     command = str(data.get("command") or "")
     root = Path(data.get("cwd") or ".").resolve()
     blocked = False
-    for name, args, repo in invocations(command):
+    for name, args, repo, _override in invocations(command):
         if not destructive(name, args):
             continue
         target = Path(repo) if repo and repo != "SUBST" else root

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from git_command import commit_skips_hooks, hooks_path_overridden, invocations, push_skips_hooks
+from git_command import commit_skips_hooks, invocations, push_skips_hooks
 
 
 def emit(payload: dict) -> None:
@@ -17,15 +17,12 @@ def emit(payload: dict) -> None:
 
 
 def bypasses(command: str) -> bool:
-    saw_write = False
-    for subcommand, args, _repo in invocations(command):
-        if subcommand == "commit" and commit_skips_hooks(args):
+    for subcommand, args, _repo, override in invocations(command):
+        if subcommand == "commit" and (commit_skips_hooks(args) or override):
             return True
-        if subcommand == "push" and push_skips_hooks(args):
+        if subcommand == "push" and (push_skips_hooks(args) or override):
             return True
-        if subcommand in {"commit", "push"}:
-            saw_write = True
-    return saw_write and hooks_path_overridden(command)
+    return False
 
 
 def main() -> int:

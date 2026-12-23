@@ -9,11 +9,11 @@
     "beforeShellExecution": [
       {
         "command": "python3 .cursor/hooks/guard-commit.py",
-        "matcher": "\\bgit(?:\\s+(?:-[cC]\\s+(?:'[^']*'|\"[^\"]*\"|\\S+)|--(?:git-dir|work-tree|namespace|exec-path|config-env|super-prefix)(?:=(?:'[^']*'|\"[^\"]*\"|\\S+)|\\s+(?:'[^']*'|\"[^\"]*\"|\\S+))|--(?:no-pager|paginate|bare|literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs|no-replace-objects|no-optional-locks)|-[pP]))*\\s+(?:commit|push)\\b|(?:python3?|py)\\s+-c\\b"
+        "matcher": "\\bgit\\b[\\s\\S]*\\b(?:commit|push)\\b|(?:python3?|py)(?:\\s+(?!-c\\b)-[^\\s]+)*\\s+-c\\b"
       },
       {
         "command": "python3 .cursor/hooks/guard-git.py",
-        "matcher": "\\bgit(?:\\s+(?:-[cC]\\s+(?:'[^']*'|\"[^\"]*\"|\\S+)|--(?:git-dir|work-tree|namespace|exec-path|config-env|super-prefix)(?:=(?:'[^']*'|\"[^\"]*\"|\\S+)|\\s+(?:'[^']*'|\"[^\"]*\"|\\S+))|--(?:no-pager|paginate|bare|literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs|no-replace-objects|no-optional-locks)|-[pP]))*\\s+(?:checkout|switch|reset|clean|stash|worktree)\\b|(?:python3?|py)\\s+-c\\b"
+        "matcher": "\\bgit\\b[\\s\\S]*\\b(?:checkout|switch|reset|clean|stash|worktree)\\b|(?:python3?|py)(?:\\s+(?!-c\\b)-[^\\s]+)*\\s+-c\\b"
       }
     ],
     "stop": [

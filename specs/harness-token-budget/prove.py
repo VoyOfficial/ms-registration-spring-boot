@@ -227,6 +227,21 @@ def main() -> int:
         and guard("git -c core.hooksPath=/dev/null commit -m x") == "deny"
         and guard("python3 -c 'import os; os.system(\"git commit --no-verify -m x\")'") == "deny"
         and guard("python3 -c \"import subprocess; subprocess.run(['git','commit','--no-verify','-m','x'])\"") == "deny"
+        and guard("python3 -c \"import subprocess; subprocess.run(['git','-c','core.hooksPath=/dev/null','commit','-m','x'])\"") == "deny"
+        and guard("git commit -m\"$(cat msg)\"") == "allow"
+        and guard("git commit --message=\"$(cat msg)\"") == "allow"
+        and guard("git commit -am\"$(cat msg)\"") == "allow"
+        and guard("git push -o\"$(cat opt)\"") == "allow"
+        and guard("git commit -m 'docs mention -c core.hooksPath=/tmp/x'") == "allow"
+        and guard("git -c \"$(printf core.hooksPath=/dev/null)\" commit -m x") == "deny"
+        and guard("git -c $HP commit -m x") == "deny"
+        and guard("GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\" git commit -m x") == "deny"
+        and guard("git --attr-source HEAD commit --no-verify -m x") == "deny"
+        and guard("git -c alias.ci=commit ci --no-verify -m x") == "deny"
+        and guard("perl -e 'system(\"git commit --no-verify -m x\")'") == "deny"
+        and guard("echo 'git commit --no-verify -m x' | bash") == "deny"
+        and guard("python3 -c \"import os; os.system('g'+'it commit --no-verify -m x')\"") == "deny"
+        and guard("git commit -m x") == "allow"
         and merge_hides_unsaved_work(),
     )
 

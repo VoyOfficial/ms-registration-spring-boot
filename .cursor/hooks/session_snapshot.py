@@ -29,23 +29,37 @@ def conversation_key(data: dict) -> str:
 
 
 def snapshot_dir() -> Path:
-    if SNAPSHOT_DIR.is_symlink():
-        raise OSError("snapshot directory is a symlink")
-    SNAPSHOT_DIR.mkdir(mode=0o700, exist_ok=True)
-    info = SNAPSHOT_DIR.stat()
-    if not stat.S_ISDIR(info.st_mode):
-        raise OSError("snapshot directory is not private")
-    if hasattr(os, "getuid") and info.st_uid != os.getuid():
-        raise OSError("snapshot directory is not private")
-    if os.name != "nt":
-        os.chmod(SNAPSHOT_DIR, 0o700)
-    for child in SNAPSHOT_DIR.iterdir():
-        if child.is_symlink() or not child.is_file():
-            continue
-        if hasattr(os, "getuid") and child.stat().st_uid != os.getuid():
-            continue
-        if os.name != "nt":
-            os.chmod(child, 0o600)
+    try:
+        os.mkdir(SNAPSHOT_DIR, 0o700)
+    except FileExistsError:
+        pass
+    if os.name == "nt":
+        if SNAPSHOT_DIR.is_symlink() or not SNAPSHOT_DIR.is_dir():
+            raise OSError("snapshot directory is not private")
+        return SNAPSHOT_DIR
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(SNAPSHOT_DIR, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISDIR(info.st_mode):
+            raise OSError("snapshot directory is not private")
+        if hasattr(os, "getuid") and info.st_uid != os.getuid():
+            raise OSError("snapshot directory is not private")
+        os.fchmod(fd, 0o700)
+        for name in os.listdir(fd):
+            child = SNAPSHOT_DIR / name
+            if child.is_symlink() or not child.is_file():
+                continue
+            child_fd = os.open(child, os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                child_info = os.fstat(child_fd)
+                if hasattr(os, "getuid") and child_info.st_uid != os.getuid():
+                    continue
+                os.fchmod(child_fd, 0o600)
+            finally:
+                os.close(child_fd)
+    finally:
+        os.close(fd)
     return SNAPSHOT_DIR
 
 
