@@ -39,6 +39,13 @@ O agente pagava playbook, graphify e Spec Kit em todo turno. O glob de Java aind
 - `specs/harness-token-budget/prove.py`, `specs/harness-token-budget-r2/prove.py`
 - `docs/obsidian/CURRENT_WORK.md`
 
+## Review
+
+- Guardas de commit leem flags, nao o texto da mensagem. `commit -n` e `-nm` tambem bloqueiam.
+- Matchers aceitam opcoes globais do git (`-C`, `-c`, `--no-pager`).
+- `git clean` com `-f` em qualquer forma e destrutivo quando ha skip-worktree.
+- Session save compara o snapshot do startup. Turno so de leitura fica em silencio. Commit posterior nao esconde spec sem sessao.
+
 ## Proximos passos
 
 - Verify independente numa sessao que nao implementou este harness.
