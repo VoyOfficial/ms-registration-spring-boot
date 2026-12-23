@@ -46,15 +46,7 @@ class OpenDataIngestionServiceTest {
         MemoryPlaces memory = new MemoryPlaces();
         OpenDataIngestionService service = new OpenDataIngestionService(memory, memory.links());
         GeoPolygon polygon = br.voy.testsupport.GeoJsonPolygons.parse(SQUARE);
-        OpenPlaceRecord osm =
-                OpenPlaceRecord.builder()
-                        .externalId("node/1")
-                        .name("Cafe")
-                        .latitude(-28.5)
-                        .longitude(-49.5)
-                        .category("cafe")
-                        .source(PlaceSource.OSM)
-                        .build();
+        OpenPlaceRecord osm = osmRecord("node/1", "Cafe");
         OpenPlaceRecord cadastur =
                 osm.toBuilder()
                         .externalId("cad-1")
@@ -78,15 +70,7 @@ class OpenDataIngestionServiceTest {
         MemoryPlaces memory = new MemoryPlaces();
         OpenDataIngestionService service = new OpenDataIngestionService(memory, memory.links());
         GeoPolygon polygon = br.voy.testsupport.GeoJsonPolygons.parse(SQUARE);
-        OpenPlaceRecord osm =
-                OpenPlaceRecord.builder()
-                        .externalId("node/local")
-                        .name("Cafe")
-                        .latitude(-28.5)
-                        .longitude(-49.5)
-                        .category("cafe")
-                        .source(PlaceSource.OSM)
-                        .build();
+        OpenPlaceRecord osm = osmRecord("node/local", "Cafe");
         service.ingest(List.of(osm), polygon, 3);
         Place curated = memory.places.get(1L).toBuilder().local(true).build();
         memory.places.put(1L, curated);
@@ -178,6 +162,17 @@ class OpenDataIngestionServiceTest {
         service.syncAll(PlaceSource.CADASTUR);
 
         verify(cadasturSource, times(1)).readAll();
+    }
+
+    private static OpenPlaceRecord osmRecord(String externalId, String name) {
+        return OpenPlaceRecord.builder()
+                .externalId(externalId)
+                .name(name)
+                .latitude(-28.5)
+                .longitude(-49.5)
+                .category("cafe")
+                .source(PlaceSource.OSM)
+                .build();
     }
 
     private static final class MemoryPlaces extends MapPlaceRepository {

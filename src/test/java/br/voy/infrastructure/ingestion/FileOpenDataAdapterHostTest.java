@@ -39,14 +39,7 @@ class FileOpenDataAdapterHostTest {
         var blocked =
                 com.sun.net.httpserver.HttpServer.create(
                         new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-        blocked.createContext(
-                "/places.json",
-                exchange -> {
-                    byte[] body = "[]".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                    exchange.sendResponseHeaders(200, body.length);
-                    exchange.getResponseBody().write(body);
-                    exchange.close();
-                });
+        blocked.createContext("/places.json", FileOpenDataAdapterHostTest::writeEmptyJson);
         allowed.createContext(
                 "/places.json",
                 exchange -> {
@@ -87,10 +80,7 @@ class FileOpenDataAdapterHostTest {
                     } catch (InterruptedException ex) {
                         Thread.currentThread().interrupt();
                     }
-                    byte[] body = "[]".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                    exchange.sendResponseHeaders(200, body.length);
-                    exchange.getResponseBody().write(body);
-                    exchange.close();
+                    writeEmptyJson(exchange);
                 });
         slow.start();
         try {
@@ -104,5 +94,13 @@ class FileOpenDataAdapterHostTest {
         } finally {
             slow.stop(0);
         }
+    }
+
+    private static void writeEmptyJson(com.sun.net.httpserver.HttpExchange exchange)
+            throws java.io.IOException {
+        byte[] body = "[]".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(200, body.length);
+        exchange.getResponseBody().write(body);
+        exchange.close();
     }
 }

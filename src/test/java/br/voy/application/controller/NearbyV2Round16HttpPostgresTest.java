@@ -41,35 +41,10 @@ class NearbyV2Round16HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 "Avenida das Hortensias numero 12345 bairro Planalto Gramado Rio Grande do Sul Brasil 95670000 complemento fundos";
         String clippedAddress = longAddress.substring(0, 100);
         insertPlace("Open Clip Neighbor", -29.221, -50.721, true, false, 0.8);
-        Long openOsm =
-                jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place "
-                                + "(name, address, latitude, longitude, origin, visibility, destination_id) "
-                                + "VALUES (?, ?, -29.221, -50.721, 'OSM', 'PUBLISHED', "
-                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
-                        Long.class,
-                        clippedName,
-                        clippedAddress);
+        Long openOsm = insertClippedOsm(clippedName, clippedAddress, -29.221, -50.721);
         stampCoverage();
-        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
-                .thenReturn(
-                        new NearbyPlaces(
-                                List.of(
-                                        Place.builder()
-                                                .name(longName)
-                                                .address(longAddress)
-                                                .googlePlaceId("ChIJ-open-clip")
-                                                .latitude(-29.221)
-                                                .longitude(-50.721)
-                                                .visibility(PlaceVisibility.PUBLISHED)
-                                                .build()),
-                                null));
-        mockMvc.perform(
-                        get("/v1/places/discover")
-                                .param("latitude", "-29.221")
-                                .param("longitude", "-50.721")
-                                .param("radius", "800"))
-                .andExpect(status().isOk());
+        stubGoogleHit(longName, longAddress, "ChIJ-open-clip", -29.221, -50.721, false);
+        discover(-29.221, -50.721);
         assertEquals(
                 "ChIJ-open-clip",
                 jdbcTemplate.queryForObject(
@@ -84,35 +59,9 @@ class NearbyV2Round16HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         openOsm));
 
         insertPlace("Closed Clip Neighbor", -29.231, -50.731, true, false, 0.8);
-        Long closedOsm =
-                jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place "
-                                + "(name, address, latitude, longitude, origin, visibility, destination_id) "
-                                + "VALUES (?, ?, -29.231, -50.731, 'OSM', 'PUBLISHED', "
-                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
-                        Long.class,
-                        clippedName,
-                        clippedAddress);
-        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
-                .thenReturn(
-                        new NearbyPlaces(
-                                List.of(
-                                        Place.builder()
-                                                .name(longName)
-                                                .address(longAddress)
-                                                .googlePlaceId("ChIJ-closed-clip")
-                                                .latitude(-29.231)
-                                                .longitude(-50.731)
-                                                .permanentlyClosed(true)
-                                                .visibility(PlaceVisibility.PUBLISHED)
-                                                .build()),
-                                null));
-        mockMvc.perform(
-                        get("/v1/places/discover")
-                                .param("latitude", "-29.231")
-                                .param("longitude", "-50.731")
-                                .param("radius", "800"))
-                .andExpect(status().isOk());
+        Long closedOsm = insertClippedOsm(clippedName, clippedAddress, -29.231, -50.731);
+        stubGoogleHit(longName, longAddress, "ChIJ-closed-clip", -29.231, -50.731, true);
+        discover(-29.231, -50.731);
         assertEquals(
                 Boolean.TRUE,
                 jdbcTemplate.queryForObject(
@@ -135,25 +84,8 @@ class NearbyV2Round16HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 "Rua Coberta 9999 centro historico Gramado Rio Grande do Sul Brasil CEP 95670000 loja 12 fundos bloco B";
         insertPlace("Clip Persist Neighbor", -29.241, -50.741, true, false, 0.8);
         stampCoverage();
-        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
-                .thenReturn(
-                        new NearbyPlaces(
-                                List.of(
-                                        Place.builder()
-                                                .name(longName)
-                                                .address(longAddress)
-                                                .googlePlaceId("ChIJ-new-clip")
-                                                .latitude(-29.241)
-                                                .longitude(-50.741)
-                                                .visibility(PlaceVisibility.PUBLISHED)
-                                                .build()),
-                                null));
-        mockMvc.perform(
-                        get("/v1/places/discover")
-                                .param("latitude", "-29.241")
-                                .param("longitude", "-50.741")
-                                .param("radius", "800"))
-                .andExpect(status().isOk());
+        stubGoogleHit(longName, longAddress, "ChIJ-new-clip", -29.241, -50.741, false);
+        discover(-29.241, -50.741);
         assertEquals(
                 longName.substring(0, 50),
                 jdbcTemplate.queryForObject(
@@ -164,5 +96,45 @@ class NearbyV2Round16HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 jdbcTemplate.queryForObject(
                         "SELECT address FROM registration.place WHERE google_place_id = 'ChIJ-new-clip'",
                         String.class));
+    }
+
+    private Long insertClippedOsm(String name, String address, double lat, double lon) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO registration.place "
+                        + "(name, address, latitude, longitude, origin, visibility, destination_id) "
+                        + "VALUES (?, ?, ?, ?, 'OSM', 'PUBLISHED', "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                Long.class,
+                name,
+                address,
+                lat,
+                lon);
+    }
+
+    private void stubGoogleHit(
+            String name, String address, String googleId, double lat, double lon, boolean closed) {
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name(name)
+                                                .address(address)
+                                                .googlePlaceId(googleId)
+                                                .latitude(lat)
+                                                .longitude(lon)
+                                                .permanentlyClosed(closed)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+    }
+
+    private void discover(double lat, double lon) throws Exception {
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", Double.toString(lat))
+                                .param("longitude", Double.toString(lon))
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
     }
 }

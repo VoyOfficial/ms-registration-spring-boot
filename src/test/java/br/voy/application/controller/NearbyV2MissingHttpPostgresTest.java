@@ -53,25 +53,17 @@ class NearbyV2MissingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 () ->
                         openDataIngestionService.syncSource(
                                 "missing-destination-round16", PlaceSource.OSM));
+        expectDiscoverNotFound(new PlaceMissingException(), "Place was not found");
+        expectDiscoverNotFound(new DestinationMissingException(), "Destination was not found");
+    }
 
-        doThrow(new PlaceMissingException())
-                .when(discoverPlacesUseCase)
-                .discover(any(), any(), any(), anyString());
+    private void expectDiscoverNotFound(RuntimeException failure, String message) throws Exception {
+        doThrow(failure).when(discoverPlacesUseCase).discover(any(), any(), any(), anyString());
         mockMvc.perform(
                         get("/v1/places/discover")
                                 .param("latitude", "-29.378")
                                 .param("longitude", "-50.875"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Place was not found"));
-
-        doThrow(new DestinationMissingException())
-                .when(discoverPlacesUseCase)
-                .discover(any(), any(), any(), anyString());
-        mockMvc.perform(
-                        get("/v1/places/discover")
-                                .param("latitude", "-29.378")
-                                .param("longitude", "-50.875"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Destination was not found"));
+                .andExpect(jsonPath("$.message").value(message));
     }
 }
