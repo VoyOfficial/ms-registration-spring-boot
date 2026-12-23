@@ -53,6 +53,7 @@ O agente pagava playbook, graphify e Spec Kit em todo turno. O glob de Java aind
 - Aspas escapadas nao escondem `$(...)`. `eval` com argumento citado e outro argumento ainda ve `git commit --no-verify`. Fix em `b2e6234`.
 - Startup nao cai no Windows se `os.getuid` faltar. Substituicao em posicao de flag, `core.hooksPath` e `python3 -c` nao pulam o guard. Fix em `52e60df`.
 - Cauda do playbook lida: sem Kiro, sem `verification.md` do autor. Formato de commit e convencoes deixam de apontar para `AGENTS.md` e `docs/memory/`, que nao guardam essa politica.
+- Guard de commit le `core.hooksPath` nas opcoes do git, nao no texto da mensagem. Substituicao colada em `-m` ou `--message=` nao e tratada como bypass. Matcher aceita `python3 -u -c` e global fora da lista curta. Snapshot abre o diretorio com `O_NOFOLLOW`.
 
 ## Proximos passos
 
