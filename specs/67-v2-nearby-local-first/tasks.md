@@ -91,6 +91,13 @@
 - [x] T048 Prove the negative Postgres cases for skip, closest, tie, and stored Google id
 - [x] T049 Align plan/checks/tasks with the round 11 proofs
 
+## Phase 13: Round 12 unpublished own-base match and batched Google links
+
+- [x] T050 Skip own-base matches whose visibility is set and is not `PUBLISHED`, including `PENDING_REVIEW`; treat null visibility as published
+- [x] T051 Load candidate Google links in one `findByPlaceIds` batch
+- [x] T052 Prove a published twin is chosen over a closer `PENDING_REVIEW` twin, and that a null-visibility own-base row still matches
+- [x] T053 Align plan/checks/tasks with the round 12 proofs
+
 ## Dependencies
 
 - Phase 2 after Phase 1
@@ -102,6 +109,7 @@
 - Round 9 after round 8
 - Round 10 after round 9
 - Round 11 after round 10
+- Round 12 after round 11
 
 ## Parallel opportunities
 
