@@ -29,6 +29,10 @@ COMMIT_WITH_VALUE = {
     "--reedit-message",
     "-t",
     "--template",
+    "-S",
+    "--gpg-sign",
+    "-u",
+    "--untracked-files",
     "--author",
     "--date",
     "--cleanup",
@@ -200,14 +204,25 @@ def tokens(command: str) -> list[str]:
         return command.split()
 
 
-def invocations(command: str) -> list[tuple[str, list[str], str | None, bool]]:
+def invocations(command: str, inherited_override: bool = False) -> list[tuple[str, list[str], str | None, bool]]:
     found: list[tuple[str, list[str], str | None, bool]] = []
     for statement in split_statements(command):
         for inner in substitutions(statement):
-            found.extend(invocations(inner))
-        found.extend(invocations_from_tokens(tokens(statement)))
+            found.extend(invocations(inner, inherited_override))
+        found.extend(invocations_from_tokens(tokens(statement), inherited_override))
         found.extend(piped_shell_commands(statement))
     return found
+
+
+def mark_override(
+    found: list[tuple[str, list[str], str | None, bool]], override: bool
+) -> list[tuple[str, list[str], str | None, bool]]:
+    if not override:
+        return found
+    return [
+        (subcommand, args, repo, flag or subcommand in {"commit", "push"})
+        for subcommand, args, repo, flag in found
+    ]
 
 
 def piped_shell_commands(statement: str) -> list[tuple[str, list[str], str | None, bool]]:
@@ -231,11 +246,13 @@ def env_overrides_hooks(token: str) -> bool:
     return False
 
 
-def invocations_from_tokens(parts: list[str]) -> list[tuple[str, list[str], str | None, bool]]:
+def invocations_from_tokens(
+    parts: list[str], inherited_override: bool = False
+) -> list[tuple[str, list[str], str | None, bool]]:
     found: list[tuple[str, list[str], str | None, bool]] = []
     index = 0
     pending_override = False
-    exported_override = False
+    exported_override = inherited_override
     while index < len(parts):
         token = parts[index]
         base = token.rsplit("/", 1)[-1]
@@ -251,8 +268,9 @@ def invocations_from_tokens(parts: list[str]) -> list[tuple[str, list[str], str 
             pending_override = True
             index += 1
             continue
+        carried = pending_override or exported_override
         if base in SHELLS and index + 2 < len(parts) and parts[index + 1] in {"-c", "-lc"}:
-            found.extend(invocations(parts[index + 2]))
+            found.extend(mark_override(invocations(parts[index + 2], carried), carried))
             pending_override = False
             index += 3
             continue
@@ -260,24 +278,31 @@ def invocations_from_tokens(parts: list[str]) -> list[tuple[str, list[str], str 
         if script_flag and script_flag in parts[index + 1 : index + 6]:
             flag = parts.index(script_flag, index + 1)
             if flag + 1 < len(parts):
-                found.extend(embedded_commands(parts[flag + 1]))
+                found.extend(mark_override(embedded_commands(parts[flag + 1]), carried))
                 pending_override = False
                 index = flag + 2
                 continue
         if base == "eval" and index + 1 < len(parts):
             rest = parts[index + 1 :]
+            nested: list[tuple[str, list[str], str | None, bool]] = []
             for item in rest:
                 if any(mark in item for mark in (" ", "\t", "\n", ";", "|", "&")):
-                    found.extend(invocations(item))
+                    nested.extend(invocations(item, carried))
             if len(rest) == 1:
-                found.extend(invocations(rest[0]))
+                nested.extend(invocations(rest[0], carried))
             else:
-                found.extend(invocations_from_tokens(rest))
+                nested.extend(invocations_from_tokens(rest, carried))
+            found.extend(mark_override(nested, carried))
             break
         if token == "git" or token.endswith("/git"):
             subcommand, args, repo, override, index = _subcommand(parts, index + 1)
-            if subcommand:
-                found.append((subcommand, args, repo, override or pending_override or exported_override))
+            if subcommand and subcommand.startswith("!"):
+                shell = subcommand[1:]
+                if args:
+                    shell = shell + " " + " ".join(shlex.quote(arg) for arg in args)
+                found.extend(mark_override(invocations(shell, carried or override), carried or override))
+            elif subcommand:
+                found.append((subcommand, args, repo, override or carried))
             pending_override = False
             continue
         if "=" in token and not token.startswith("-"):
@@ -317,7 +342,7 @@ def _subcommand(parts: list[str], index: int) -> tuple[str | None, list[str], st
             override = True
         alias = alias_definition(value or "")
         if alias:
-            aliases[alias[0]] = alias[1]
+            aliases[alias[0].lower()] = alias[1]
 
     while index < len(parts) and parts[index] not in OPERATORS:
         token = parts[index]
@@ -354,11 +379,11 @@ def _subcommand(parts: list[str], index: int) -> tuple[str | None, list[str], st
             args.append(parts[cursor])
             cursor += 1
         subcommand = token
-        if subcommand in aliases:
+        if subcommand.lower() in aliases:
             try:
-                expanded = shlex.split(aliases[subcommand])
+                expanded = shlex.split(aliases[subcommand.lower()])
             except ValueError:
-                expanded = aliases[subcommand].split()
+                expanded = aliases[subcommand.lower()].split()
             if expanded:
                 subcommand = expanded[0]
                 args = expanded[1:] + args
@@ -391,7 +416,14 @@ def embedded_commands(script: str) -> list[tuple[str, list[str], str | None, boo
 def attached_value(arg: str, short_chars: set[str]) -> bool:
     if not arg.startswith("-") or arg.startswith("--") or arg == "-":
         return False
-    return any(char in short_chars for char in arg[1:])
+    cluster = arg[1:]
+    marker = cluster.find("SUBST")
+    for offset, char in enumerate(cluster):
+        if marker >= 0 and offset >= marker:
+            return False
+        if char in short_chars:
+            return True
+    return marker < 0 and any(char in short_chars for char in cluster)
 
 
 def flag_substitution(args: list[str], value_options: set[str], short_chars: set[str] | None = None) -> bool:
@@ -477,9 +509,27 @@ def clean_is_forced(args: list[str]) -> bool:
 
 def destructive(subcommand: str, args: list[str]) -> bool:
     if subcommand == "reset":
-        if "--hard" in args or any(arg.startswith("-") and "SUBST" in arg for arg in args):
+        if "--hard" in args:
             return True
-        return bool(args) and args[0] == "SUBST" and args[0] not in RESET_MODES
+        mode_seen = False
+        revision_seen = False
+        for arg in args:
+            if arg == "--":
+                return False
+            if arg in RESET_MODES:
+                mode_seen = True
+                continue
+            if arg.startswith("-"):
+                if "SUBST" in arg:
+                    return True
+                continue
+            if arg == "SUBST":
+                if revision_seen or not mode_seen:
+                    return True
+                revision_seen = True
+                continue
+            revision_seen = True
+        return False
     if subcommand == "clean":
         if clean_is_forced(args):
             return True

@@ -242,6 +242,12 @@ def main() -> int:
         and guard("echo 'git commit --no-verify -m x' | bash") == "deny"
         and guard("python3 -c \"import os; os.system('g'+'it commit --no-verify -m x')\"") == "deny"
         and guard("git commit -m x") == "allow"
+        and guard("git commit -$(printf n) -m x") == "deny"
+        and guard("git commit -q$(printf n) -m x") == "deny"
+        and guard("git -c alias.CI=commit ci --no-verify -m x") == "deny"
+        and guard("git -c alias.ci='!git commit --no-verify -m x' ci") == "deny"
+        and guard("export GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\"; bash -c 'git commit -m x'") == "deny"
+        and guard("GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\" bash -c 'git commit -m x'") == "deny"
         and merge_hides_unsaved_work(),
     )
 
