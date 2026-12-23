@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Round 8 moved Tripadvisor to Terra (`X-API-Key`), split the V2 Google fallback context, bounded the 5 s fallback budget, and added V42 unique `place_photos`. Lean-checks aligned plan/checks/tasks and closed the remaining proof gaps. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-21-issue-67-lean-checks-round-8]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Round 9 fetches last-resort photos only for current-page rows after sort and pagination, clears LocalScore when persistable signals disappear, writes Google's current closed status on upsert and revalidation, and rounds only the normalized LocalScore. The 450 peak cap stays unchanged. Lean-checks aligned plan/checks/tasks and closed the remaining proof gaps. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-23-issue-67-lean-checks-round-9]].
 
 ## Blocked
 
