@@ -558,6 +558,85 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         "SELECT google_place_id FROM registration.place WHERE id = ?",
                         String.class,
                         osmId));
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-new-closed-link'",
+                        Integer.class));
+    }
+
+    @Test
+    @DisplayName(
+            "A closed fallback hit leaves an own-base row whose Google source link points elsewhere")
+    void closedFallbackKeepsDifferentGoogleSourceLink() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Other Link", -29.504, -51.004, true, false, 0.7);
+        Long osmId = insertPlace("Linked Source Cafe", -29.504, -51.004, false, false, 0.4);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place_source_link (place_id, source, external_id) VALUES (?, 'GOOGLE', 'ChIJ-source-already')",
+                osmId);
+        stubClosedHit("Linked Source Cafe", "ChIJ-new-closed-source", -29.504, -51.004);
+
+        discoverAt(-29.504, -51.004);
+
+        assertClosed(osmId, false);
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-new-closed-source'",
+                        Integer.class));
+        assertEquals(
+                "ChIJ-source-already",
+                jdbcTemplate.queryForObject(
+                        "SELECT external_id FROM registration.place_source_link WHERE place_id = ? AND source = 'GOOGLE'",
+                        String.class,
+                        osmId));
+    }
+
+    @Test
+    @DisplayName("A closed fallback hit with equal distance closes the lower own-base id")
+    void closedFallbackTieBreaksToLowerId() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Tie", -29.505, -51.005, true, false, 0.7);
+        Long lower = insertPlace("Tie Cafe", -29.505, -51.005, false, false, 0.4);
+        Long higher = insertPlace("Tie Cafe", -29.505, -51.005, false, false, 0.4);
+        stubClosedHit("Tie Cafe", "ChIJ-tie-cafe", -29.505, -51.005);
+
+        discoverAt(-29.505, -51.005);
+
+        assertTrue(lower < higher);
+        assertClosed(lower, true);
+        assertClosed(higher, false);
+    }
+
+    @Test
+    @DisplayName(
+            "An open fallback hit does not replace a stored Google id on a same-name own-base row")
+    void openFallbackKeepsStoredGoogleId() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Open Keep", -29.506, -51.006, true, false, 0.7);
+        Long osmId = insertPlace("Keep Cafe", -29.506, -51.006, false, false, 0.4);
+        jdbcTemplate.update(
+                "UPDATE registration.place SET google_place_id = 'ChIJ-kept-open' WHERE id = ?",
+                osmId);
+        stubGooglePlace("Keep Cafe", "ChIJ-other-open", -29.506, -51.006);
+
+        discoverAt(-29.506, -51.006);
+
+        assertEquals(
+                "ChIJ-kept-open",
+                jdbcTemplate.queryForObject(
+                        "SELECT google_place_id FROM registration.place WHERE id = ?",
+                        String.class,
+                        osmId));
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-other-open'",
+                        Integer.class));
     }
 
     @Test

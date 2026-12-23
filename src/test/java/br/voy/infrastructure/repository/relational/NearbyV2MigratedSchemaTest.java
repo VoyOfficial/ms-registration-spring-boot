@@ -397,6 +397,36 @@ class NearbyV2MigratedSchemaTest {
     }
 
     @Test
+    @DisplayName("Upsert keeps a stored Google id when the incoming id is different")
+    void upsertKeepsStoredGooglePlaceId() {
+        Long id =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, google_place_id, origin, visibility) "
+                                + "VALUES ('Keep Google Id', 'Rua', -29.37, -50.87, 'ChIJ-stored-keep', 'OSM', 'PUBLISHED') RETURNING id",
+                        Long.class);
+        placePersistService.upsertPreservingOrigin(
+                Place.builder()
+                        .id(id)
+                        .googlePlaceId("ChIJ-incoming-other")
+                        .name("Keep Google Id")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .origin(PlaceOrigin.OSM)
+                        .build());
+        assertEquals(
+                "ChIJ-stored-keep",
+                jdbcTemplate.queryForObject(
+                        "SELECT google_place_id FROM registration.place WHERE id = ?",
+                        String.class,
+                        id));
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-incoming-other'",
+                        Integer.class));
+    }
+
+    @Test
     @DisplayName("Recompute clears a stale LocalScore when every persistable signal is gone")
     void recomputeClearsStaleScore() {
         jdbcTemplate.update("DELETE FROM registration.tourist_hotspot");
