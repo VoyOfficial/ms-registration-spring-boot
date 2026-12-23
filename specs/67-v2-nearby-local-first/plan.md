@@ -326,6 +326,7 @@ Funcionalidade: Cálculo do LocalScore com seis sinais
     Quando o LocalScoreRecomputeJob roda
     Então hidden e value não usam rating, volume de avaliações, preço nem fotos do Google
     E local_score é nulo para lugar sem nenhum sinal de fonte persistível
+    E o recálculo limpa um local_score antigo quando todos os sinais persistíveis somem
 
 Funcionalidade: Exclusões duras em todas as listas
   Esquema do Cenário: Lista aplica as mesmas exclusões
@@ -462,7 +463,7 @@ Funcionalidade: TTL de 30 dias e revalidação mensal sem deleção
     Quando o GoogleRevalidationJob roda
     Então ele busca detalhes pelo vínculo GOOGLE (respeitando a quota do destino)
     E atualiza só os campos do Google e google_synced_at / google_expires_at (+30 dias)
-    E grava permanently_closed quando o Google marca CLOSED_PERMANENTLY
+    E grava o permanently_closed atual do Google, inclusive reabrindo um lugar que voltou a OPERATIONAL
     E origin e vínculos não mudam
     E se a chamada falhar, o lugar continua como está e entra na próxima execução
 
@@ -483,7 +484,7 @@ Funcionalidade: TTL de 30 dias e revalidação mensal sem deleção
 - Google V2 fallback usa um `GeoApiContext` próprio (connect 2 s, read 3 s, 0 retries). A V1 permanece em 5 s / 10 s / 1 retry.
 - O orçamento inteiro do fallback é `voy.places.fallback.timeout-ms` (default 5000), cobrindo Google, persistência, foto da primeira página e nota Tripadvisor. O pool Google do fallback tem 8 threads.
 - Resultado de último recurso busca a foto de lista só das linhas que entram na página atual, depois da ordenação e da paginação, dentro do orçamento restante.
-- Upsert preenche `principal_photo` e `google_types` quando a linha atual está vazia. A revalidação grava o `permanently_closed` atual do Google, inclusive para reabrir.
+- Upsert preenche `principal_photo` e `google_types` quando a linha atual está vazia. Upsert e revalidação gravam o `permanently_closed` atual do Google, inclusive para reabrir.
 - O recálculo de LocalScore limpa o score quando o lugar perde todos os sinais persistíveis.
 - `GooglePlacesAdapterMock` implementa `getNearbyPlacesWithoutPhotos` e `fetchListPhoto`.
 - `application`: `PlaceController` (`GET /discover`, flag `voy.places.v2.nearby-enabled` para `GET /v1/places`), campos aditivos em `PlaceResponse`, OpenAPI.
@@ -645,10 +646,10 @@ Funcionalidade: is_chain na ingestão
 3. `is_local` é campo dedicado em `place`; só vira `true` por prova de curador (first-party fora do MVP).
 4. OSM, FSQ OS e Cadastur viram linhas reais em `place` (nome, lat/lon, category, origem); adapters de borda convertem arquivos nativos para o JSON simplificado; nenhum job de lote chama Google, Tripadvisor ou Foursquare pago; ingestão idempotente.
 5. Dedup: score ≥ 0,85 funde; 0,65 ≤ score < 0,85 entra na fila e fica oculto da API pública; < 0,65 mantém separado; enriquecimento do Google nunca cria linha duplicada e preserva a origem.
-6. LocalScore usa os seis sinais com pesos 0,30/0,25/0,15/0,10/0,10/0,10; `localShare` e `saves` valem 0 no MVP; nenhum sinal persistido deriva de dado do Google/Tripadvisor; `is_chain` entra em `hidden`/`value` e é preenchido só na ingestão (OSM `brand`/`brand:wikidata` ou FSQ OS `chains`; Cadastur sempre false; curadoria nunca grava).
+6. LocalScore usa os seis sinais com pesos 0,30/0,25/0,15/0,10/0,10/0,10; `localShare` e `saves` valem 0 no MVP; o score bruto não é arredondado antes da normalização e só o valor normalizado é arredondado; o recálculo limpa `local_score` quando todos os sinais persistíveis somem; nenhum sinal persistido deriva de dado do Google/Tripadvisor; `is_chain` entra em `hidden`/`value` e é preenchido só na ingestão (OSM `brand`/`brand:wikidata` ou FSQ OS `chains`; Cadastur sempre false; curadoria nunca grava).
 7. Distância é filtro duro (raio real rechecado); ordem: locais por LocalScore → demais → "em observação" por hotspot/distância; exclusões duras valem em `/v1/places`, `/discover` e `/recommendations`; zonas `OSM_DERIVED` nascem do clustering OSM (attraction/viewpoint/museum/theme_park, single-link 300 m) sem lista manual nem seed.
-8. TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar e grava `permanently_closed` quando o Google marca o lugar como fechado.
-9. Página incompleta dispara o Google (primeiro) e o Tripadvisor Terra (só nota, header `X-API-Key`, `terra.tripadvisor.com/api/locations/{id}?version=1`, e só com Location ID mapeado); o fallback V2 usa contexto Google 2 s / 3 s / 0 retries e o orçamento inteiro de 5 s; a V1 permanece 5 s / 10 s / 1 retry; falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras, busca a foto da primeira página e é persistido com expiração.
+8. TTL de 30 dias em todos os campos do Google; expirado continua sendo servido; `GoogleRevalidationJob` mensal atualiza sem apagar; revalidação e upsert gravam o `permanently_closed` atual do Google, inclusive reabrindo.
+9. Página incompleta dispara o Google (primeiro) e o Tripadvisor Terra (só nota, header `X-API-Key`, `terra.tripadvisor.com/api/locations/{id}?version=1`, e só com Location ID mapeado); o fallback V2 usa contexto Google 2 s / 3 s / 0 retries e o orçamento inteiro de 5 s; a V1 permanece 5 s / 10 s / 1 retry; falha/timeout/quota ⇒ 200 com resultados do banco; resultado de último recurso é transparente, passa pelas exclusões duras, busca a foto só das linhas da página atual depois da ordenação e da paginação, e é persistido com expiração.
 10. Quota por destino em tabela: Gramado/Canela 150/dia, pico 2,5×–3× (375–450), consumo atômico; destino sem quota não chama o Google.
 11. Curador exige login (401/403); curadores nascem pelo endpoint de admin, sem seed; curadoria registrada em `place_curation`; curador pode corrigir o mapeamento Tripadvisor.
 12. Raio padrão da V2 = 10 km; buffer de 3 km no polígono do destino; a V1 mantém 5 km e sua paginação.

@@ -67,6 +67,14 @@
 - [x] T033 Implement mock `getNearbyPlacesWithoutPhotos` and `fetchListPhoto`
 - [x] T034 Align plan/checks/tasks with Terra, V42 and the round 8 proofs
 
+## Phase 10: Round 9 page photos, reopen and score clear
+
+- [x] T035 Fetch last-resort list photos only for current-page rows after sort and pagination
+- [x] T036 Clear LocalScore on recompute when persistable signals disappear
+- [x] T037 Write Google's current closed status on revalidation and upsert so places can reopen
+- [x] T038 Round only the final normalized LocalScore and keep the 450 peak cap
+- [x] T039 Align plan/checks/tasks with the round 9 proofs
+
 ## Dependencies
 
 - Phase 2 after Phase 1
@@ -75,6 +83,7 @@
 - US5 depends on US3 adapters emitting chain
 - Polish after all stories
 - Round 8 after polish
+- Round 9 after round 8
 
 ## Parallel opportunities
 
