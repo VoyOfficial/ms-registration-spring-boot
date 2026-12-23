@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Round 9 fetches last-resort photos only for current-page rows after sort and pagination, clears LocalScore when persistable signals disappear, writes Google's current closed status on upsert and revalidation, and rounds only the normalized LocalScore. The 450 peak cap stays unchanged. Lean-checks aligned plan/checks/tasks and closed the remaining proof gaps. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-23-issue-67-lean-checks-round-9]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Round 10 keeps a stored closed flag when Google omits the status, reopens only on OPERATIONAL or an explicit open, and closes a matching open row when fallback returns a closed hit, including own-base name and coordinate matches. Brand-new closed hits stay unpersisted. The 450 peak cap and the page-photo budget stay unchanged. Lean-checks aligned plan/checks/tasks and closed the remaining proof gaps. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-23-issue-67-lean-checks-round-10]].
 
 ## Blocked
 

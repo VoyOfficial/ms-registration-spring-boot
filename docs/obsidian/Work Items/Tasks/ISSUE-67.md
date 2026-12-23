@@ -25,6 +25,7 @@ Na V2, a lista de próximos lê a base própria. O Google entra só como último
 - [[2026-12-21-issue-67-lean-checks-coverage-seal]]
 - [[2026-12-21-issue-67-lean-checks-round-8]]
 - [[2026-12-23-issue-67-lean-checks-round-9]]
+- [[2026-12-23-issue-67-lean-checks-round-10]]
 
 ## Relacionado
 
