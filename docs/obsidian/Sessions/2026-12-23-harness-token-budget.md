@@ -47,6 +47,8 @@ O agente pagava playbook, graphify e Spec Kit em todo turno. O glob de Java aind
 - Session save compara o snapshot do startup. Turno so de leitura fica em silencio. Commit posterior nao esconde spec sem sessao.
 - O parser trata newline, `$(...)`, `bash -c` e `git -C`. `-uno` e `-S` com id nao sao lidos como `-n`.
 - Snapshot fica por `conversation_id`. Edicao extra em arquivo ja sujo muda o fingerprint. Merge lista arquivos contra o primeiro pai. Commit com sessao nao pede save de novo.
+- Newline dentro de aspas nao corta o commit. `$(...)` respeita aspas e o guard tambem le o comando de dentro. `eval` com varios argumentos usa os tokens ja separados.
+- Save de sessao conta so no first-parent, e merge nao conta como save. `CURRENT_WORK.md` vindo de `develop` nao esconde spec sem sessao. Fix em `0c46415`.
 
 ## Proximos passos
 
