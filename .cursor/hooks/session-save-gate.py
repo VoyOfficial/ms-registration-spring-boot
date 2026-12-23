@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
-import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from session_snapshot import capture, git, interesting, load_snapshot
 
 FOLLOWUP = (
     "Houve codigo, spec ou commit nesta branch. "
@@ -22,46 +23,15 @@ def emit(message: str | None = None) -> None:
     sys.stdout.write("\n")
 
 
-def git(root: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", *args], cwd=root, check=False, capture_output=True, text=True
-    )
-    return result.stdout if result.returncode == 0 else ""
-
-
-def interesting(path: str) -> bool:
-    return path.endswith(".java") or path.startswith("specs/")
-
-
 def saved_path(path: str) -> bool:
     return path.startswith("docs/obsidian/Sessions/") or path == "docs/obsidian/CURRENT_WORK.md"
 
 
-def porcelain_paths(status: str) -> set[str]:
-    paths: set[str] = set()
-    for line in status.splitlines():
-        path = line[3:].strip()
-        if " -> " in path:
-            path = path.split(" -> ", 1)[1]
-        if interesting(path):
-            paths.add(line)
-    return paths
-
-
-def snapshot_path(root: Path) -> Path:
-    digest = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
-    return Path("/tmp/ms-registration-harness") / f"{digest}.json"
-
-
-def load_snapshot(root: Path) -> dict | None:
-    path = snapshot_path(root)
-    if not path.is_file():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return data if isinstance(data, dict) else None
+def commit_names(root: Path, sha: str) -> list[str]:
+    parents = git(root, "rev-list", "--parents", "-n", "1", sha).split()
+    if len(parents) > 2:
+        return git(root, "diff", "--name-only", f"{sha}^1", sha).splitlines()
+    return git(root, "show", "--pretty=format:", "--name-only", sha).splitlines()
 
 
 def range_needs_session(root: Path, since: str) -> bool:
@@ -71,7 +41,7 @@ def range_needs_session(root: Path, since: str) -> bool:
     last_work = -1
     last_save = -1
     for index, sha in enumerate(commits):
-        names = git(root, "show", "--pretty=format:", "--name-only", sha).splitlines()
+        names = commit_names(root, sha)
         if any(interesting(name) for name in names):
             last_work = index
         if any(saved_path(name) for name in names):
@@ -79,20 +49,25 @@ def range_needs_session(root: Path, since: str) -> bool:
     return last_work >= 0 and last_save < last_work
 
 
-def needs_followup(root: Path) -> bool:
-    status = git(root, "status", "--porcelain")
-    head = git(root, "rev-parse", "HEAD").strip()
-    snapshot = load_snapshot(root)
+def needs_followup(root: Path, data: dict) -> bool:
+    current = capture(root)
+    snapshot = load_snapshot(root, data)
     if snapshot is None:
-        return bool(porcelain_paths(status)) or range_needs_session(
+        dirty = bool(current["fingerprints"])
+        return dirty or range_needs_session(
             root, git(root, "merge-base", "HEAD", "origin/develop").strip()
         )
-    if head == snapshot.get("head") and status == snapshot.get("status"):
+    unchanged = (
+        current["head"] == snapshot.get("head")
+        and current["status"] == snapshot.get("status")
+        and current["fingerprints"] == snapshot.get("fingerprints")
+    )
+    if unchanged:
         return False
-    dirty_now = porcelain_paths(status)
-    dirty_then = porcelain_paths(str(snapshot.get("status") or ""))
-    if dirty_now != dirty_then:
-        return True
+    if current["fingerprints"]:
+        return current["fingerprints"] != snapshot.get("fingerprints") or range_needs_session(
+            root, str(snapshot.get("head") or "")
+        )
     return range_needs_session(root, str(snapshot.get("head") or ""))
 
 
@@ -115,7 +90,7 @@ def main() -> int:
         return 0
     roots = data.get("workspace_roots") or []
     root = Path(roots[0]).resolve() if roots else Path.cwd()
-    if not needs_followup(root):
+    if not needs_followup(root, data):
         emit()
         return 0
     emit(FOLLOWUP)

@@ -17,7 +17,7 @@ def emit(payload: dict) -> None:
 
 
 def bypasses(command: str) -> bool:
-    for subcommand, args in invocations(command):
+    for subcommand, args, _repo in invocations(command):
         if subcommand == "commit" and commit_skips_hooks(args):
             return True
         if subcommand == "push" and push_skips_hooks(args):

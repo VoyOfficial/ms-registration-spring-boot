@@ -121,11 +121,27 @@ def main() -> int:
         capture_output=True,
         check=False,
     )
+    newline = subprocess.run(
+        ["python3", str(ROOT / ".cursor/hooks/guard-commit.py")],
+        input=json.dumps({"command": "git status\ngit commit --no-verify -m x"}),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    untracked = subprocess.run(
+        ["python3", str(ROOT / ".cursor/hooks/guard-commit.py")],
+        input=json.dumps({"command": "git commit -uno -m x"}),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
     check(
         "C016",
         json.loads(denied.stdout).get("permission") == "deny"
         and json.loads(short.stdout).get("permission") == "deny"
-        and json.loads(mentioned.stdout).get("permission") == "allow",
+        and json.loads(mentioned.stdout).get("permission") == "allow"
+        and json.loads(newline.stdout).get("permission") == "deny"
+        and json.loads(untracked.stdout).get("permission") == "allow",
     )
 
     ignored = subprocess.run(

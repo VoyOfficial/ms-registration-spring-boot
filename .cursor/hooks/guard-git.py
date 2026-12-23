@@ -33,7 +33,16 @@ def main() -> int:
         return 0
     command = str(data.get("command") or "")
     root = Path(data.get("cwd") or ".").resolve()
-    blocked = skipped(root) and any(destructive(name, args) for name, args in invocations(command))
+    blocked = False
+    for name, args, repo in invocations(command):
+        if not destructive(name, args):
+            continue
+        target = Path(repo) if repo and repo != "SUBST" else root
+        if not target.is_absolute():
+            target = (root / target).resolve()
+        if skipped(target):
+            blocked = True
+            break
     if blocked:
         json.dump(
             {
