@@ -99,6 +99,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         List<Place> eligible = loadEligible(coordinates, radius, placeType);
         if (eligible.size() < pageSize) {
             eligible = appendFallback(eligible, coordinates, radius, placeType);
+            eligible = dropClosedAfterFallback(eligible);
         }
         eligible.sort(
                 localRelevanceComparator.comparator(
@@ -219,6 +220,22 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             combined.add(present(place, lastResort));
         }
         return combined;
+    }
+
+    private List<Place> dropClosedAfterFallback(List<Place> places) {
+        List<Place> kept = new ArrayList<>();
+        for (Place place : places) {
+            if (place.getId() != null) {
+                Place fresh = placeRepository.findPlaceById(place.getId()).orElse(place);
+                if (hardExclusionPolicy.isExcluded(fresh)) {
+                    continue;
+                }
+            } else if (hardExclusionPolicy.isExcluded(place)) {
+                continue;
+            }
+            kept.add(place);
+        }
+        return kept;
     }
 
     private NearbyPlaces pageFrozen(

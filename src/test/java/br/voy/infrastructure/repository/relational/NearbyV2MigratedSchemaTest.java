@@ -72,6 +72,7 @@ class NearbyV2MigratedSchemaTest {
     @Autowired private DiscoverPlacesService discoverPlacesService;
     @Autowired private CoverageReportService coverageReportService;
     @Autowired private PlacePersistService placePersistService;
+    @Autowired private br.voy.domain.service.PlaceEnrichmentService placeEnrichmentService;
     @Autowired private Environment environment;
     @Autowired private RecommendationSeedPolicy recommendationSeedPolicy;
     @Autowired private br.voy.infrastructure.job.EntityResolutionJob entityResolutionJob;
@@ -313,6 +314,13 @@ class NearbyV2MigratedSchemaTest {
                 .thenReturn(PlaceDetails.builder().permanentlyClosed(false).rating(4.0f).build());
         when(googlePlacesPort.getPlaceDetailsWithoutPhotos("ChIJ-close"))
                 .thenReturn(PlaceDetails.builder().permanentlyClosed(true).rating(4.0f).build());
+        jdbcTemplate.update(
+                "INSERT INTO registration.place (name, address, latitude, longitude, google_place_id, "
+                        + "origin, visibility, permanently_closed, destination_id, google_expires_at) "
+                        + "VALUES ('Unknown Stays Closed', 'Rua', -29.42, -50.92, 'ChIJ-unknown-reval', 'GOOGLE', 'PUBLISHED', TRUE, "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'), NOW() - INTERVAL '2 days')");
+        when(googlePlacesPort.getPlaceDetailsWithoutPhotos("ChIJ-unknown-reval"))
+                .thenReturn(PlaceDetails.builder().rating(4.0f).build());
 
         new GoogleRevalidationJob(googleRevalidationService, placeRepository).run();
 
@@ -326,6 +334,66 @@ class NearbyV2MigratedSchemaTest {
                 jdbcTemplate.queryForObject(
                         "SELECT permanently_closed FROM registration.place WHERE google_place_id = 'ChIJ-close'",
                         Boolean.class));
+        assertEquals(
+                Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE google_place_id = 'ChIJ-unknown-reval'",
+                        Boolean.class));
+    }
+
+    @Test
+    @DisplayName(
+            "Closed status stays unknown-safe across explicit closed, open, and missing Google status")
+    void closedStatusIsUnknownSafe() {
+        Long closedId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, google_place_id, origin, visibility, permanently_closed) "
+                                + "VALUES ('Unknown Closed', 'Rua', -29.37, -50.87, 'ChIJ-unknown-closed', 'OSM', 'PUBLISHED', TRUE) RETURNING id",
+                        Long.class);
+        placePersistService.upsertPreservingOrigin(
+                Place.builder()
+                        .googlePlaceId("ChIJ-unknown-closed")
+                        .name("Unknown Closed")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .origin(PlaceOrigin.OSM)
+                        .build());
+        assertEquals(
+                Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        closedId));
+
+        Place existing = placeRepository.findPlaceById(closedId).orElseThrow();
+        placeEnrichmentService.applyGoogleDetails(
+                existing, PlaceDetails.builder().name("Unknown Closed").rating(4.1f).build());
+        assertEquals(
+                Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        closedId));
+
+        placeEnrichmentService.applyGoogleDetails(
+                placeRepository.findPlaceById(closedId).orElseThrow(),
+                PlaceDetails.builder().businessStatus("OPERATIONAL").rating(4.1f).build());
+        assertEquals(
+                Boolean.FALSE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        closedId));
+
+        placeEnrichmentService.applyGoogleDetails(
+                placeRepository.findPlaceById(closedId).orElseThrow(),
+                PlaceDetails.builder().businessStatus("CLOSED_PERMANENTLY").rating(4.1f).build());
+        assertEquals(
+                Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        closedId));
     }
 
     @Test

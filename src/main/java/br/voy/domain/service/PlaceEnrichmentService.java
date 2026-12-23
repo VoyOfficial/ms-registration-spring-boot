@@ -48,7 +48,10 @@ public class PlaceEnrichmentService {
                                         ? existing.getGooglePlaceId()
                                         : details.getGooglePlaceId())
                         .origin(existing.getOrigin())
-                        .permanentlyClosed(details.isPermanentlyClosed())
+                        .permanentlyClosed(
+                                details.closedStatus() != null
+                                        ? details.closedStatus()
+                                        : existing.getPermanentlyClosed())
                         .build();
         return placePersistService.upsertPreservingOrigin(incoming);
     }

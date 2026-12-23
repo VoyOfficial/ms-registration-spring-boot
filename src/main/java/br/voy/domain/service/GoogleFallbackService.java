@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -122,6 +123,10 @@ public class GoogleFallbackService {
         LocalDateTime now = LocalDateTime.now();
         List<Place> kept = new ArrayList<>();
         for (Place place : google.getPlaces()) {
+            if (place != null && place.isPermanentlyClosed()) {
+                persistClosedMatch(place, destination, now);
+                continue;
+            }
             if (hardExclusionPolicy.isExcluded(place)) {
                 continue;
             }
@@ -378,6 +383,55 @@ public class GoogleFallbackService {
         }
         String banner = place.principalPhotoBase64();
         return banner != null && !banner.isBlank();
+    }
+
+    private void persistClosedMatch(Place place, Destination destination, LocalDateTime now) {
+        Optional<Place> existing = existingMatch(place);
+        if (existing.isEmpty() || existing.get().isPermanentlyClosed()) {
+            return;
+        }
+        try {
+            placePersistService.upsertPreservingOrigin(
+                    place.toBuilder()
+                            .id(existing.get().getId())
+                            .name(PlaceRowDefaults.name(place.getName()))
+                            .address(PlaceRowDefaults.address(place.getAddress()))
+                            .destinationId(destination.getId())
+                            .origin(existing.get().getOrigin())
+                            .permanentlyClosed(true)
+                            .googleSyncedAt(now)
+                            .googleExpiresAt(now.plusDays(ttlDays))
+                            .build());
+        } catch (RuntimeException ex) {
+            logger.warn(
+                    "GOOGLE FALLBACK SERVICE - keeping the local page after save failed: {}",
+                    ex.getMessage());
+        }
+    }
+
+    private Optional<Place> existingMatch(Place place) {
+        if (placeRepository == null || place == null) {
+            return Optional.empty();
+        }
+        if (place.getGooglePlaceId() != null && !place.getGooglePlaceId().isBlank()) {
+            Optional<Place> byGoogle =
+                    placeRepository.findPlaceByGooglePlaceId(place.getGooglePlaceId());
+            if (byGoogle.isPresent()) {
+                return byGoogle;
+            }
+            if (linkRepository != null) {
+                Optional<Place> byLink =
+                        linkRepository
+                                .findBySourceAndExternalId(
+                                        br.voy.domain.entity.PlaceSource.GOOGLE,
+                                        place.getGooglePlaceId())
+                                .flatMap(link -> placeRepository.findPlaceById(link.getPlaceId()));
+                if (byLink.isPresent()) {
+                    return byLink;
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     private long remaining(long started) {

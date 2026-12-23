@@ -406,6 +406,71 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     }
 
     @Test
+    @DisplayName(
+            "A closed fallback hit closes a matching open row and does not create a new closed row")
+    void closedFallbackClosesExistingOpenRowOnly() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Closed Match", -29.491, -50.991, true, false, 0.7);
+        Long openId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place (name, address, latitude, longitude, google_place_id, origin, visibility, permanently_closed, destination_id) "
+                                + "VALUES ('Open Match', 'Rua', -29.491, -50.991, 'ChIJ-open-match', 'GOOGLE', 'PUBLISHED', FALSE, "
+                                + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                        Long.class);
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name("Open Match")
+                                                .googlePlaceId("ChIJ-open-match")
+                                                .permanentlyClosed(true)
+                                                .latitude(-29.491)
+                                                .longitude(-50.991)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build(),
+                                        Place.builder()
+                                                .name("Brand New Closed")
+                                                .googlePlaceId("ChIJ-new-closed")
+                                                .permanentlyClosed(true)
+                                                .latitude(-29.491)
+                                                .longitude(-50.991)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.491")
+                                .param("longitude", "-50.991")
+                                .param("radius", "800"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem("Open Match"))))
+                .andExpect(
+                        jsonPath("$.places[*].name")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem(
+                                                        "Brand New Closed"))));
+        assertEquals(
+                Boolean.TRUE,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        openId));
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE google_place_id = 'ChIJ-new-closed'",
+                        Integer.class));
+    }
+
+    @Test
     @DisplayName("A Google failure still consumes the reserved quota")
     void failureKeepsQuotaConsumed() {
         stampCoverage();

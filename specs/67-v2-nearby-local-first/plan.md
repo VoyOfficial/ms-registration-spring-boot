@@ -484,7 +484,7 @@ Funcionalidade: TTL de 30 dias e revalidação mensal sem deleção
 - Google V2 fallback usa um `GeoApiContext` próprio (connect 2 s, read 3 s, 0 retries). A V1 permanece em 5 s / 10 s / 1 retry.
 - O orçamento inteiro do fallback é `voy.places.fallback.timeout-ms` (default 5000), cobrindo Google, persistência, foto da primeira página e nota Tripadvisor. O pool Google do fallback tem 8 threads.
 - Resultado de último recurso busca a foto de lista só das linhas que entram na página atual, depois da ordenação e da paginação, dentro do orçamento restante.
-- Upsert preenche `principal_photo` e `google_types` quando a linha atual está vazia. Upsert e revalidação gravam o `permanently_closed` atual do Google, inclusive para reabrir.
+- Upsert preenche `principal_photo` e `google_types` quando a linha atual está vazia. Status fechado explícito do Google (`CLOSED_PERMANENTLY` ou aberto/`OPERATIONAL`) atualiza `permanently_closed`; status ausente não reabre uma linha fechada. Fallback fecha uma linha existente quando o hit do Google vem fechado e não cria linha nova fechada.
 - O recálculo de LocalScore limpa o score quando o lugar perde todos os sinais persistíveis.
 - `GooglePlacesAdapterMock` implementa `getNearbyPlacesWithoutPhotos` e `fetchListPhoto`.
 - `application`: `PlaceController` (`GET /discover`, flag `voy.places.v2.nearby-enabled` para `GET /v1/places`), campos aditivos em `PlaceResponse`, OpenAPI.

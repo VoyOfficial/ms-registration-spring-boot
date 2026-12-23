@@ -71,7 +71,7 @@ public class Place {
     private PlaceOrigin origin;
     private boolean local;
     private boolean inObservation;
-    private boolean permanentlyClosed;
+    private Boolean permanentlyClosed;
     private boolean lastResort;
     private boolean googleStale;
     private PlaceVisibility visibility;
@@ -218,14 +218,27 @@ public class Place {
                 .googleTypes(joinGoogleTypes(placeSearchResult))
                 .latitude(latitude)
                 .longitude(longitude)
-                .permanentlyClosed(closedPermanently(placeSearchResult))
+                .permanentlyClosed(closedStatus(placeSearchResult))
                 .build();
     }
 
-    private static boolean closedPermanently(PlacesSearchResult placeSearchResult) {
-        return placeSearchResult.permanentlyClosed
-                || (placeSearchResult.businessStatus != null
-                        && "CLOSED_PERMANENTLY".equals(placeSearchResult.businessStatus));
+    public boolean isPermanentlyClosed() {
+        return Boolean.TRUE.equals(permanentlyClosed);
+    }
+
+    static Boolean closedStatus(PlacesSearchResult placeSearchResult) {
+        if (placeSearchResult == null) {
+            return null;
+        }
+        if (placeSearchResult.permanentlyClosed
+                || "CLOSED_PERMANENTLY".equals(placeSearchResult.businessStatus)) {
+            return Boolean.TRUE;
+        }
+        if ("OPERATIONAL".equals(placeSearchResult.businessStatus)
+                || "CLOSED_TEMPORARILY".equals(placeSearchResult.businessStatus)) {
+            return Boolean.FALSE;
+        }
+        return null;
     }
 
     public static Place toNearbyPlace(PlacesSearchResult placeSearchResult, String apiKey) {

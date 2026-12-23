@@ -151,7 +151,10 @@ public class PlacePersistService {
                                             incoming.getPrincipalPhoto()))
                             .googleTypes(
                                     firstText(current.getGoogleTypes(), incoming.getGoogleTypes()))
-                            .permanentlyClosed(incoming.isPermanentlyClosed())
+                            .permanentlyClosed(
+                                    incoming.getPermanentlyClosed() != null
+                                            ? incoming.getPermanentlyClosed()
+                                            : current.getPermanentlyClosed())
                             .build();
             Place saved = placeRepository.savePlace(updated);
             writeGoogleLink(saved);
