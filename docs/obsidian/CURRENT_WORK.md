@@ -4,7 +4,7 @@ Canonical snapshot for agents and humans. Commit this file with session notes.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent round 14 lean-checks added Postgres proofs for the merged Google holder conflict, V1 page-2 hidden pending ids, expired Google filters, the bounded matcher query, reingest on the survivor and V45 chain repair. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-23-issue-67-lean-checks-round-14-independent]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent round 15 lean-checks added Postgres proofs for curator source-link 409, Tripadvisor mapping 404 without a published survivor, and full-precision hotspot persistence. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-23-issue-67-lean-checks-round-15-independent]].
 
 ## Blocked
 

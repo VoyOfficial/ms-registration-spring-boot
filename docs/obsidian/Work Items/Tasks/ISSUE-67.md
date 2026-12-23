@@ -30,6 +30,7 @@ Na V2, a lista de próximos lê a base própria. O Google entra só como último
 - [[2026-12-23-issue-67-lean-checks-round-12]]
 - [[2026-12-23-issue-67-lean-checks-round-14]]
 - [[2026-12-23-issue-67-lean-checks-round-14-independent]]
+- [[2026-12-23-issue-67-lean-checks-round-15-independent]]
 
 ## Relacionado
 

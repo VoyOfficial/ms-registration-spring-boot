@@ -118,6 +118,12 @@
 - [x] T063 Prove merged Google holder conflict, published survivor follow, expired Google filters, bounded matcher query and reingest on the survivor against migrated Postgres
 - [x] T064 Prove V1 page 2 drops a hidden pending Google id and V45 moves a chained Google source link
 
+## Phase 17: Independent round 15 Postgres proofs
+
+- [x] T065 Prove curator source-link conflict returns 409 with the i18n message on migrated Postgres
+- [x] T066 Prove curator Tripadvisor mapping returns 404 when the published survivor is missing
+- [x] T067 Prove recompute persists the hotspot signal at full precision
+
 ## Dependencies
 
 - Phase 2 after Phase 1
@@ -133,6 +139,7 @@
 - Round 13 after round 12
 - Round 14 after round 13
 - Independent round 14 proofs after round 14
+- Independent round 15 proofs after round 15
 
 ## Parallel opportunities
 
