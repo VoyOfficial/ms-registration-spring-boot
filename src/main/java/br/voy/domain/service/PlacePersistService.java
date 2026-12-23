@@ -140,9 +140,9 @@ public class PlacePersistService {
                                             ? incoming.getDestinationId()
                                             : current.getDestinationId())
                             .googlePlaceId(
-                                    firstText(
-                                            incoming.getGooglePlaceId(),
-                                            current.getGooglePlaceId()))
+                                    keptGooglePlaceId(
+                                            current.getGooglePlaceId(),
+                                            incoming.getGooglePlaceId()))
                             .googleSyncedAt(
                                     incoming.getGoogleSyncedAt() != null
                                             ? incoming.getGoogleSyncedAt()
@@ -194,11 +194,16 @@ public class PlacePersistService {
             return Optional.empty();
         }
         String wanted = PlaceNameNormalizer.normalize(clipped);
+        Place closest = null;
+        double closestKm = Double.POSITIVE_INFINITY;
         for (Place candidate : named) {
             if (candidate.getMergedIntoId() != null) {
                 continue;
             }
             if (candidate.getOrigin() == PlaceOrigin.GOOGLE) {
+                continue;
+            }
+            if (linkedToDifferentGoogle(candidate, incoming.getGooglePlaceId())) {
                 continue;
             }
             String candidateClipped = PlaceRowDefaults.name(candidate.getName());
@@ -216,11 +221,53 @@ public class PlacePersistService {
                             candidate.getLatitude(),
                             candidate.getLongitude(),
                             6371d);
-            if (kilometers <= 0.05d) {
-                return Optional.of(candidate);
+            if (kilometers > 0.05d) {
+                continue;
+            }
+            if (closest == null
+                    || kilometers < closestKm
+                    || (kilometers == closestKm
+                            && candidate.getId() != null
+                            && closest.getId() != null
+                            && candidate.getId() < closest.getId())) {
+                closest = candidate;
+                closestKm = kilometers;
             }
         }
-        return Optional.empty();
+        return Optional.ofNullable(closest);
+    }
+
+    private boolean linkedToDifferentGoogle(Place candidate, String incomingGoogleId) {
+        if (incomingGoogleId == null || incomingGoogleId.isBlank()) {
+            return false;
+        }
+        if (candidate.getGooglePlaceId() != null
+                && !candidate.getGooglePlaceId().isBlank()
+                && !incomingGoogleId.equals(candidate.getGooglePlaceId())) {
+            return true;
+        }
+        if (linkRepository == null || candidate.getId() == null) {
+            return false;
+        }
+        for (PlaceSourceLink link : linkRepository.findByPlaceId(candidate.getId())) {
+            if (link.getSource() == PlaceSource.GOOGLE
+                    && link.getExternalId() != null
+                    && !incomingGoogleId.equals(link.getExternalId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String keptGooglePlaceId(String current, String incoming) {
+        if (current != null
+                && !current.isBlank()
+                && incoming != null
+                && !incoming.isBlank()
+                && !current.equals(incoming)) {
+            return current;
+        }
+        return firstText(incoming, current);
     }
 
     private static boolean clipEquals(String left, String right) {

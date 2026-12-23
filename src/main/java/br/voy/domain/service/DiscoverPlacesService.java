@@ -223,17 +223,27 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     }
 
     private List<Place> dropClosedAfterFallback(List<Place> places) {
-        List<Place> kept = new ArrayList<>();
+        List<Long> ids = new ArrayList<>();
         for (Place place : places) {
             if (place.getId() != null) {
-                Place fresh = placeRepository.findPlaceById(place.getId()).orElse(place);
-                if (hardExclusionPolicy.isExcluded(fresh)) {
-                    continue;
-                }
-            } else if (hardExclusionPolicy.isExcluded(place)) {
-                continue;
+                ids.add(place.getId());
             }
-            kept.add(place);
+        }
+        Map<Long, Place> freshById = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Place fresh : placeRepository.findPlacesByIds(ids)) {
+                if (fresh.getId() != null) {
+                    freshById.put(fresh.getId(), fresh);
+                }
+            }
+        }
+        List<Place> kept = new ArrayList<>();
+        for (Place place : places) {
+            Place fresh =
+                    place.getId() == null ? place : freshById.getOrDefault(place.getId(), place);
+            if (!hardExclusionPolicy.isExcluded(fresh)) {
+                kept.add(place);
+            }
         }
         return kept;
     }

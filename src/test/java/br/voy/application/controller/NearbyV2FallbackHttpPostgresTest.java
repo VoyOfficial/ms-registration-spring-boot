@@ -522,6 +522,73 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     }
 
     @Test
+    @DisplayName("A closed fallback hit closes only the closest same-name own-base row")
+    void closedFallbackClosesClosestSameNameRow() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Closest", -29.500, -51.000, true, false, 0.7);
+        Long closer = insertPlace("Twin Cafe", -29.5000, -51.0000, false, false, 0.4);
+        Long farther = insertPlace("Twin Cafe", -29.50036, -51.0000, false, false, 0.4);
+        stubClosedHit("Twin Cafe", "ChIJ-twin-cafe", -29.5000, -51.0000);
+
+        discoverAt(-29.500, -51.000);
+
+        assertClosed(closer, true);
+        assertClosed(farther, false);
+    }
+
+    @Test
+    @DisplayName("A closed fallback hit leaves an own-base row linked to another Google id open")
+    void closedFallbackKeepsDifferentGoogleId() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Other Google", -29.501, -51.001, true, false, 0.7);
+        Long osmId = insertPlace("Linked Cafe", -29.501, -51.001, false, false, 0.4);
+        jdbcTemplate.update(
+                "UPDATE registration.place SET google_place_id = 'ChIJ-already-linked' WHERE id = ?",
+                osmId);
+        stubClosedHit("Linked Cafe", "ChIJ-new-closed-link", -29.501, -51.001);
+
+        discoverAt(-29.501, -51.001);
+
+        assertClosed(osmId, false);
+        assertEquals(
+                "ChIJ-already-linked",
+                jdbcTemplate.queryForObject(
+                        "SELECT google_place_id FROM registration.place WHERE id = ?",
+                        String.class,
+                        osmId));
+    }
+
+    @Test
+    @DisplayName("A closed fallback hit leaves a differently named own-base row open")
+    void closedFallbackKeepsDifferentName() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Other Name", -29.502, -51.002, true, false, 0.7);
+        Long osmId = insertPlace("Other Cafe", -29.502, -51.002, false, false, 0.4);
+        stubClosedHit("Closed Cafe", "ChIJ-other-name", -29.502, -51.002);
+
+        discoverAt(-29.502, -51.002);
+
+        assertClosed(osmId, false);
+    }
+
+    @Test
+    @DisplayName("A closed fallback hit leaves a same-name own-base row beyond 50 m open")
+    void closedFallbackKeepsFarSameName() throws Exception {
+        stampCoverage();
+        clearUsage(destination().getId());
+        insertPlace("Local Far Name", -29.503, -51.003, true, false, 0.7);
+        Long osmId = insertPlace("Far Cafe", -29.50354, -51.003, false, false, 0.4);
+        stubClosedHit("Far Cafe", "ChIJ-far-cafe", -29.503, -51.003);
+
+        discoverAt(-29.503, -51.003);
+
+        assertClosed(osmId, false);
+    }
+
+    @Test
     @DisplayName("A Google failure still consumes the reserved quota")
     void failureKeepsQuotaConsumed() {
         stampCoverage();
@@ -533,6 +600,40 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         googleFallbackService.supplement(destination, new Coordinates(-29.471, -50.971), 800, null);
 
         assertEquals(1, usage(destination.getId()));
+    }
+
+    private void stubClosedHit(String name, String googlePlaceId, double lat, double lon) {
+        when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .name(name)
+                                                .googlePlaceId(googlePlaceId)
+                                                .permanentlyClosed(true)
+                                                .latitude(lat)
+                                                .longitude(lon)
+                                                .visibility(PlaceVisibility.PUBLISHED)
+                                                .build()),
+                                null));
+    }
+
+    private void discoverAt(double lat, double lon) throws Exception {
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", String.valueOf(lat))
+                                .param("longitude", String.valueOf(lon))
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+    }
+
+    private void assertClosed(Long id, boolean closed) {
+        assertEquals(
+                closed,
+                jdbcTemplate.queryForObject(
+                        "SELECT permanently_closed FROM registration.place WHERE id = ?",
+                        Boolean.class,
+                        id));
     }
 
     private Destination destination() {

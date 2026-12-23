@@ -46,6 +46,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - Round 8: Terra `X-API-Key`, contexto Google V2 2s/3s/0 retries, orçamento 5 s, foto da primeira página, upsert fill-in, pool Google de 8 threads, revalidação do flag fechado e mock adapter.
 - Round 9: foto só das linhas da página atual, LocalScore limpo sem sinais, revalidação reabre, arredondamento só no score normalizado.
 - Round 10: status fechado desconhecido não reabre; fallback fecha linha existente e não persiste hit fechado novo.
+- Round 11: casamento próprio ignora Google id diferente, escolhe a linha mais próxima e o upsert não troca um Google id já gravado.
 
 ## Handoff
 
