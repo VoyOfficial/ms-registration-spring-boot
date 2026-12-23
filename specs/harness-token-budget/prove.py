@@ -220,6 +220,8 @@ def main() -> int:
         and guard("git -C $(echo '(') status; git commit --no-verify -m x") == "deny"
         and guard("eval git commit -m 'docs mention --no-verify'") == "allow"
         and guard("eval git commit --no-verify -m x") == "deny"
+        and guard('eval "git commit --no-verify -m x" extra') == "deny"
+        and guard("echo \"foo \\\" bar ' $(git commit --no-verify -m x)\"") == "deny"
         and merge_hides_unsaved_work(),
     )
 

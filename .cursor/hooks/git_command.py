@@ -42,8 +42,11 @@ def _closing_paren(command: str, start: int) -> int:
     index = start
     while index < len(command):
         char = command[index]
+        if char == "\\" and quote != "'" and index + 1 < len(command):
+            index += 2
+            continue
         if quote:
-            if char == quote and command[index - 1] != "\\":
+            if char == quote:
                 quote = ""
             index += 1
             continue
@@ -66,9 +69,14 @@ def split_statements(command: str) -> list[str]:
     index = 0
     while index < len(command):
         char = command[index]
+        if char == "\\" and quote != "'" and index + 1 < len(command):
+            current.append(char)
+            current.append(command[index + 1])
+            index += 2
+            continue
         if quote:
             current.append(char)
-            if char == quote and command[index - 1] != "\\":
+            if char == quote:
                 quote = ""
             index += 1
             continue
@@ -94,6 +102,9 @@ def substitutions(command: str) -> list[str]:
     quote = ""
     while index < len(command):
         char = command[index]
+        if char == "\\" and quote != "'" and index + 1 < len(command):
+            index += 2
+            continue
         if quote == "'":
             if char == "'":
                 quote = ""
@@ -129,6 +140,11 @@ def mask_substitutions(command: str) -> str:
     quote = ""
     while index < len(command):
         char = command[index]
+        if char == "\\" and quote != "'" and index + 1 < len(command):
+            out.append(char)
+            out.append(command[index + 1])
+            index += 2
+            continue
         if quote == "'":
             out.append(char)
             if char == "'":
@@ -190,6 +206,9 @@ def invocations_from_tokens(parts: list[str]) -> list[tuple[str, list[str], str 
             continue
         if base == "eval" and index + 1 < len(parts):
             rest = parts[index + 1 :]
+            for token in rest:
+                if any(mark in token for mark in (" ", "\t", "\n", ";", "|", "&")):
+                    found.extend(invocations(token))
             if len(rest) == 1:
                 found.extend(invocations(rest[0]))
             else:
