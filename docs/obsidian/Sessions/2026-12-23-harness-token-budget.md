@@ -49,6 +49,7 @@ O agente pagava playbook, graphify e Spec Kit em todo turno. O glob de Java aind
 - Snapshot fica por `conversation_id`. Edicao extra em arquivo ja sujo muda o fingerprint. Merge lista arquivos contra o primeiro pai. Commit com sessao nao pede save de novo.
 - Newline dentro de aspas nao corta o commit. `$(...)` respeita aspas e o guard tambem le o comando de dentro. `eval` com varios argumentos usa os tokens ja separados.
 - Save de sessao conta so no first-parent, e merge nao conta como save. `CURRENT_WORK.md` vindo de `develop` nao esconde spec sem sessao. Fix em `0c46415`.
+- Snapshot em `/tmp/ms-registration-harness` fica com diretorio `0700` e arquivo `0600`. Outra conta local nao le status nem nome de arquivo untracked. Fix em `655da1e`.
 
 ## Proximos passos
 
