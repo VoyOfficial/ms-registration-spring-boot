@@ -254,6 +254,9 @@ def main() -> int:
         and guard("git commit --untracked-files --no-verify -m x") == "deny"
         and guard("git commit -S\"$(cat key)\" -m x") == "allow"
         and guard("git commit -uno -m x") == "allow"
+        and guard("git commit --gpg-sign=$(cat key) -m x") == "allow"
+        and guard("git commit --untracked-files=$(printf all) -m x") == "allow"
+        and guard("git commit --untracked-files=$(printf all) --no-verify -m x") == "deny"
         and merge_hides_unsaved_work(),
     )
 

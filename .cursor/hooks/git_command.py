@@ -36,6 +36,10 @@ COMMIT_WITH_VALUE = {
     "--fixup",
     "--squash",
 }
+COMMIT_ATTACHED_VALUE = {
+    "--gpg-sign",
+    "--untracked-files",
+}
 SHELLS = {"bash", "sh", "zsh", "dash"}
 INTERPRETERS = {"python", "python3", "py"}
 SCRIPT_INTERPRETERS = {"perl", "ruby", "node", "php"}
@@ -432,7 +436,7 @@ def flag_substitution(args: list[str], value_options: set[str], short_chars: set
         if arg in value_options:
             index += 2
             continue
-        if arg.startswith("--") and "=" in arg and arg.split("=", 1)[0] in value_options:
+        if arg.startswith("--") and "=" in arg and arg.split("=", 1)[0] in value_options | COMMIT_ATTACHED_VALUE:
             index += 1
             continue
         if attached_value(arg, short_chars):
