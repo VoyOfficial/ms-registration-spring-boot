@@ -260,7 +260,15 @@ def main() -> int:
     check("C018", verify.returncode == 0 and quiet.returncode == 0 and json.loads(quiet.stdout) == {})
 
     memory = (RULES / "memory-system.mdc").read_text(encoding="utf-8")
-    check("C019", "Nao ler sessoes, grafo nem glossario neste passo." in memory)
+    github = (ROOT / ".cursor/skills/github/SKILL.md").read_text(encoding="utf-8")
+    check(
+        "C019",
+        "Nao ler sessoes, grafo nem glossario neste passo." in memory
+        and "docs/memory/repo/conventions.md" not in memory
+        and "docs/architecture/" not in memory
+        and (ROOT / "docs/obsidian/Decisions").is_dir()
+        and ".cursor/rules/harness-engineering.mdc" in github,
+    )
     check("C020", (ROOT / ".cursor/rules/definition-of-done.mdc").is_file() and (ROOT / "scripts/validate-dod.sh").is_file())
 
     if FAILURES:

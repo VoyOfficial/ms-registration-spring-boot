@@ -52,6 +52,7 @@ O agente pagava playbook, graphify e Spec Kit em todo turno. O glob de Java aind
 - Snapshot em `/tmp/ms-registration-harness` fica com diretorio `0700` e arquivo `0600`. Outra conta local nao le status nem nome de arquivo untracked. Fix em `655da1e`.
 - Aspas escapadas nao escondem `$(...)`. `eval` com argumento citado e outro argumento ainda ve `git commit --no-verify`. Fix em `b2e6234`.
 - Startup nao cai no Windows se `os.getuid` faltar. Substituicao em posicao de flag, `core.hooksPath` e `python3 -c` nao pulam o guard. Fix em `52e60df`.
+- Cauda do playbook lida: sem Kiro, sem `verification.md` do autor. Formato de commit e convencoes deixam de apontar para `AGENTS.md` e `docs/memory/`, que nao guardam essa politica.
 
 ## Proximos passos
 

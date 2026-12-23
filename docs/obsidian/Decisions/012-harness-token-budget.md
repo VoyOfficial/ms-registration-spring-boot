@@ -19,6 +19,7 @@ O always-on deste repo ainda carregava o playbook de implementacao, graphify e o
 - Startup le branch e `docs/obsidian/CURRENT_WORK.md`. Sessao, grafo e glossario ficam para o feedforward, por recorte.
 - `docs/obsidian/`, `specs/` e o harness continuam versionados. Este repo nao usa overlay local.
 - Sem espelho Kiro. Gates de DoD, live IT de Places, verify independente e hooks git permanecem.
+- Referencia morta sai do harness: formato de commit aponta para `harness-engineering.mdc`, e convencao recorrente fica em `docs/obsidian/Decisions/`. Plugin e MCP ficam num checklist humano, sem editar `~/.cursor`.
 
 ## Consequencias
 

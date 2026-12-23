@@ -21,7 +21,6 @@ Guia operacional de memoria para qualquer agente IA neste repositorio.
 - Para sessoes, use sempre `docs/obsidian/Sessions/`.
 - **Commitar** Sessions, Work Items, Decisions, Modules e `docs/obsidian/CURRENT_WORK.md` junto com a task. Nao deixar sessao so na working tree.
 - Ignorar apenas `docs/obsidian/.obsidian/` (estado do editor), `/CURRENT_WORK.md` e `/CONTEXT.md` na raiz.
-- Nao use `docs/memory/session/` para leitura ou escrita de sessoes.
 - Nao use `/memories/` para contexto de trabalho deste repo.
 
 ## Estrutura
@@ -34,10 +33,8 @@ docs/
       Features/
       Bugs/
       Tasks/
-    Decisions/
+    Decisions/    # Decisoes e convencoes recorrentes
     Modules/
-  memory/
-    repo/         # Convencoes e aprendizados recorrentes
 ```
 
 ## 1) Session Startup (obrigatorio no primeiro prompt)
@@ -65,11 +62,10 @@ Contexto pesado so aqui: implementar, continuar a Issue, grill ou kickoff.
 ## 3) Ordem de Consulta (3 camadas)
 
 1. Arquitetura:
-   - `docs/architecture/`
-   - instrucoes tecnicas em `.cursor/rules/`
+   - `.cursor/rules/architecture.mdc`
 2. Memoria do projeto:
    - `docs/obsidian/Sessions/`
-   - `docs/memory/repo/`
+   - `docs/obsidian/Decisions/`
 3. Codigo bruto:
    - abrir codigo detalhado somente apos 1-2, ou quando necessario para editar.
 
@@ -90,7 +86,7 @@ Processo:
 3. Em toda sessao, definir `parent_session` explicitamente (`[[...]]` ou `none`).
 4. **Linkar sessao no Work Item local** (secao Sessions do arquivo).
 5. Ao finalizar a task (normalmente abertura de PR), fechar Work Item e sessoes com `status: closed`.
-6. Atualizar `docs/memory/repo/conventions.md` se houver novo padrao recorrente.
+6. Registrar em `docs/obsidian/Decisions/` se houver novo padrao recorrente.
 7. Atualizar e commitar `docs/obsidian/CURRENT_WORK.md` (Active, Blocked, Recently Completed).
 
 ## 5) Padrao Obsidian para artefatos
@@ -195,7 +191,7 @@ tags: [feature]
 
 ## 9) Template Minimo de Convencoes
 
-Arquivo: `docs/memory/repo/conventions.md`
+Arquivo: `docs/obsidian/Decisions/NNN-topic-slug.md`
 
 ```markdown
 # Repository Conventions
@@ -216,7 +212,7 @@ Arquivo: `docs/memory/repo/conventions.md`
 - Comecar codificacao sem Session Startup + Feedforward.
 - Pular criterios de aceite e estrategia de teste.
 - Declarar done sem gate de validacao exigido.
-- Salvar memoria do projeto fora de `docs/memory/`.
+- Salvar memoria do projeto fora de `docs/obsidian/`.
 - Finalizar PR mantendo sessions/work item com status aberto.
 - Omitir `parent_session` quando a sessao depende de uma anterior.
 - Usar status nao canonico em frontmatter (`in progress`, `done`, `complete`, etc).
