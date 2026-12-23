@@ -248,6 +248,12 @@ def main() -> int:
         and guard("git -c alias.ci='!git commit --no-verify -m x' ci") == "deny"
         and guard("export GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\"; bash -c 'git commit -m x'") == "deny"
         and guard("GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\" bash -c 'git commit -m x'") == "deny"
+        and guard("git commit -S -n -m x") == "deny"
+        and guard("git commit -u --no-verify -m x") == "deny"
+        and guard("git commit --gpg-sign -n -m x") == "deny"
+        and guard("git commit --untracked-files --no-verify -m x") == "deny"
+        and guard("git commit -S\"$(cat key)\" -m x") == "allow"
+        and guard("git commit -uno -m x") == "allow"
         and merge_hides_unsaved_work(),
     )
 
