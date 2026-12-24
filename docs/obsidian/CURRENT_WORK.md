@@ -4,7 +4,7 @@ Snapshot curto para o startup. Uma linha por item. Sem URL.
 
 ## Active
 
-- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent round 16 lean-checks kept discover page one at 200 on the snapshot cap, clipped fallback name and address, folded non-Latin names, and parsed Cadastur once per scheduled run. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-23-issue-67-lean-checks-round-16-independent]].
+- [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. After independent round 16, the branch merged `develop`, skipped already-published commit messages in pre-push, and proved snapshot cap eviction by earliest expiry. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-24-issue-67-snapshot-eviction-and-develop-merge]].
 - Harness token budget: always-on unico, glob de Java so playbook + convencoes, startup sem sessao/grafo. Branch `cursor/harness-token-budget-7cf4`.
 
 ## Blocked
