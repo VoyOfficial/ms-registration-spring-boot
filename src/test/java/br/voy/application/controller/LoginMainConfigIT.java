@@ -72,6 +72,8 @@ class LoginMainConfigIT {
         assertEquals(Duration.ofMinutes(15), loginRateLimitProperties.getWindow());
         assertEquals(Duration.ofMinutes(15), loginRateLimitProperties.getLockout());
         assertEquals(10, signupRateLimitProperties.getIpMaxAttempts());
+        assertEquals(Duration.ofMinutes(15), signupRateLimitProperties.getWindow());
+        assertEquals(Duration.ofMinutes(15), signupRateLimitProperties.getLockout());
 
         String email = "main-" + UUID.randomUUID() + "@voy.test";
         mockMvc.perform(

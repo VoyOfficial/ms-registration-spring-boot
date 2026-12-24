@@ -25,6 +25,12 @@ class ClientIpResolverTest {
     }
 
     @Test
+    @DisplayName("IPv4-mapped IPv6 CF-Connecting-IP is accepted")
+    void acceptsIpv4MappedIpv6Literal() {
+        assertEquals("::ffff:203.0.113.10", resolve("::ffff:203.0.113.10", false));
+    }
+
+    @Test
     @DisplayName("Invalid CF-Connecting-IP falls back to remote address")
     void invalidCfConnectingIpFallsBack() {
         assertEquals("127.0.0.1", resolve(null, true));

@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -110,9 +111,7 @@ class LoginRateLimitIT {
         int existingRetry = Integer.parseInt(existingLocked.getResponse().getHeader("Retry-After"));
         int unknownRetry = Integer.parseInt(unknownLocked.getResponse().getHeader("Retry-After"));
         assertTrue(Math.abs(existingRetry - unknownRetry) <= 1);
-        assertEquals(
-                new java.util.HashSet<>(existingLocked.getResponse().getHeaderNames()),
-                new java.util.HashSet<>(unknownLocked.getResponse().getHeaderNames()));
+        assertEquals(headerValues(existingLocked), headerValues(unknownLocked));
         assertEquals(null, existingLocked.getResponse().getHeader("WWW-Authenticate"));
         assertEquals(null, unknownLocked.getResponse().getHeader("WWW-Authenticate"));
         assertFalse(existingLocked.getResponse().getContentAsString().contains(existing));
@@ -385,6 +384,19 @@ class LoginRateLimitIT {
         assertTrue(seconds >= Math.max(1, lockoutSeconds - 60));
         assertTrue(seconds <= lockoutSeconds);
         assertEquals(null, result.getResponse().getHeader("WWW-Authenticate"));
+    }
+
+    private Map<String, String> headerValues(MvcResult result) {
+        Map<String, String> values = new LinkedHashMap<>();
+        for (String name : result.getResponse().getHeaderNames()) {
+            if ("Date".equalsIgnoreCase(name)
+                    || "Retry-After".equalsIgnoreCase(name)
+                    || name.toLowerCase(Locale.ROOT).contains("timestamp")) {
+                continue;
+            }
+            values.put(name, result.getResponse().getHeader(name));
+        }
+        return values;
     }
 
     private String canonical(MvcResult result) throws Exception {

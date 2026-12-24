@@ -19,7 +19,7 @@ if (retryAfter.isPresent()) {
 }
     20|```
 
-The client IP is `CF-Connecting-IP` when that header is a single IPv4 or IPv6 literal; otherwise `getRemoteAddr()`. The leftmost `X-Forwarded-For` value is ignored. The origin must be reachable only through the Cloudflare/Render edge, because `CF-Connecting-IP` is trusted.
+The client IP is `CF-Connecting-IP` when that header is a single IPv4 or IPv6 literal, including IPv4-mapped IPv6 such as `::ffff:203.0.113.10`; otherwise `getRemoteAddr()`. The leftmost `X-Forwarded-For` value is ignored. The origin must be reachable only through the Cloudflare/Render edge, because `CF-Connecting-IP` is trusted.
 
 `POST /v1/users` uses a separate IP counter (`voy.security.signup-rate-limit.*`, default 10). The attempt is consumed with the atomic upsert before the user is created. HTTP 201 and 409 count. Validation 422 does not.
 
@@ -31,7 +31,7 @@ Increments use one `INSERT ... ON CONFLICT ... DO UPDATE ... RETURNING` per key.
 
 ## Validation
 
-`./mvnw clean verify` with `IT_DATASOURCE_*` pointing at migrated Postgres: Surefire 562 tests, Failsafe 52 tests, 2 skipped. BUILD SUCCESS.
+`./mvnw clean verify` with `IT_DATASOURCE_*` pointing at migrated Postgres: Surefire 563 tests, Failsafe 52 tests, 2 skipped. BUILD SUCCESS.
 
 ## References
 

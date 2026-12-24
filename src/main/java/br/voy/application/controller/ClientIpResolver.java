@@ -30,13 +30,30 @@ public class ClientIpResolver {
             return false;
         }
         if (value.indexOf(':') >= 0) {
-            try {
-                return InetAddress.getByName(value).getHostAddress().contains(":");
-            } catch (UnknownHostException ex) {
+            return isIpv6Literal(value);
+        }
+        return isIpv4Literal(value);
+    }
+
+    private static boolean isIpv6Literal(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            boolean allowed =
+                    (ch >= '0' && ch <= '9')
+                            || (ch >= 'a' && ch <= 'f')
+                            || (ch >= 'A' && ch <= 'F')
+                            || ch == ':'
+                            || ch == '.';
+            if (!allowed) {
                 return false;
             }
         }
-        return isIpv4Literal(value);
+        try {
+            InetAddress.getByName(value);
+            return true;
+        } catch (UnknownHostException ex) {
+            return false;
+        }
     }
 
     private static boolean isIpv4Literal(String value) {
