@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import br.voy.domain.ports.PasswordHasher;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -52,12 +53,19 @@ final class AuthAcceptance {
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
     private final String apiToken;
+    private final PasswordHasher passwordHasher;
 
-    AuthAcceptance(MockMvc mockMvc, JdbcTemplate jdbc, ObjectMapper objectMapper, String apiToken) {
+    AuthAcceptance(
+            MockMvc mockMvc,
+            JdbcTemplate jdbc,
+            ObjectMapper objectMapper,
+            String apiToken,
+            PasswordHasher passwordHasher) {
         this.mockMvc = mockMvc;
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.apiToken = apiToken;
+        this.passwordHasher = passwordHasher;
     }
 
     void validLoginReturnsTokenWithClaims() throws Exception {
@@ -113,6 +121,16 @@ final class AuthAcceptance {
         assertFalse(wrong.contains("wrong-pass"));
     }
 
+    void legacyWeakPasswordStillLogsIn() throws Exception {
+        String email = uniqueEmail();
+        String password = "legacy-weak";
+        jdbc.update(
+                "INSERT INTO registration.\"user\" (email, password_hash) VALUES (?, ?)",
+                email,
+                passwordHasher.hash(password));
+        assertEquals(200, login(email, password).getResponse().getStatus());
+    }
+
     void weakPasswordsReturn422WithTheFailedRule() throws Exception {
         String email = uniqueEmail();
         MvcResult shortPassword =
@@ -126,6 +144,12 @@ final class AuthAcceptance {
         assertEquals(422, missingUpper.getResponse().getStatus());
         assertTrue(
                 body(missingUpper).contains("Password must contain at least 1 uppercase letter"));
+
+        MvcResult missingLower =
+                postJson("/v1/users", "{\"email\":\"" + email + "\",\"password\":\"SECRET1!\"}");
+        assertEquals(422, missingLower.getResponse().getStatus());
+        assertTrue(
+                body(missingLower).contains("Password must contain at least 1 lowercase letter"));
 
         MvcResult tooLong =
                 postJson(

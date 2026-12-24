@@ -5,7 +5,6 @@ import br.voy.domain.entity.User;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.UnauthenticatedException;
-import br.voy.domain.exception.WeakPasswordException;
 import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.repository.CuratorRepository;
@@ -41,11 +40,7 @@ public class CreateCuratorService implements CreateCuratorUseCase {
         if (!roleRepository.hasRole(callerId, RoleName.ADMIN)) {
             throw new ForbiddenException();
         }
-        PasswordPolicy.firstViolation(password)
-                .ifPresent(
-                        key -> {
-                            throw new WeakPasswordException(key);
-                        });
+        PasswordPolicy.requireSatisfied(password);
 
         String normalized = EmailNormalizer.normalize(email);
         if (userRepository.findByEmail(normalized).isPresent()) {

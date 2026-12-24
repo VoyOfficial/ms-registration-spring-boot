@@ -5,12 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import br.voy.infrastructure.config.security.AdminBootstrap;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -44,24 +39,11 @@ class AdminBootstrapWeakPasswordIT {
 
     @Test
     void warningDoesNotContainThePassword() throws Exception {
-        Logger bootstrap =
-                (Logger)
-                        LoggerFactory.getLogger(
-                                "br.voy.infrastructure.config.security.AdminBootstrap");
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-        bootstrap.addAppender(appender);
-        try {
-            adminBootstrap.run(new DefaultApplicationArguments());
-            String logs =
-                    appender.list.stream()
-                            .map(ILoggingEvent::getFormattedMessage)
-                            .collect(Collectors.joining("\n"));
-            assertTrue(logs.contains("does not meet the password policy"));
-            assertFalse(logs.contains("weak-admin"));
-        } finally {
-            bootstrap.detachAppender(appender);
-        }
+        String logs =
+                AdminBootstrapItSupport.captureBootstrapLogs(
+                        () -> adminBootstrap.run(new DefaultApplicationArguments()));
+        assertTrue(logs.contains("does not meet the password policy"));
+        assertFalse(logs.contains("weak-admin"));
         assertEquals(0, AdminBootstrapItSupport.userCount(jdbcTemplate));
     }
 }

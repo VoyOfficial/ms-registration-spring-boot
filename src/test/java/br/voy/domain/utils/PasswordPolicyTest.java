@@ -1,9 +1,12 @@
 package br.voy.domain.utils;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import br.voy.domain.exception.WeakPasswordException;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -59,5 +62,16 @@ class PasswordPolicyTest {
                 Optional.of(PasswordPolicy.DIGIT_KEY), PasswordPolicy.firstViolation("Secret!!"));
         assertEquals(
                 Optional.of(PasswordPolicy.SPECIAL_KEY), PasswordPolicy.firstViolation("Secret12"));
+    }
+
+    @Test
+    @DisplayName("requireSatisfied accepts a strong password and rejects a weak one")
+    void requireSatisfiedThrowsOnTheFirstViolation() {
+        assertDoesNotThrow(() -> PasswordPolicy.requireSatisfied("Secret1!"));
+        WeakPasswordException raised =
+                assertThrows(
+                        WeakPasswordException.class,
+                        () -> PasswordPolicy.requireSatisfied("SECRET1!"));
+        assertEquals(PasswordPolicy.LOWERCASE_KEY, raised.getMessage());
     }
 }

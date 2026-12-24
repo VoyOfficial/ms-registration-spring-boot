@@ -1,5 +1,6 @@
 package br.voy.domain.utils;
 
+import br.voy.domain.exception.WeakPasswordException;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
@@ -64,5 +65,13 @@ public final class PasswordPolicy {
 
     public static boolean isSatisfied(String password) {
         return firstViolation(password).isEmpty();
+    }
+
+    public static void requireSatisfied(String password) {
+        firstViolation(password)
+                .ifPresent(
+                        key -> {
+                            throw new WeakPasswordException(key);
+                        });
     }
 }

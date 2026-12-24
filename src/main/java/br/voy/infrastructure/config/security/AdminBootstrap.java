@@ -42,16 +42,16 @@ public class AdminBootstrap implements ApplicationRunner {
                 || initialPassword.isBlank()) {
             return;
         }
-        if (!PasswordPolicy.isSatisfied(initialPassword)) {
-            logger.warn(
-                    "ADMIN BOOTSTRAP - SKIPPED - ADMIN_INITIAL_PASSWORD does not meet the password policy");
-            return;
-        }
         String normalized = EmailNormalizer.normalize(email);
         if (userRepository.findByEmail(normalized).isPresent()) {
             return;
         }
         if (roleRepository.countUsers(RoleName.ADMIN) > 0) {
+            return;
+        }
+        if (!PasswordPolicy.isSatisfied(initialPassword)) {
+            logger.warn(
+                    "ADMIN BOOTSTRAP - SKIPPED - ADMIN_INITIAL_PASSWORD does not meet the password policy");
             return;
         }
         User saved =
