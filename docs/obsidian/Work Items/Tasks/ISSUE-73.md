@@ -17,6 +17,7 @@ Limitar falhas de login por email e por IP, responder 429 com `Retry-After` sem 
 ## Sessions
 
 - [[2026-12-24-issue-73-login-rate-limit-lean-plan]]
+- [[2026-12-24-issue-73-login-rate-limit-lean-checks]]
 
 ## Relacionado
 
