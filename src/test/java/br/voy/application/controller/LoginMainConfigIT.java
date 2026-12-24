@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -47,6 +48,11 @@ class LoginMainConfigIT {
     @Autowired JdbcTemplate jdbcTemplate;
 
     @Autowired Environment environment;
+
+    @BeforeEach
+    void clearAttempts() {
+        jdbcTemplate.update("DELETE FROM registration.login_attempt");
+    }
 
     @Test
     void mainYamlBootsSignupLoginAndAuthenticatedGet() throws Exception {

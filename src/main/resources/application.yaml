@@ -153,6 +153,17 @@ voy:
     admin:
       email: ${ADMIN_EMAIL:}
       initial-password: ${ADMIN_INITIAL_PASSWORD:}
+    login-rate-limit:
+      enabled: ${VOY_LOGIN_RATE_LIMIT_ENABLED:true}
+      email-max-failures: ${VOY_LOGIN_RATE_LIMIT_EMAIL_MAX_FAILURES:5}
+      ip-max-failures: ${VOY_LOGIN_RATE_LIMIT_IP_MAX_FAILURES:20}
+      window: ${VOY_LOGIN_RATE_LIMIT_WINDOW:15m}
+      lockout: ${VOY_LOGIN_RATE_LIMIT_LOCKOUT:15m}
+    signup-rate-limit:
+      enabled: ${VOY_SIGNUP_RATE_LIMIT_ENABLED:true}
+      ip-max-attempts: ${VOY_SIGNUP_RATE_LIMIT_IP_MAX_ATTEMPTS:10}
+      window: ${VOY_SIGNUP_RATE_LIMIT_WINDOW:15m}
+      lockout: ${VOY_SIGNUP_RATE_LIMIT_LOCKOUT:15m}
   jobs:
     enabled: ${VOY_JOBS_ENABLED:false}
     open-data-sync:

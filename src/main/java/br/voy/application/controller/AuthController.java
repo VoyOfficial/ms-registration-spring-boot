@@ -8,10 +8,12 @@ import br.voy.domain.exception.StandardError;
 import br.voy.domain.usecase.LoginUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +30,8 @@ public class AuthController {
 
     @Autowired private LoginUseCase loginUseCase;
 
+    @Autowired private ClientIpResolver clientIpResolver;
+
     @Operation(summary = "Login with email and password")
     @ApiResponse(
             responseCode = "200",
@@ -41,12 +45,25 @@ public class AuthController {
             responseCode = "422",
             description = "Invalid login payload",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ApiResponse(
+            responseCode = "429",
+            description = "error.auth.too.many.attempts",
+            headers =
+                    @Header(
+                            name = "Retry-After",
+                            description = "Seconds until the next login attempt is accepted"),
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ResponseStatus(OK)
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(
             @Parameter(description = "Email and password", required = true) @RequestBody @Valid
-                    LoginRequest request) {
-        String token = loginUseCase.login(request.getEmail(), request.getPassword());
+                    LoginRequest request,
+            HttpServletRequest httpRequest) {
+        String token =
+                loginUseCase.login(
+                        request.getEmail(),
+                        request.getPassword(),
+                        clientIpResolver.resolve(httpRequest));
         return ResponseEntity.ok(new LoginResponse(token));
     }
 }

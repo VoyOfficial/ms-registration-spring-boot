@@ -6,11 +6,14 @@ import br.voy.domain.entity.RoleName;
 import br.voy.domain.entity.User;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.InvalidUserException;
+import br.voy.domain.exception.TooManySignupAttemptsException;
+import br.voy.domain.ports.LoginAttemptPort;
 import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.usecase.UserRegistryUseCase;
 import br.voy.domain.utils.EmailNormalizer;
+import java.util.OptionalLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,9 +31,16 @@ public class UserRegistryService implements UserRegistryUseCase {
 
     @Autowired private PasswordHasher passwordHasher;
 
+    @Autowired private LoginAttemptPort loginAttemptPort;
+
     @Override
     @Transactional
-    public Long registry(User userDomain) {
+    public Long registry(User userDomain, String clientIp) {
+
+        OptionalLong retryAfter = loginAttemptPort.signupRetryAfterSeconds(clientIp);
+        if (retryAfter.isPresent()) {
+            throw new TooManySignupAttemptsException(retryAfter.getAsLong());
+        }
 
         userIsValid(userDomain);
 
@@ -38,6 +48,7 @@ public class UserRegistryService implements UserRegistryUseCase {
 
         String email = EmailNormalizer.normalize(userDomain.getEmail());
         if (repository.findByEmail(email).isPresent()) {
+            loginAttemptPort.recordSignupAttempt(clientIp);
             throw new EmailAlreadyExistsException();
         }
 
@@ -61,6 +72,8 @@ public class UserRegistryService implements UserRegistryUseCase {
         roleRepository.assign(savedUser.getId(), RoleName.USER);
 
         logger.info("USER REGISTRY SERVICE - REGISTRY - Registered UserId: {}", savedUser.getId());
+
+        loginAttemptPort.recordSignupAttempt(clientIp);
 
         return savedUser.getId();
     }

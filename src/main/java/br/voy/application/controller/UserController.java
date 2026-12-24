@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +41,8 @@ public class UserController {
 
     @Autowired private GetUserUseCase getUserService;
 
+    @Autowired private ClientIpResolver clientIpResolver;
+
     @Operation(summary = "Register a new User")
     @ApiResponse(
             responseCode = "201",
@@ -56,6 +59,14 @@ public class UserController {
             description = "Invalid signup payload",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
+            responseCode = "429",
+            description = "error.auth.signup.too.many.attempts",
+            headers =
+                    @Header(
+                            name = "Retry-After",
+                            description = "Seconds until the next signup attempt is accepted"),
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ApiResponse(
             responseCode = "500",
             description = "Internal Server Error",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
@@ -66,11 +77,14 @@ public class UserController {
                     @RequestBody
                     @Valid
                     UserRequest request,
-            UriComponentsBuilder uriBuilder) {
+            UriComponentsBuilder uriBuilder,
+            HttpServletRequest httpRequest) {
 
         logger.info("USER CONTROLLER - REGISTRY");
 
-        var userId = userRegistryService.registry(request.toDomain());
+        var userId =
+                userRegistryService.registry(
+                        request.toDomain(), clientIpResolver.resolve(httpRequest));
 
         var uri = uriBuilder.path("/v1/users/{userId}").buildAndExpand(userId).toUri();
 
