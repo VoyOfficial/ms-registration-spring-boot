@@ -1,5 +1,6 @@
 ---
-alwaysApply: true
+alwaysApply: false
+description: Spec Kit pointer to the current plan. Not loaded on every turn.
 ---
 
 <!-- SPECKIT START -->

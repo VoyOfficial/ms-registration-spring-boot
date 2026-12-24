@@ -1,5 +1,7 @@
 ---
-alwaysApply: true
+description: Implementation playbook. Loads when src/**/*.java is in context.
+globs: src/**/*.java
+alwaysApply: false
 ---
 
 # ORIENTATIONS - ms-registration-spring-boot
@@ -38,12 +40,13 @@ This file should be concise and operational.
 
 | Topic | File | When to load |
 |------|------|--------------|
-| Clean Architecture (Ports & Adapters) templates | `#architecture.mdc` | Java em contexto (`src/**/*.java`) |
+| Clean Architecture (Ports & Adapters) | `#architecture.mdc` | Feedforward / feature nova |
 | Code conventions & naming | `#code-conventions.mdc` | Java em contexto (`src/**/*.java`) |
-| Validation pyramid | `#validation-pyramid.mdc` | Test strategy |
-| Testing workflow & commits | `#testing-workflow.mdc` | Behavior changes/refactor |
-| SOLID principles | `#solid-principles.mdc` | Java em contexto, ou refactor |
-| Memory / session system | `#memory-system.mdc` | Session/work documentation |
+| Validation pyramid | `#validation-pyramid.mdc` | Feedforward de teste |
+| Testing workflow & commits | `#testing-workflow.mdc` | Feedforward de implementacao |
+| SOLID principles | `#solid-principles.mdc` | Feedforward / feature nova |
+| Definition of Done | `#definition-of-done.mdc` | Feedforward de implementacao |
+| Memory / session system | `#memory-system.mdc` | Feedforward, nao no startup |
 
 Quick rule: use the minimum necessary set of instructions for the current task while preserving architectural safety.
 

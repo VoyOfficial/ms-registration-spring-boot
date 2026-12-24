@@ -1,9 +1,28 @@
 {
   "version": 1,
   "hooks": {
+    "sessionStart": [
+      {
+        "command": "python3 .cursor/hooks/session-start.py"
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "python3 .cursor/hooks/guard-commit.py",
+        "matcher": "\\bgit\\b[\\s\\S]*\\b(?:commit|push)\\b|(?:python3?|py)(?:\\s+(?!-c\\b)-[^\\s]+)*\\s+-c\\b"
+      },
+      {
+        "command": "python3 .cursor/hooks/guard-git.py",
+        "matcher": "\\bgit\\b[\\s\\S]*\\b(?:checkout|switch|reset|clean|stash|worktree)\\b|(?:python3?|py)(?:\\s+(?!-c\\b)-[^\\s]+)*\\s+-c\\b"
+      }
+    ],
     "stop": [
       {
         "command": "python3 .cursor/hooks/spec-lean-verify-gate.py",
+        "loop_limit": 1
+      },
+      {
+        "command": "python3 .cursor/hooks/session-save-gate.py",
         "loop_limit": 1
       }
     ]
