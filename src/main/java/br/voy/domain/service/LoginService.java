@@ -48,6 +48,11 @@ public class LoginService implements LoginUseCase {
             throw new InvalidCredentialsException();
         }
         loginAttemptPort.resetEmail(normalized);
+        OptionalLong lockedAfterSuccess =
+                loginAttemptPort.loginRetryAfterSeconds(normalized, clientIp);
+        if (lockedAfterSuccess.isPresent()) {
+            throw new TooManyLoginAttemptsException(lockedAfterSuccess.getAsLong());
+        }
         return accessTokenIssuer.issue(found.get().getId());
     }
 }

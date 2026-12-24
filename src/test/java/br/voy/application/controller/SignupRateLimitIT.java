@@ -58,7 +58,8 @@ class SignupRateLimitIT {
         assertEquals(429, locked.getResponse().getStatus());
         String retryAfter = locked.getResponse().getHeader("Retry-After");
         assertNotNull(retryAfter);
-        assertTrue(Integer.parseInt(retryAfter) >= 1);
+        int retryAfterSeconds = Integer.parseInt(retryAfter);
+        assertTrue(retryAfterSeconds >= 840 && retryAfterSeconds <= 900);
         assertTrue(
                 locked.getResponse()
                         .getContentAsString()

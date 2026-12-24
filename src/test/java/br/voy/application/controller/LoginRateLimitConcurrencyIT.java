@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
             "voy.security.admin.email=admin@voy.test",
             "voy.security.admin.initial-password=admin-initial-password",
             "voy.security.jwt.hmac-secret=voy-jwt-hmac-secret-test-32bytes",
-            "spring.datasource.hikari.maximum-pool-size=8",
+            "spring.datasource.hikari.maximum-pool-size=20",
             "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.groovy.template.GroovyTemplateAutoConfiguration"
         })
 @AutoConfigureMockMvc
@@ -37,7 +37,8 @@ class LoginRateLimitConcurrencyIT {
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
         PostgresItSupport.register(registry, PostgresItSupport.mainUrl());
-        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "8");
+        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "20");
+        registry.add("spring.datasource.hikari.minimum-idle", () -> "0");
     }
 
     @Autowired MockMvc mockMvc;
@@ -90,6 +91,28 @@ class LoginRateLimitConcurrencyIT {
         assertEquals(429, login("cc-after-" + UUID.randomUUID() + "@voy.test", "wrong-pass", ip));
     }
 
+    @Test
+    void parallelSignupsFromOneIpDoNotExceedTheCap() throws Exception {
+        String ip = uniqueIp();
+        int attempts = 16;
+        List<Integer> statuses =
+                fire(
+                        attempts,
+                        index ->
+                                signupStatus(
+                                        "cc-su-" + index + "-" + UUID.randomUUID() + "@voy.test",
+                                        ip));
+        long created = statuses.stream().filter(status -> status == 201).count();
+        Integer recorded =
+                jdbcTemplate.queryForObject(
+                        "SELECT failure_count FROM registration.login_attempt WHERE scope = 'SIGNUP_IP' AND attempt_key = ?",
+                        Integer.class,
+                        ip);
+        assertEquals(10, created);
+        assertTrue(recorded >= 10);
+        assertEquals(429, signupStatus("cc-su-after-" + UUID.randomUUID() + "@voy.test", ip));
+    }
+
     private List<Integer> fire(int attempts, Attempt attempt) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(attempts);
         try {
@@ -109,7 +132,11 @@ class LoginRateLimitConcurrencyIT {
     }
 
     private void signup(String email, String ip) throws Exception {
-        mockMvc.perform(
+        signupStatus(email, ip);
+    }
+
+    private int signupStatus(String email, String ip) throws Exception {
+        return mockMvc.perform(
                         MockMvcRequestBuilders.post("/v1/users")
                                 .header("CF-Connecting-IP", ip)
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -117,7 +144,9 @@ class LoginRateLimitConcurrencyIT {
                                         "{\"email\":\""
                                                 + email
                                                 + "\",\"password\":\"secret-pass\"}"))
-                .andReturn();
+                .andReturn()
+                .getResponse()
+                .getStatus();
     }
 
     private int login(String email, String password, String ip) throws Exception {

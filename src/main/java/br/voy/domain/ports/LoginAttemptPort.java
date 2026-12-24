@@ -9,8 +9,4 @@ public interface LoginAttemptPort {
     void recordLoginFailure(String email, String clientIp);
 
     void resetEmail(String email);
-
-    OptionalLong signupRetryAfterSeconds(String clientIp);
-
-    void recordSignupAttempt(String clientIp);
 }

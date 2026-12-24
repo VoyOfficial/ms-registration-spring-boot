@@ -59,6 +59,25 @@ class LoginServiceTest {
     }
 
     @Test
+    @DisplayName("Lock written during a successful password check still returns 429")
+    void lockAfterSuccessfulPasswordDoesNotIssueToken() {
+        User user = User.builder().id(7L).email("ada@voy.test").passwordHash("hash").build();
+        when(userRepository.findByEmail("ada@voy.test")).thenReturn(Optional.of(user));
+        when(passwordHasher.matches("secret", "hash")).thenReturn(true);
+        when(loginAttemptPort.loginRetryAfterSeconds("ada@voy.test", "127.0.0.1"))
+                .thenReturn(OptionalLong.empty(), OptionalLong.of(90L));
+
+        TooManyLoginAttemptsException thrown =
+                assertThrows(
+                        TooManyLoginAttemptsException.class,
+                        () -> service.login("ada@voy.test", "secret", "127.0.0.1"));
+
+        assertEquals(90L, thrown.getRetryAfterSeconds());
+        verify(loginAttemptPort).resetEmail("ada@voy.test");
+        verify(accessTokenIssuer, never()).issue(any());
+    }
+
+    @Test
     @DisplayName("Unknown email, wrong password and missing hash share one exception")
     void invalidCredentialsShareOneException() {
         when(userRepository.findByEmail("missing@voy.test")).thenReturn(Optional.empty());

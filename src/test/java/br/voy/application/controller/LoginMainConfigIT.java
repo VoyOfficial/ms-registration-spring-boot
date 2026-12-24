@@ -6,7 +6,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.voy.infrastructure.config.LoginRateLimitProperties;
+import br.voy.infrastructure.config.SignupRateLimitProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +52,10 @@ class LoginMainConfigIT {
 
     @Autowired Environment environment;
 
+    @Autowired LoginRateLimitProperties loginRateLimitProperties;
+
+    @Autowired SignupRateLimitProperties signupRateLimitProperties;
+
     @BeforeEach
     void clearAttempts() {
         jdbcTemplate.update("DELETE FROM registration.login_attempt");
@@ -59,6 +66,12 @@ class LoginMainConfigIT {
         assertEquals(
                 "registration",
                 environment.getProperty("spring.jpa.properties.hibernate.default_schema"));
+        assertEquals(true, loginRateLimitProperties.isEnabled());
+        assertEquals(5, loginRateLimitProperties.getEmailMaxFailures());
+        assertEquals(20, loginRateLimitProperties.getIpMaxFailures());
+        assertEquals(Duration.ofMinutes(15), loginRateLimitProperties.getWindow());
+        assertEquals(Duration.ofMinutes(15), loginRateLimitProperties.getLockout());
+        assertEquals(10, signupRateLimitProperties.getIpMaxAttempts());
 
         String email = "main-" + UUID.randomUUID() + "@voy.test";
         mockMvc.perform(

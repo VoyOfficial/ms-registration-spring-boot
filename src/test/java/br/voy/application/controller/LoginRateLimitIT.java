@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.voy.domain.ports.LoginAttemptPort;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -56,6 +57,8 @@ class LoginRateLimitIT {
 
     @Autowired ObjectMapper objectMapper;
 
+    @Autowired LoginAttemptPort loginAttemptPort;
+
     @BeforeEach
     void clearAttempts() {
         jdbcTemplate.update("DELETE FROM registration.login_attempt");
@@ -71,7 +74,7 @@ class LoginRateLimitIT {
         }
         MvcResult locked = login(email, "secret-pass", ip);
         assertEquals(429, locked.getResponse().getStatus());
-        assertRetryAfter(locked);
+        assertRetryAfter(locked, 900);
         assertFalse(locked.getResponse().getContentAsString().contains(email));
     }
 
@@ -83,7 +86,7 @@ class LoginRateLimitIT {
         }
         MvcResult locked = login(uniqueEmail(), "wrong-pass", ip);
         assertEquals(429, locked.getResponse().getStatus());
-        assertRetryAfter(locked);
+        assertRetryAfter(locked, 900);
     }
 
     @Test
@@ -102,8 +105,16 @@ class LoginRateLimitIT {
         assertEquals(429, existingLocked.getResponse().getStatus());
         assertEquals(429, unknownLocked.getResponse().getStatus());
         assertEquals(canonical(existingLocked), canonical(unknownLocked));
-        assertRetryAfter(existingLocked);
-        assertRetryAfter(unknownLocked);
+        assertRetryAfter(existingLocked, 900);
+        assertRetryAfter(unknownLocked, 900);
+        int existingRetry = Integer.parseInt(existingLocked.getResponse().getHeader("Retry-After"));
+        int unknownRetry = Integer.parseInt(unknownLocked.getResponse().getHeader("Retry-After"));
+        assertTrue(Math.abs(existingRetry - unknownRetry) <= 1);
+        assertEquals(
+                new java.util.HashSet<>(existingLocked.getResponse().getHeaderNames()),
+                new java.util.HashSet<>(unknownLocked.getResponse().getHeaderNames()));
+        assertEquals(null, existingLocked.getResponse().getHeader("WWW-Authenticate"));
+        assertEquals(null, unknownLocked.getResponse().getHeader("WWW-Authenticate"));
         assertFalse(existingLocked.getResponse().getContentAsString().contains(existing));
         assertFalse(unknownLocked.getResponse().getContentAsString().contains(unknown));
         assertFalse(
@@ -168,10 +179,11 @@ class LoginRateLimitIT {
                         RateLimitItSupport.login(context, email, "wrong-pass", ip)
                                 .getStatusCodeValue());
             }
-            assertEquals(
-                    429,
-                    RateLimitItSupport.login(context, email, "secret-pass", ip)
-                            .getStatusCodeValue());
+            ResponseEntity<String> locked =
+                    RateLimitItSupport.login(context, email, "secret-pass", ip);
+            assertEquals(429, locked.getStatusCodeValue());
+            int retryAfter = Integer.parseInt(locked.getHeaders().getFirst("Retry-After"));
+            assertTrue(retryAfter >= 1 && retryAfter <= 2);
             Thread.sleep(2500);
             ResponseEntity<String> after =
                     RateLimitItSupport.login(context, email, "secret-pass", ip);
@@ -203,7 +215,9 @@ class LoginRateLimitIT {
         for (int i = 0; i < 5; i++) {
             assertEquals(401, login(email, "wrong-pass", ip).getResponse().getStatus());
         }
-        assertEquals(429, login(email, "wrong-pass", ip).getResponse().getStatus());
+        MvcResult locked = login(email, "wrong-pass", ip);
+        assertEquals(429, locked.getResponse().getStatus());
+        assertRetryAfter(locked, 900);
     }
 
     @Test
@@ -235,7 +249,8 @@ class LoginRateLimitIT {
             ResponseEntity<String> locked =
                     RateLimitItSupport.login(restarted, email, "secret-pass", ip);
             assertEquals(429, locked.getStatusCodeValue());
-            assertNotNull(locked.getHeaders().getFirst("Retry-After"));
+            int retryAfter = Integer.parseInt(locked.getHeaders().getFirst("Retry-After"));
+            assertTrue(retryAfter >= 840 && retryAfter <= 900);
         }
     }
 
@@ -280,6 +295,45 @@ class LoginRateLimitIT {
                         "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '46' AND success = TRUE",
                         Integer.class);
         assertEquals(1, applied);
+        assertTrue(sql.contains("timestamptz"));
+    }
+
+    @Test
+    void expiredAttemptRowsArePurgedOnWrite() throws Exception {
+        jdbcTemplate.update(
+                "INSERT INTO registration.login_attempt "
+                        + "(scope, attempt_key, failure_count, window_started_at, locked_until) "
+                        + "VALUES ('EMAIL', 'stale-lock@voy.test', 5, NOW() - INTERVAL '20 minutes', NOW() - INTERVAL '1 minute')");
+        jdbcTemplate.update(
+                "INSERT INTO registration.login_attempt "
+                        + "(scope, attempt_key, failure_count, window_started_at, locked_until) "
+                        + "VALUES ('IP', '198.51.100.77', 3, NOW() - INTERVAL '20 minutes', NULL)");
+        String email = uniqueEmail();
+        String ip = uniqueIp();
+        assertEquals(401, login(email, "wrong-pass", ip).getResponse().getStatus());
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.login_attempt WHERE attempt_key IN ('stale-lock@voy.test', '198.51.100.77')",
+                        Integer.class));
+    }
+
+    @Test
+    void resetEmailDoesNotClearActiveLock() throws Exception {
+        String email = uniqueEmail();
+        String ip = uniqueIp();
+        signup(email, ip);
+        for (int i = 0; i < 5; i++) {
+            login(email, "wrong-pass", ip);
+        }
+        loginAttemptPort.resetEmail(email);
+        Integer remaining =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.login_attempt WHERE scope = 'EMAIL' AND attempt_key = ? AND locked_until > NOW()",
+                        Integer.class,
+                        email);
+        assertEquals(1, remaining);
+        assertEquals(429, login(email, "secret-pass", ip).getResponse().getStatus());
     }
 
     private void signup(String email, String ip) throws Exception {
@@ -324,10 +378,12 @@ class LoginRateLimitIT {
                 .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}");
     }
 
-    private void assertRetryAfter(MvcResult result) {
+    private void assertRetryAfter(MvcResult result, int lockoutSeconds) {
         String retryAfter = result.getResponse().getHeader("Retry-After");
         assertNotNull(retryAfter);
-        assertTrue(Integer.parseInt(retryAfter) >= 1);
+        int seconds = Integer.parseInt(retryAfter);
+        assertTrue(seconds >= Math.max(1, lockoutSeconds - 60));
+        assertTrue(seconds <= lockoutSeconds);
         assertEquals(null, result.getResponse().getHeader("WWW-Authenticate"));
     }
 

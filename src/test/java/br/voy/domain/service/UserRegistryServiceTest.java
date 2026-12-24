@@ -11,8 +11,8 @@ import br.voy.domain.entity.User;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.InvalidUserException;
 import br.voy.domain.exception.TooManySignupAttemptsException;
-import br.voy.domain.ports.LoginAttemptPort;
 import br.voy.domain.ports.PasswordHasher;
+import br.voy.domain.ports.SignupAttemptPort;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
 import java.util.Optional;
@@ -24,6 +24,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 
 @ExtendWith(MockitoExtension.class)
 class UserRegistryServiceTest {
@@ -34,13 +36,15 @@ class UserRegistryServiceTest {
 
     @Mock PasswordHasher passwordHasher;
 
-    @Mock LoginAttemptPort loginAttemptPort;
+    @Mock SignupAttemptPort signupAttemptPort;
+
+    @Mock PlatformTransactionManager transactionManager;
 
     @InjectMocks UserRegistryService service;
 
     @BeforeEach
     void allowSignup() {
-        when(loginAttemptPort.signupRetryAfterSeconds(any())).thenReturn(OptionalLong.empty());
+        when(signupAttemptPort.signupRetryAfterSeconds(any())).thenReturn(OptionalLong.empty());
     }
 
     @Test
@@ -51,6 +55,8 @@ class UserRegistryServiceTest {
         var userDomain = UserDatas.makeAnUserDomain(expectedUserId);
         var saved = UserDatas.makeAnUserDomain(expectedUserId);
 
+        when(signupAttemptPort.consumeSignupAttempt("127.0.0.1")).thenReturn(OptionalLong.empty());
+        when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         when(repository.findByEmail(UserDatas.EMAIL)).thenReturn(Optional.empty());
         when(passwordHasher.hash(UserDatas.PASSWORD)).thenReturn("$2a$12$hash");
         when(repository.saveUser(any(User.class))).thenReturn(saved);
@@ -62,20 +68,22 @@ class UserRegistryServiceTest {
         verify(repository, times(1)).saveUser(any(User.class));
         verify(roleRepository).assign(expectedUserId, RoleName.USER);
         verify(passwordHasher).hash(UserDatas.PASSWORD);
-        verify(loginAttemptPort).recordSignupAttempt("127.0.0.1");
+        verify(signupAttemptPort).consumeSignupAttempt("127.0.0.1");
     }
 
     @Test
     @DisplayName("Duplicate email is rejected before save")
     void duplicateEmailIsRejected() {
         var userDomain = UserDatas.makeAnUserDomain();
+        when(signupAttemptPort.consumeSignupAttempt("127.0.0.1")).thenReturn(OptionalLong.empty());
+        when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         when(repository.findByEmail(UserDatas.EMAIL)).thenReturn(Optional.of(userDomain));
 
         assertThrows(
                 EmailAlreadyExistsException.class, () -> service.registry(userDomain, "127.0.0.1"));
 
         verify(repository, never()).saveUser(any());
-        verify(loginAttemptPort).recordSignupAttempt("127.0.0.1");
+        verify(signupAttemptPort).consumeSignupAttempt("127.0.0.1");
     }
 
     @Test
@@ -96,7 +104,7 @@ class UserRegistryServiceTest {
         // validation
         assertEquals(InvalidUserException.class, raisedException.getClass());
         assertEquals(expectedMessage, raisedException.getMessage());
-        verify(loginAttemptPort, never()).recordSignupAttempt(any());
+        verify(signupAttemptPort, never()).consumeSignupAttempt(any());
     }
 
     @Test
@@ -118,13 +126,13 @@ class UserRegistryServiceTest {
         // validation
         assertEquals(InvalidUserException.class, raisedException.getClass());
         assertEquals(expectedMessage, raisedException.getMessage());
-        verify(loginAttemptPort, never()).recordSignupAttempt(any());
+        verify(signupAttemptPort, never()).consumeSignupAttempt(any());
     }
 
     @Test
     @DisplayName("Blocked signup skips persistence")
     void blockedSignupSkipsPersistence() {
-        when(loginAttemptPort.signupRetryAfterSeconds("127.0.0.1"))
+        when(signupAttemptPort.signupRetryAfterSeconds("127.0.0.1"))
                 .thenReturn(OptionalLong.of(15L));
         var userDomain = UserDatas.makeAnUserDomain();
 
@@ -136,6 +144,6 @@ class UserRegistryServiceTest {
         assertEquals(15L, thrown.getRetryAfterSeconds());
         verify(repository, never()).findByEmail(any());
         verify(repository, never()).saveUser(any());
-        verify(loginAttemptPort, never()).recordSignupAttempt(any());
+        verify(signupAttemptPort, never()).consumeSignupAttempt(any());
     }
 }

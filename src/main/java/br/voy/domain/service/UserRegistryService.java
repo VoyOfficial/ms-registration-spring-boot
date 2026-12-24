@@ -7,8 +7,8 @@ import br.voy.domain.entity.User;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.InvalidUserException;
 import br.voy.domain.exception.TooManySignupAttemptsException;
-import br.voy.domain.ports.LoginAttemptPort;
 import br.voy.domain.ports.PasswordHasher;
+import br.voy.domain.ports.SignupAttemptPort;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.usecase.UserRegistryUseCase;
@@ -18,7 +18,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class UserRegistryService implements UserRegistryUseCase {
@@ -31,24 +32,34 @@ public class UserRegistryService implements UserRegistryUseCase {
 
     @Autowired private PasswordHasher passwordHasher;
 
-    @Autowired private LoginAttemptPort loginAttemptPort;
+    @Autowired private SignupAttemptPort signupAttemptPort;
+
+    @Autowired private PlatformTransactionManager transactionManager;
 
     @Override
-    @Transactional
     public Long registry(User userDomain, String clientIp) {
 
-        OptionalLong retryAfter = loginAttemptPort.signupRetryAfterSeconds(clientIp);
+        OptionalLong retryAfter = signupAttemptPort.signupRetryAfterSeconds(clientIp);
         if (retryAfter.isPresent()) {
             throw new TooManySignupAttemptsException(retryAfter.getAsLong());
         }
 
         userIsValid(userDomain);
 
+        OptionalLong consumed = signupAttemptPort.consumeSignupAttempt(clientIp);
+        if (consumed.isPresent()) {
+            throw new TooManySignupAttemptsException(consumed.getAsLong());
+        }
+
+        return new TransactionTemplate(transactionManager)
+                .execute(status -> persistNewUser(userDomain));
+    }
+
+    private Long persistNewUser(User userDomain) {
         logger.info("USER REGISTRY SERVICE - REGISTRY");
 
         String email = EmailNormalizer.normalize(userDomain.getEmail());
         if (repository.findByEmail(email).isPresent()) {
-            loginAttemptPort.recordSignupAttempt(clientIp);
             throw new EmailAlreadyExistsException();
         }
 
@@ -72,8 +83,6 @@ public class UserRegistryService implements UserRegistryUseCase {
         roleRepository.assign(savedUser.getId(), RoleName.USER);
 
         logger.info("USER REGISTRY SERVICE - REGISTRY - Registered UserId: {}", savedUser.getId());
-
-        loginAttemptPort.recordSignupAttempt(clientIp);
 
         return savedUser.getId();
     }
