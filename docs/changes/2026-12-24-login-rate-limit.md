@@ -31,7 +31,7 @@ Increments use one `INSERT ... ON CONFLICT ... DO UPDATE ... RETURNING` per key.
 
 ## Validation
 
-`./mvnw clean verify` with `IT_DATASOURCE_*` pointing at migrated Postgres: Surefire 566 tests, Failsafe 52 tests, 2 skipped. BUILD SUCCESS.
+`./mvnw clean verify` with `IT_DATASOURCE_*` pointing at migrated Postgres: Surefire 562 tests, Failsafe 52 tests, 2 skipped. BUILD SUCCESS.
 
 ## References
 

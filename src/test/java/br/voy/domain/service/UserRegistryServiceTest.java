@@ -89,43 +89,22 @@ class UserRegistryServiceTest {
     @Test
     @DisplayName("Don't should to Registry an User when this is Invalid")
     void dontShouldRegistryAnUser() {
-
-        // scenario
-        var invalidUser = UserDatas.makeAnInvalidUserDomain();
-        var expectedMessage = "invalid.user.default.message";
-
-        // action
-
-        var raisedException =
-                assertThrows(
-                        InvalidUserException.class,
-                        () -> service.registry(invalidUser, "127.0.0.1"));
-
-        // validation
-        assertEquals(InvalidUserException.class, raisedException.getClass());
-        assertEquals(expectedMessage, raisedException.getMessage());
-        verify(signupAttemptPort, never()).consumeSignupAttempt(any());
+        assertInvalidRegistry(UserDatas.makeAnInvalidUserDomain());
     }
 
     @Test
     @DisplayName("Don't should to Registry an User when this is Null")
     void dontShouldRegistryAnUserWhenUserIsNull() {
+        assertInvalidRegistry(null);
+    }
 
-        // scenario
-        User invalidUser = null;
-
-        var expectedMessage = "invalid.user.default.message";
-
-        // action
-
+    private void assertInvalidRegistry(User invalidUser) {
         var raisedException =
                 assertThrows(
                         InvalidUserException.class,
                         () -> service.registry(invalidUser, "127.0.0.1"));
-
-        // validation
         assertEquals(InvalidUserException.class, raisedException.getClass());
-        assertEquals(expectedMessage, raisedException.getMessage());
+        assertEquals("invalid.user.default.message", raisedException.getMessage());
         verify(signupAttemptPort, never()).consumeSignupAttempt(any());
     }
 

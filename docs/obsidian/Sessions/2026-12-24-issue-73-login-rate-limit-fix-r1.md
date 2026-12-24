@@ -20,7 +20,7 @@ Corrigir os 12 itens da review r1 em `feat/73-login-rate-limit`. Sem pull reques
 - [x] `resetEmail` não apaga lock ativo; login reconsulta o lock antes do JWT
 - [x] Signup consome o teto no upsert atômico antes de criar o usuário
 - [x] `CF-Connecting-IP` só aceita literal IPv4/IPv6
-- [x] `./mvnw clean verify` verde: Surefire 566, Failsafe 52 (2 skipped)
+- [x] `./mvnw clean verify` verde: Surefire 562, Failsafe 52 (2 skipped)
 
 ## Próximo passo
 
