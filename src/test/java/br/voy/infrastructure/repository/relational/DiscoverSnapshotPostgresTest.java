@@ -127,7 +127,7 @@ class DiscoverSnapshotPostgresTest {
         jdbcTemplate.update("DELETE FROM registration.discover_snapshot");
         String first =
                 snapshotAdapter
-                        .put(List.of(1L), List.of(), System.currentTimeMillis() + 60_000L)
+                        .put(List.of(1L), List.of(), System.currentTimeMillis() + 30_000L)
                         .orElseThrow();
         for (int i = 1; i < snapshotAdapter.maxSnapshots(); i++) {
             snapshotAdapter.put(List.of((long) i), List.of(), System.currentTimeMillis() + 60_000L);
