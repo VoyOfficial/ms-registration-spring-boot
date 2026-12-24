@@ -70,37 +70,19 @@ class UserRegistryServiceTest {
     @DisplayName("Don't should to Registry an User when this is Invalid")
     void dontShouldRegistryAnUser() {
 
-        // scenario
-        var invalidUser = UserDatas.makeAnInvalidUserDomain();
-        var expectedMessage = "invalid.user.default.message";
-
-        // action
-
-        var raisedException =
-                assertThrows(InvalidUserException.class, () -> service.registry(invalidUser));
-
-        // validation
-        assertEquals(InvalidUserException.class, raisedException.getClass());
-        assertEquals(expectedMessage, raisedException.getMessage());
+        assertInvalidRegistry(UserDatas.makeAnInvalidUserDomain());
     }
 
     @Test
     @DisplayName("Don't should to Registry an User when this is Null")
     void dontShouldRegistryAnUserWhenUserIsNull() {
+        assertInvalidRegistry(null);
+    }
 
-        // scenario
-        User invalidUser = null;
-
-        var expectedMessage = "invalid.user.default.message";
-
-        // action
-
+    private void assertInvalidRegistry(User invalidUser) {
         var raisedException =
                 assertThrows(InvalidUserException.class, () -> service.registry(invalidUser));
-
-        // validation
-        assertEquals(InvalidUserException.class, raisedException.getClass());
-        assertEquals(expectedMessage, raisedException.getMessage());
+        assertEquals("invalid.user.default.message", raisedException.getMessage());
     }
 
     @Test

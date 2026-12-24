@@ -50,12 +50,6 @@ class AdminBootstrapIT {
     }
 
     private int adminCount() {
-        Integer count =
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.user_role ur "
-                                + "JOIN registration.role r ON r.id = ur.role_id "
-                                + "WHERE r.name = 'ADMIN'",
-                        Integer.class);
-        return count == null ? 0 : count;
+        return AdminBootstrapItSupport.adminCount(jdbcTemplate);
     }
 }

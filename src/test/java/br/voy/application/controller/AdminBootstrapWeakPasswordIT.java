@@ -38,17 +38,8 @@ class AdminBootstrapWeakPasswordIT {
 
     @Test
     void skipsAdminCreationWhenInitialPasswordIsWeak() {
-        Integer users =
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.\"user\"", Integer.class);
-        Integer admins =
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.user_role ur "
-                                + "JOIN registration.role r ON r.id = ur.role_id "
-                                + "WHERE r.name = 'ADMIN'",
-                        Integer.class);
-        assertEquals(0, users);
-        assertEquals(0, admins);
+        assertEquals(0, AdminBootstrapItSupport.userCount(jdbcTemplate));
+        assertEquals(0, AdminBootstrapItSupport.adminCount(jdbcTemplate));
     }
 
     @Test
@@ -71,9 +62,6 @@ class AdminBootstrapWeakPasswordIT {
         } finally {
             bootstrap.detachAppender(appender);
         }
-        Integer users =
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.\"user\"", Integer.class);
-        assertEquals(0, users);
+        assertEquals(0, AdminBootstrapItSupport.userCount(jdbcTemplate));
     }
 }

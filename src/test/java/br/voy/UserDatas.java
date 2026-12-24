@@ -25,26 +25,14 @@ public class UserDatas {
     public static final String PASSWORD = "Secret1!";
 
     public static User makeAnUserDomain() {
-
-        return User.builder()
-                .id(null)
-                .name(NAME)
-                .surname(SURNAME)
-                .phone(PHONE)
-                .dateBirth(DATE_BIRTH)
-                .maritalStatus(MaritalStatusEnum.valueOf(MARITAL_STATUS))
-                .sex(SexEnum.valueOf(SEX))
-                .city(CITY)
-                .state(STATE)
-                .cpf(CPF)
-                .occupation(OCCUPATION)
-                .email(EMAIL)
-                .password(PASSWORD)
-                .build();
+        return userDomainBuilder(null).build();
     }
 
     public static User makeAnUserDomain(Long id) {
+        return userDomainBuilder(id).build();
+    }
 
+    private static User.UserBuilder userDomainBuilder(Long id) {
         return User.builder()
                 .id(id)
                 .name(NAME)
@@ -58,8 +46,7 @@ public class UserDatas {
                 .cpf(CPF)
                 .occupation(OCCUPATION)
                 .email(EMAIL)
-                .password(PASSWORD)
-                .build();
+                .password(PASSWORD);
     }
 
     public static User makeAnInvalidUserDomain() {
@@ -68,25 +55,14 @@ public class UserDatas {
     }
 
     public static UserModel makeAnUserModel() {
-
-        return UserModel.builder()
-                .id(null)
-                .name(NAME)
-                .surname(SURNAME)
-                .phone(PHONE)
-                .dateBirth(DATE_BIRTH)
-                .maritalStatus(MaritalStatusEnum.valueOf(MARITAL_STATUS))
-                .sex(SexEnum.valueOf(SEX))
-                .city(CITY)
-                .state(STATE)
-                .cpf(CPF)
-                .occupation(OCCUPATION)
-                .email(EMAIL)
-                .build();
+        return userModelBuilder(null).build();
     }
 
     public static UserModel makeAnUserModel(Long id) {
+        return userModelBuilder(id).build();
+    }
 
+    private static UserModel.UserModelBuilder userModelBuilder(Long id) {
         return UserModel.builder()
                 .id(id)
                 .name(NAME)
@@ -99,8 +75,7 @@ public class UserDatas {
                 .state(STATE)
                 .cpf(CPF)
                 .occupation(OCCUPATION)
-                .email(EMAIL)
-                .build();
+                .email(EMAIL);
     }
 
     public static UserRequest makeAnUserRequest() {
