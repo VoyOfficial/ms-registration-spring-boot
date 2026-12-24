@@ -144,12 +144,14 @@ final class AuthAcceptance {
         assertEquals(422, missingUpper.getResponse().getStatus());
         assertTrue(
                 body(missingUpper).contains("Password must contain at least 1 uppercase letter"));
+        assertEquals(0, count("SELECT COUNT(*) FROM registration.\"user\" WHERE email = ?", email));
 
         MvcResult missingLower =
                 postJson("/v1/users", "{\"email\":\"" + email + "\",\"password\":\"SECRET1!\"}");
         assertEquals(422, missingLower.getResponse().getStatus());
         assertTrue(
                 body(missingLower).contains("Password must contain at least 1 lowercase letter"));
+        assertEquals(0, count("SELECT COUNT(*) FROM registration.\"user\" WHERE email = ?", email));
 
         MvcResult tooLong =
                 postJson(
@@ -161,25 +163,38 @@ final class AuthAcceptance {
                                 + "\"}");
         assertEquals(422, tooLong.getResponse().getStatus());
         assertTrue(body(tooLong).contains("Password must be at most 72 bytes"));
+        assertEquals(0, count("SELECT COUNT(*) FROM registration.\"user\" WHERE email = ?", email));
 
         String adminToken = adminToken();
+        String curatorDigitEmail = uniqueEmail();
         MvcResult curatorMissingDigit =
                 postJson(
                         "/v1/admin/curators",
-                        curatorJson("Ada", uniqueEmail(), "Curator!!"),
+                        curatorJson("Ada", curatorDigitEmail, "Curator!!"),
                         adminToken);
         assertEquals(422, curatorMissingDigit.getResponse().getStatus());
         assertTrue(body(curatorMissingDigit).contains("Password must contain at least 1 digit"));
+        assertEquals(
+                0,
+                count(
+                        "SELECT COUNT(*) FROM registration.\"user\" WHERE email = ?",
+                        curatorDigitEmail));
 
+        String curatorSpecialEmail = uniqueEmail();
         MvcResult curatorMissingSpecial =
                 postJson(
                         "/v1/admin/curators",
-                        curatorJson("Ada", uniqueEmail(), "Curator12"),
+                        curatorJson("Ada", curatorSpecialEmail, "Curator12"),
                         adminToken);
         assertEquals(422, curatorMissingSpecial.getResponse().getStatus());
         assertTrue(
                 body(curatorMissingSpecial)
                         .contains("Password must contain at least 1 special character"));
+        assertEquals(
+                0,
+                count(
+                        "SELECT COUNT(*) FROM registration.\"user\" WHERE email = ?",
+                        curatorSpecialEmail));
     }
 
     void invalidLoginAndSignupBodiesReturn422() throws Exception {

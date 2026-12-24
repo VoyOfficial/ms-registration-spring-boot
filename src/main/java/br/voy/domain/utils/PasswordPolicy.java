@@ -68,10 +68,9 @@ public final class PasswordPolicy {
     }
 
     public static void requireSatisfied(String password) {
-        firstViolation(password)
-                .ifPresent(
-                        key -> {
-                            throw new WeakPasswordException(key);
-                        });
+        Optional<String> violation = firstViolation(password);
+        if (violation.isPresent()) {
+            throw new WeakPasswordException(violation.get());
+        }
     }
 }
