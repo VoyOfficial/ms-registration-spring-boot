@@ -55,6 +55,9 @@ else
     if [ "$parent_count" -gt 2 ]; then
       continue
     fi
+    if git rev-parse --verify origin/develop >/dev/null 2>&1 && git merge-base --is-ancestor "$sha" origin/develop 2>/dev/null; then
+      continue
+    fi
 
     msg=$(git log --format=%s -n 1 "$sha")
     if ! echo "$msg" | grep -qE "^($valid_types)\([a-z0-9/_.-]+\): .+"; then

@@ -33,6 +33,12 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
 
     @Autowired private CurrentUserPort currentUserPort;
 
+    @Autowired(required = false)
+    private HardExclusionPolicy hardExclusionPolicy = new HardExclusionPolicy();
+
+    @Autowired(required = false)
+    private RecommendationSeedPolicy recommendationSeedPolicy;
+
     @Value("${voy.services.places.initialDefaultBoundingBoxRadiusKM}")
     private double INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM;
 
@@ -58,12 +64,16 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
                 findActiveRecommendedPlaces(
                         userLatitude, userLongitude, range, (int) MAX_PLACE_SIZE_LIST);
 
-        return scoredPlaces.stream()
-                .sorted(Comparator.comparingDouble(scored -> scored.distanceKm))
-                .limit(MAX_PLACE_SIZE_LIST)
-                .sorted(rankingThenDistance())
-                .map(scored -> scored.place)
-                .collect(Collectors.toList());
+        List<Place> ordered =
+                scoredPlaces.stream()
+                        .sorted(Comparator.comparingDouble(scored -> scored.distanceKm))
+                        .limit(MAX_PLACE_SIZE_LIST)
+                        .sorted(rankingThenDistance())
+                        .map(scored -> scored.place)
+                        .collect(Collectors.toList());
+        double radius =
+                (range != null && range >= 0) ? range : INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM;
+        return finish(ordered, userLatitude, userLongitude, radius);
     }
 
     @Override
@@ -85,11 +95,17 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
                 findActiveRecommendedPlaces(
                         userLatitude, userLongitude, range, offset + effectivePageSize + 1);
 
+        double seedRadius =
+                (range != null && range >= 0) ? range : INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM;
         List<Place> orderedPlaces =
-                scoredPlaces.stream()
-                        .sorted(rankingThenDistance())
-                        .map(scored -> scored.place)
-                        .collect(Collectors.toList());
+                finish(
+                        scoredPlaces.stream()
+                                .sorted(rankingThenDistance())
+                                .map(scored -> scored.place)
+                                .collect(Collectors.toList()),
+                        userLatitude,
+                        userLongitude,
+                        seedRadius);
 
         int totalPlaces = orderedPlaces.size();
         if (offset < 0) {
@@ -130,6 +146,7 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
                 double currentRadius = radius;
                 places =
                         optionalCandidates.get().stream()
+                                .filter(place -> !isHardExcluded(place))
                                 .filter(place -> isActiveRecommendation(place, today))
                                 .map(
                                         place ->
@@ -145,11 +162,15 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
             radius += INCREMENTAL_BOUNDING_BOX_RADIUS_KM;
         } while (places.size() < minimumPlaces && radius <= LIMIT_MAX_BOUNDING_BOX);
 
-        if (places.isEmpty()) {
+        if (places.isEmpty() && !seedEnabled()) {
             throw new RecommendedPlacesNotFoundException();
         }
 
         return places;
+    }
+
+    private boolean seedEnabled() {
+        return recommendationSeedPolicy != null && recommendationSeedPolicy.isEnabled();
     }
 
     private ScoredPlace scorePlace(
@@ -166,6 +187,27 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
         }
         place.setDistanceFromUserLocation(GeoCalculator.formatDistanceKm(distanceKm));
         return new ScoredPlace(place, distanceKm, place.getRanking());
+    }
+
+    private boolean isHardExcluded(Place place) {
+        return hardExclusionPolicy != null && hardExclusionPolicy.isExcluded(place);
+    }
+
+    private List<Place> finish(
+            List<Place> places, Double latitude, Double longitude, double radiusKm) {
+        if (!seedEnabled()) {
+            return places;
+        }
+        List<Place> tagged = new ArrayList<>();
+        for (Place place : places) {
+            tagged.add(place.toBuilder().recommendationType("SPONSORED").build());
+        }
+        int radiusMeters = (int) Math.round(radiusKm * 1000d);
+        tagged.addAll(recommendationSeedPolicy.select(places, latitude, longitude, radiusMeters));
+        if (tagged.isEmpty()) {
+            throw new RecommendedPlacesNotFoundException();
+        }
+        return tagged;
     }
 
     private boolean isActiveRecommendation(Place place, LocalDate today) {

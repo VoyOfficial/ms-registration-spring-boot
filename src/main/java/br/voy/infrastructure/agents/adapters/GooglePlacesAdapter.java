@@ -54,6 +54,32 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
         return new NearbyPlaces(places, response.nextPageToken);
     }
 
+    @Override
+    public NearbyPlaces getNearbyPlacesWithoutPhotos(
+            Coordinates coordinates, Integer radius, String placeType, String nextPageToken) {
+
+        logger.info(
+                "GOOGLE PLACES API ADAPTER - STARTING NEARBY SEARCH WITHOUT PHOTOS - Coordinates: {}, Radius: {}, PlaceType: {}",
+                coordinates,
+                radius,
+                placeType);
+
+        LatLng latLng = new LatLng(coordinates.getLatitude(), coordinates.getLongitude());
+        PlaceType placeTypeEnum = createPlaceTypeEnum(placeType);
+
+        var response =
+                placesApiClient.searchForNearbyPlacesForFallback(
+                        latLng, radius, placeTypeEnum, nextPageToken);
+
+        var places = mapResultsWithoutPhotos(response.results);
+
+        logger.info(
+                "GOOGLE PLACES API ADAPTER - FINISH NEARBY SEARCH WITHOUT PHOTOS - Places: {}",
+                places.size());
+
+        return new NearbyPlaces(places, response.nextPageToken);
+    }
+
     private Place processPlaceResult(PlacesSearchResult result) {
         Place basePlace = Place.toNearbyPlace(result);
 
@@ -77,21 +103,31 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
                 .collect(Collectors.toList());
     }
 
+    private List<Place> mapResultsWithoutPhotos(PlacesSearchResult[] results) {
+        if (results == null || results.length == 0) {
+            return List.of();
+        }
+        return Arrays.stream(results).map(Place::toNearbyPlace).collect(Collectors.toList());
+    }
+
     private Place enrichPlaceWithPhotos(Place basePlace, List<PlacePhoto> photos) {
-        return Place.builder()
-                .googlePlaceId(basePlace.getGooglePlaceId())
-                .name(basePlace.getName())
-                .about(basePlace.getAbout())
-                .rating(basePlace.getRating())
-                .userRatingsTotal(basePlace.getUserRatingsTotal())
-                .address(basePlace.getAddress())
-                .principalPhoto(basePlace.getPrincipalPhoto())
-                .principalPhotoUrl(basePlace.getPrincipalPhotoUrl())
-                .googleTypes(basePlace.getGoogleTypes())
-                .latitude(basePlace.getLatitude())
-                .longitude(basePlace.getLongitude())
-                .photos(photos)
-                .build();
+        return basePlace.toBuilder().photos(photos).build();
+    }
+
+    @Override
+    public PlacePhoto fetchListPhoto(String photoReference) {
+        if (photoReference == null || photoReference.isBlank()) {
+            return null;
+        }
+        Photo photo = new Photo();
+        photo.photoReference = photoReference;
+        var photos =
+                placesApiClient.getPlacePhotos(
+                        new Photo[] {photo}, PlacesApiClient.LIST_PHOTO_MAX_WIDTH);
+        if (photos == null || photos.isEmpty()) {
+            return null;
+        }
+        return photos.get(0);
     }
 
     @Override
@@ -142,6 +178,12 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
     }
 
     @Override
+    public PlaceDetails getPlaceDetailsWithoutPhotos(String placeId) {
+        var response = placesApiClient.getPlaceDetails(placeId);
+        return PlaceDetails.toPlaceDetailsByGoogle(response);
+    }
+
+    @Override
     public PlaceDetails getPlaceFromText(String placeName, String city) {
 
         logger.info(
@@ -164,7 +206,15 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
 
         return Optional.ofNullable(placeType)
                 .filter(placeTypeString -> !placeTypeString.isEmpty())
-                .map(placeTypeString -> PlaceType.valueOf(placeTypeString.toUpperCase()))
+                .map(this::placeTypeOrNull)
                 .orElse(null);
+    }
+
+    private PlaceType placeTypeOrNull(String placeType) {
+        try {
+            return PlaceType.valueOf(placeType.toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 }

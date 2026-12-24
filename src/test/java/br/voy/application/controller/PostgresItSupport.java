@@ -31,6 +31,8 @@ final class PostgresItSupport {
         registry.add("spring.datasource.username", () -> username);
         registry.add("spring.datasource.password", () -> password);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "2");
+        registry.add("spring.datasource.hikari.minimum-idle", () -> "0");
         registry.add("spring.flyway.url", () -> url);
         registry.add("spring.flyway.user", () -> username);
         registry.add("spring.flyway.password", () -> password);

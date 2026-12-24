@@ -1,0 +1,20 @@
+[
+  {
+    "fsq_place_id": "fsq-native-1",
+    "name": "Rede FSQ",
+    "latitude": -29.361,
+    "longitude": -50.861,
+    "fsq_category_labels": ["Bakery"],
+    "address": "Rua FSQ Native",
+    "chains": [{ "chain_id": "c1", "chain_name": "Padaria Rede" }]
+  },
+  {
+    "fsq_place_id": "fsq-native-2",
+    "name": "Padaria Independente",
+    "latitude": -29.362,
+    "longitude": -50.862,
+    "fsq_category_labels": ["Bakery"],
+    "address": "Rua FSQ Livre",
+    "chains": []
+  }
+]

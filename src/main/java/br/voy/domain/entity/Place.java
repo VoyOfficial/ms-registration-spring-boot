@@ -1,10 +1,13 @@
 package br.voy.domain.entity;
 
 import com.google.maps.model.PlacesSearchResult;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -16,7 +19,7 @@ import lombok.ToString;
 @Getter
 @Builder(toBuilder = true)
 @ToString
-@AllArgsConstructor
+@AllArgsConstructor(access = AccessLevel.PUBLIC)
 @NoArgsConstructor
 @EqualsAndHashCode
 public class Place {
@@ -65,6 +68,82 @@ public class Place {
     private double longitude;
     @Setter private String distanceFromUserLocation;
     private String googleTypes;
+    private PlaceOrigin origin;
+    private boolean local;
+    private boolean inObservation;
+    private Boolean permanentlyClosed;
+    private boolean lastResort;
+    private boolean googleStale;
+    private PlaceVisibility visibility;
+    private Long mergedIntoId;
+    private String category;
+    private boolean chain;
+    private Long destinationId;
+    private LocalDateTime googleSyncedAt;
+    private LocalDateTime googleExpiresAt;
+    private LocalDateTime expiresAt;
+    private BigDecimal localScore;
+    private String localScoreSignals;
+    private LocalDateTime localScoreUpdatedAt;
+    private String recommendationType;
+    private Double tripadvisorScore;
+
+    public Place(
+            Long id,
+            String googlePlaceId,
+            String name,
+            String about,
+            String contact,
+            BusinessHours businessHours,
+            Float rating,
+            Integer userRatingsTotal,
+            Boolean isSaved,
+            String principalPhoto,
+            String principalPhotoUrl,
+            List<PlacePhoto> photos,
+            String address,
+            String city,
+            String state,
+            boolean status,
+            Integer ranking,
+            LocalDate startRecommendation,
+            LocalDate endRecommendation,
+            LocalDate createdAt,
+            LocalDate createdDate,
+            LocalDate lastCancel,
+            Float distanceOfLocal,
+            double latitude,
+            double longitude,
+            String distanceFromUserLocation,
+            String googleTypes) {
+        this.id = id;
+        this.googlePlaceId = googlePlaceId;
+        this.name = name;
+        this.about = about;
+        this.contact = contact;
+        this.businessHours = businessHours;
+        this.rating = rating;
+        this.userRatingsTotal = userRatingsTotal;
+        this.isSaved = isSaved;
+        this.principalPhoto = principalPhoto;
+        this.principalPhotoUrl = principalPhotoUrl;
+        this.photos = photos;
+        this.address = address;
+        this.city = city;
+        this.state = state;
+        this.status = status;
+        this.ranking = ranking;
+        this.startRecommendation = startRecommendation;
+        this.endRecommendation = endRecommendation;
+        this.createdAt = createdAt;
+        this.createdDate = createdDate;
+        this.lastCancel = lastCancel;
+        this.distanceOfLocal = distanceOfLocal;
+        this.latitude = latitude;
+        this.longitude = longitude;
+        this.distanceFromUserLocation = distanceFromUserLocation;
+        this.googleTypes = googleTypes;
+    }
 
     public List<PlacePhoto> principalPhotos() {
         if (photos == null || photos.isEmpty()) {
@@ -139,7 +218,27 @@ public class Place {
                 .googleTypes(joinGoogleTypes(placeSearchResult))
                 .latitude(latitude)
                 .longitude(longitude)
+                .permanentlyClosed(closedStatus(placeSearchResult))
                 .build();
+    }
+
+    public boolean isPermanentlyClosed() {
+        return Boolean.TRUE.equals(permanentlyClosed);
+    }
+
+    static Boolean closedStatus(PlacesSearchResult placeSearchResult) {
+        if (placeSearchResult == null) {
+            return null;
+        }
+        if (placeSearchResult.permanentlyClosed
+                || "CLOSED_PERMANENTLY".equals(placeSearchResult.businessStatus)) {
+            return Boolean.TRUE;
+        }
+        if ("OPERATIONAL".equals(placeSearchResult.businessStatus)
+                || "CLOSED_TEMPORARILY".equals(placeSearchResult.businessStatus)) {
+            return Boolean.FALSE;
+        }
+        return null;
     }
 
     public static Place toNearbyPlace(PlacesSearchResult placeSearchResult, String apiKey) {

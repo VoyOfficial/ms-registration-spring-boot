@@ -1,4 +1,4 @@
-package br.voy.domain.mocks;
+package br.voy.infrastructure.agents.mocks;
 
 import br.voy.domain.entity.Coordinates;
 import br.voy.domain.entity.NearbyPlaces;
@@ -113,6 +113,23 @@ public class GooglePlacesAdapterMock implements GooglePlacesPort {
                 nearbyPlaces);
 
         return nearbyPlaces;
+    }
+
+    @Override
+    public NearbyPlaces getNearbyPlacesWithoutPhotos(
+            Coordinates coordinates, Integer radius, String placeType, String nextPageToken) {
+        return getNearbyPlaces(coordinates, radius, placeType, nextPageToken);
+    }
+
+    @Override
+    public br.voy.domain.entity.PlacePhoto fetchListPhoto(String photoReference) {
+        if (photoReference == null || photoReference.isBlank()) {
+            return null;
+        }
+        return br.voy.domain.entity.PlacePhoto.builder()
+                .photoReference(photoReference)
+                .imageBase64("bW9jaw==")
+                .build();
     }
 
     @Override

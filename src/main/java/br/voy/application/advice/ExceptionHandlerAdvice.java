@@ -2,16 +2,28 @@ package br.voy.application.advice;
 
 import br.voy.application.controller.response.DefaultResponse;
 import br.voy.domain.exception.CityDifferentPlaceRecommendationException;
+import br.voy.domain.exception.CuratorPlaceDuplicateException;
+import br.voy.domain.exception.CuratorPlaceSourceInvalidException;
+import br.voy.domain.exception.DedupAlreadyResolvedException;
+import br.voy.domain.exception.DedupCandidateNotFoundException;
+import br.voy.domain.exception.DedupDecisionInvalidException;
+import br.voy.domain.exception.DestinationMissingException;
+import br.voy.domain.exception.DiscoverSnapshotUnavailableException;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.InvalidCredentialsException;
+import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
+import br.voy.domain.exception.InvalidDiscoverRadiusException;
 import br.voy.domain.exception.InvalidUserException;
 import br.voy.domain.exception.PlaceAlreadyExistsException;
+import br.voy.domain.exception.PlaceMissingException;
 import br.voy.domain.exception.PlacePageSizeExceededException;
+import br.voy.domain.exception.PlacePersistenceConflictException;
 import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.exception.RecommendedPlacesNotFoundException;
 import br.voy.domain.exception.SponsorshipNotEligibleException;
 import br.voy.domain.exception.StandardError;
+import br.voy.domain.exception.TripadvisorMappingPlaceNotFoundException;
 import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.exception.UserNotFoundException;
 import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
@@ -125,7 +137,10 @@ public class ExceptionHandlerAdvice {
         if (path.startsWith("/api/registration")) {
             path = path.substring("/api/registration".length());
         }
-        return UNPROCESSABLE_VALIDATION_PATHS.contains(path);
+        if (UNPROCESSABLE_VALIDATION_PATHS.contains(path)) {
+            return true;
+        }
+        return path.startsWith("/v1/curators/places/");
     }
 
     private ResponseEntity<StandardError> keyedAuthError(
@@ -596,5 +611,102 @@ public class ExceptionHandlerAdvice {
         // log.error(ex.getMessage());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new DefaultResponse<>(ex.getMessage(), null));
+    }
+
+    @ExceptionHandler(DiscoverSnapshotUnavailableException.class)
+    public ResponseEntity<StandardError> discoverSnapshotUnavailable(
+            DiscoverSnapshotUnavailableException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request,
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Service Unavailable",
+                DiscoverSnapshotUnavailableException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(InvalidDiscoverRadiusException.class)
+    public final ResponseEntity<DefaultResponse<String>> handleInvalidDiscoverRadiusException(
+            InvalidDiscoverRadiusException ex) {
+        var message =
+                messageSource.getMessage(
+                        InvalidDiscoverRadiusException.MESSAGE_KEY,
+                        null,
+                        LocaleContextHolder.getLocale());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new DefaultResponse<>(message, null));
+    }
+
+    @ExceptionHandler(InvalidDiscoverPaginationTokenException.class)
+    public ResponseEntity<StandardError> invalidDiscoverToken(
+            InvalidDiscoverPaginationTokenException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request,
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "Unprocessable",
+                InvalidDiscoverPaginationTokenException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(CuratorPlaceSourceInvalidException.class)
+    public ResponseEntity<StandardError> invalidCuratorSource(
+            CuratorPlaceSourceInvalidException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request, HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable", exception.getMessage());
+    }
+
+    @ExceptionHandler(PlacePersistenceConflictException.class)
+    public ResponseEntity<StandardError> placePersistenceConflict(
+            PlacePersistenceConflictException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request,
+                HttpStatus.CONFLICT,
+                "Conflict",
+                PlacePersistenceConflictException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(CuratorPlaceDuplicateException.class)
+    public ResponseEntity<StandardError> duplicateCuratorPlace(
+            CuratorPlaceDuplicateException exception, HttpServletRequest request) {
+        return keyedAuthError(request, HttpStatus.CONFLICT, "Conflict", exception.getMessage());
+    }
+
+    @ExceptionHandler(TripadvisorMappingPlaceNotFoundException.class)
+    public ResponseEntity<StandardError> missingTripadvisorPlace(
+            TripadvisorMappingPlaceNotFoundException exception, HttpServletRequest request) {
+        return keyedAuthError(request, HttpStatus.NOT_FOUND, "Not Found", exception.getMessage());
+    }
+
+    @ExceptionHandler(PlaceMissingException.class)
+    public ResponseEntity<StandardError> missingPlace(
+            PlaceMissingException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request, HttpStatus.NOT_FOUND, "Not Found", PlaceMissingException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(DestinationMissingException.class)
+    public ResponseEntity<StandardError> missingDestination(
+            DestinationMissingException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request,
+                HttpStatus.NOT_FOUND,
+                "Not Found",
+                DestinationMissingException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(DedupCandidateNotFoundException.class)
+    public ResponseEntity<StandardError> missingDedupCandidate(
+            DedupCandidateNotFoundException exception, HttpServletRequest request) {
+        return keyedAuthError(request, HttpStatus.NOT_FOUND, "Not Found", exception.getMessage());
+    }
+
+    @ExceptionHandler(DedupAlreadyResolvedException.class)
+    public ResponseEntity<StandardError> resolvedDedup(
+            DedupAlreadyResolvedException exception, HttpServletRequest request) {
+        return keyedAuthError(request, HttpStatus.CONFLICT, "Conflict", exception.getMessage());
+    }
+
+    @ExceptionHandler(DedupDecisionInvalidException.class)
+    public ResponseEntity<StandardError> invalidDedupDecision(
+            DedupDecisionInvalidException exception, HttpServletRequest request) {
+        return keyedAuthError(
+                request, HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable", exception.getMessage());
     }
 }

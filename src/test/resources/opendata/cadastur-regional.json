@@ -1,0 +1,34 @@
+[
+  {
+    "externalId": "cad-r1",
+    "name": "Pousada Cad Um",
+    "latitude": -29.381,
+    "longitude": -50.881,
+    "category": "lodging",
+    "address": "Rua Cad 1"
+  },
+  {
+    "externalId": "cad-r2",
+    "name": "Pousada Cad Dois",
+    "latitude": -29.382,
+    "longitude": -50.882,
+    "category": "lodging",
+    "address": "Rua Cad 2"
+  },
+  {
+    "externalId": "cad-r3",
+    "name": "Pousada Cad Tres",
+    "latitude": -29.383,
+    "longitude": -50.883,
+    "category": "lodging",
+    "address": "Rua Cad 3"
+  },
+  {
+    "externalId": "cad-far",
+    "name": "Pousada Cad Longe",
+    "latitude": -30.07,
+    "longitude": -50.88,
+    "category": "lodging",
+    "address": "Rua Longe"
+  }
+]

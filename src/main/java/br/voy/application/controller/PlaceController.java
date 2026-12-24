@@ -13,6 +13,7 @@ import br.voy.application.controller.response.PlaceResponse;
 import br.voy.domain.entity.Coordinates;
 import br.voy.domain.exception.RecommendedPlacesNotFoundException;
 import br.voy.domain.exception.StandardError;
+import br.voy.domain.usecase.DiscoverPlacesUseCase;
 import br.voy.domain.usecase.GetNearbyPlacesUseCase;
 import br.voy.domain.usecase.GetPlaceDetailsUseCase;
 import br.voy.domain.usecase.GetRecommendedPlacesUseCase;
@@ -61,6 +62,8 @@ public class PlaceController {
     @Autowired private GetRecommendedPlacesUseCase placeRecommendationUseCase;
 
     @Autowired private SearchPlacesUseCase searchPlacesUseCase;
+
+    @Autowired private DiscoverPlacesUseCase discoverPlacesUseCase;
 
     @Operation(
             summary = "Search places by name",
@@ -467,5 +470,59 @@ public class PlaceController {
 
         return ResponseEntity.ok(
                 new NearbyPlacesResponse(placeResponses, recommendedPlaces.getNextTokenPage()));
+    }
+
+    @Operation(summary = "Discover nearby places from the local base first")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Discover page returned",
+            content = @Content(schema = @Schema(implementation = NearbyPlacesResponse.class)))
+    @ApiResponse(
+            responseCode = "204",
+            description = "No places on the first discover page",
+            content = @Content)
+    @ApiResponse(
+            responseCode = "400",
+            description =
+                    "Missing latitude or longitude, radius is not positive (error.places.discover.radius.invalid), or radius is above the limit",
+            content = @Content(schema = @Schema(implementation = DefaultResponse.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "error.places.pagination.token.invalid",
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "error.places.discover.snapshot.unavailable",
+            content = @Content(schema = @Schema(implementation = StandardError.class)))
+    @GetMapping("/discover")
+    public ResponseEntity<NearbyPlacesResponse> discoverPlaces(
+            @Parameter(description = "User latitude", required = true) @RequestParam
+                    Double latitude,
+            @Parameter(description = "User longitude", required = true) @RequestParam
+                    Double longitude,
+            @Parameter(description = "Radius in meters. Default is 10000")
+                    @RequestParam(required = false)
+                    Integer radius,
+            @Parameter(description = "Optional place type")
+                    @RequestParam(required = false, defaultValue = "")
+                    String placeType,
+            @Parameter(description = "Opaque pagination token")
+                    @RequestParam(required = false, defaultValue = "")
+                    String nextPageToken) {
+        var discovered =
+                discoverPlacesUseCase.discover(
+                        new Coordinates(latitude, longitude), radius, placeType, nextPageToken);
+        if (discovered.getPlaces().isEmpty()) {
+            if (nextPageToken != null && !nextPageToken.isBlank()) {
+                return ResponseEntity.ok(new NearbyPlacesResponse(Collections.emptyList(), null));
+            }
+            return ResponseEntity.noContent().build();
+        }
+        var placeResponses =
+                discovered.getPlaces().stream()
+                        .map(PlaceResponse::fromDomain)
+                        .collect(Collectors.toList());
+        return ResponseEntity.ok(
+                new NearbyPlacesResponse(placeResponses, discovered.getNextTokenPage()));
     }
 }

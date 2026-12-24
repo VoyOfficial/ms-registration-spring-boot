@@ -27,6 +27,8 @@ public class PlaceDetails {
     // https://developers.google.com/maps/documentation/places/web-service/photos?hl=pt-br
     private Double latitude;
     private Double longitude;
+    private Boolean permanentlyClosed;
+    private String businessStatus;
 
     public static PlaceDetails toPlaceDetailsByGoogle(
             com.google.maps.model.PlaceDetails placeDetails) {
@@ -48,6 +50,8 @@ public class PlaceDetails {
                 .address(placeDetails.formattedAddress)
                 .latitude(placeDetails.geometry.location.lat)
                 .longitude(placeDetails.geometry.location.lng)
+                .businessStatus(placeDetails.businessStatus)
+                .permanentlyClosed(closedStatus(placeDetails))
                 .build();
     }
 
@@ -72,7 +76,38 @@ public class PlaceDetails {
                 .address(placeDetails.formattedAddress)
                 .latitude(placeDetails.geometry.location.lat)
                 .longitude(placeDetails.geometry.location.lng)
+                .businessStatus(placeDetails.businessStatus)
+                .permanentlyClosed(closedStatus(placeDetails))
                 .build();
+    }
+
+    public boolean isPermanentlyClosed() {
+        return Boolean.TRUE.equals(closedStatus());
+    }
+
+    public Boolean closedStatus() {
+        if ("CLOSED_PERMANENTLY".equals(businessStatus) || Boolean.TRUE.equals(permanentlyClosed)) {
+            return Boolean.TRUE;
+        }
+        if ("OPERATIONAL".equals(businessStatus) || "CLOSED_TEMPORARILY".equals(businessStatus)) {
+            return Boolean.FALSE;
+        }
+        return permanentlyClosed;
+    }
+
+    static Boolean closedStatus(com.google.maps.model.PlaceDetails placeDetails) {
+        if (placeDetails == null) {
+            return null;
+        }
+        if (placeDetails.permanentlyClosed
+                || "CLOSED_PERMANENTLY".equals(placeDetails.businessStatus)) {
+            return Boolean.TRUE;
+        }
+        if ("OPERATIONAL".equals(placeDetails.businessStatus)
+                || "CLOSED_TEMPORARILY".equals(placeDetails.businessStatus)) {
+            return Boolean.FALSE;
+        }
+        return null;
     }
 
     private static String getAbout(com.google.maps.model.PlaceDetails placeDetails) {

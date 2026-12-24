@@ -9,6 +9,7 @@ import br.voy.infrastructure.model.PlacePhotoModel;
 import br.voy.infrastructure.repository.jpa.PlaceJpaRepository;
 import br.voy.infrastructure.repository.jpa.PlacePhotoJpaRepository;
 import br.voy.infrastructure.repository.jpa.PlacePhotoRef;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -64,6 +65,15 @@ public class RelationalPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    @Transactional
+    public Place savePlaceAndFlush(Place placeDomain) {
+        var placeModel = new PlaceModel(placeDomain);
+        placeModel = placeJpaRepository.saveAndFlush(placeModel);
+        return placeModel.toDomain();
+    }
+
+    @Override
+    @Transactional
     public PlacePhoto savePlacePhoto(Long placeId, PlacePhoto placePhoto) {
         logger.info("RELATIONAL PLACE REPOSITORY - SAVE PLACE PHOTO - Place ID: {}", placeId);
 
@@ -120,16 +130,12 @@ public class RelationalPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Place> findPlacesByIds(List<Long> placeIds) {
         if (placeIds == null || placeIds.isEmpty()) {
             return List.of();
         }
-
-        List<Place> places = new ArrayList<>();
-        for (PlaceModel placeModel : placeJpaRepository.findAllById(placeIds)) {
-            places.add(placeModel.toDomain());
-        }
-        return places;
+        return toListWithPrincipalPhoto(placeJpaRepository.findAllById(placeIds));
     }
 
     @Override
@@ -253,6 +259,7 @@ public class RelationalPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Place> findNearbyPlacesByCoordinates(
             double latitude, double longitude, int radiusInMeters) {
 
@@ -283,7 +290,7 @@ public class RelationalPlaceRepository implements PlaceRepository {
         List<Place> placesDomain = new ArrayList<>();
 
         for (PlaceModel placeModel : placeModelList) {
-            placesDomain.add(placeModel.toDomain());
+            placesDomain.add(placeModel.toListDomain());
         }
 
         logger.info(
@@ -314,6 +321,95 @@ public class RelationalPlaceRepository implements PlaceRepository {
                 placesDomain.size());
 
         return placesDomain;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Place> findOwnBaseCandidates(double latitude, double longitude, int radiusMeters) {
+        var box =
+                br.voy.domain.utils.GeoCalculator.boundingBox(
+                        latitude, longitude, radiusMeters / 1000d, 6371d);
+        return toListWithoutPhotos(
+                placeJpaRepository.findOwnBaseCandidates(
+                        box.getMinLat(), box.getMaxLat(), box.getMinLon(), box.getMaxLon()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Place> findByLocalScoreGreaterThan(BigDecimal minScore) {
+        if (minScore == null) {
+            return List.of();
+        }
+        return toListWithPrincipalPhoto(placeJpaRepository.findByLocalScoreGreaterThan(minScore));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Place> findByLocalScoreGreaterThanNear(
+            BigDecimal minScore, double latitude, double longitude, int radiusMeters) {
+        if (minScore == null) {
+            return List.of();
+        }
+        return toListWithPrincipalPhoto(
+                placeJpaRepository.findByLocalScoreGreaterThanNear(
+                        minScore, latitude, longitude, radiusMeters));
+    }
+
+    @Override
+    public List<Place> findResolvablePlaces() {
+        return toListWithPrincipalPhoto(placeJpaRepository.findResolvable());
+    }
+
+    @Override
+    public List<Place> findResolvablePlacesWithoutPhotos() {
+        return toListWithoutPhotos(placeJpaRepository.findResolvable());
+    }
+
+    @Override
+    public List<Place> findResolvablePlacesWithoutPhotosMissingDestination() {
+        return toListWithoutPhotos(placeJpaRepository.findResolvableMissingDestination());
+    }
+
+    @Override
+    public List<Place> findResolvablePlacesWithoutPhotosByDestinationId(Long destinationId) {
+        if (destinationId == null) {
+            return List.of();
+        }
+        return toListWithoutPhotos(placeJpaRepository.findResolvableByDestinationId(destinationId));
+    }
+
+    @Override
+    public List<Place> findResolvablePlacesWithoutPhotosNear(
+            double latitude, double longitude, int radiusMeters) {
+        double latDelta = radiusMeters / 111_320d;
+        double lonScale = Math.cos(Math.toRadians(latitude));
+        double lonDelta =
+                lonScale == 0d ? latDelta : radiusMeters / (111_320d * Math.abs(lonScale));
+        return toListWithoutPhotos(
+                placeJpaRepository.findResolvableNear(
+                        latitude - latDelta,
+                        latitude + latDelta,
+                        longitude - lonDelta,
+                        longitude + lonDelta));
+    }
+
+    private List<Place> toListWithoutPhotos(List<PlaceModel> models) {
+        List<Place> places = new ArrayList<>();
+        for (PlaceModel model : models) {
+            places.add(model.toListDomain());
+        }
+        return places;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Place> findExpiredGooglePlaces(java.time.LocalDateTime now) {
+        return toListWithPrincipalPhoto(placeJpaRepository.findExpiredGoogle(now));
+    }
+
+    @Override
+    public List<Place> findPlacesMissingDestination() {
+        return toListWithPrincipalPhoto(placeJpaRepository.findMissingDestination());
     }
 
     private List<Place> toListWithPrincipalPhoto(List<PlaceModel> placeModels) {

@@ -37,18 +37,8 @@ class GooglePlacesAdapterTest {
     @Test
     @DisplayName("Should expose the downloaded Google photo as banner base64")
     void shouldExposeDownloadedGooglePhotoAsBannerBase64() {
-        Photo photo = new Photo();
-        photo.photoReference = "google-ref";
-
-        PlacesSearchResult result = new PlacesSearchResult();
-        result.placeId = "google-place";
-        result.name = "Google Museum";
-        result.geometry = new Geometry();
-        result.geometry.location = new LatLng(-29.38, -50.87);
-        result.photos = new Photo[] {photo};
-
-        PlacesSearchResponse response = new PlacesSearchResponse();
-        response.results = new PlacesSearchResult[] {result};
+        PlacesSearchResult result = searchResult("google-place", "Google Museum", "google-ref");
+        PlacesSearchResponse response = responseOf(result);
 
         when(placesApiClient.searchForNearbyPlaces(any(), any(), any(), any()))
                 .thenReturn(response);
@@ -99,5 +89,106 @@ class GooglePlacesAdapterTest {
                                         photos.length == 1
                                                 && "first-ref".equals(photos[0].photoReference)),
                         eq(PlacesApiClient.LIST_PHOTO_MAX_WIDTH));
+    }
+
+    @Test
+    @DisplayName("Unknown OSM-style types do not throw and nearby search still runs")
+    void unknownPlaceTypeDoesNotThrow() {
+        PlacesSearchResponse response = new PlacesSearchResponse();
+        response.results = new PlacesSearchResult[] {};
+        when(placesApiClient.searchForNearbyPlacesForFallback(
+                        any(), any(), nullable(PlaceType.class), any()))
+                .thenReturn(response);
+
+        adapter.getNearbyPlacesWithoutPhotos(
+                new Coordinates(-29.38, -50.87), 5000, "viewpoint", null);
+        adapter.getNearbyPlacesWithoutPhotos(
+                new Coordinates(-29.38, -50.87), 5000, "theme_park", null);
+
+        verify(placesApiClient, org.mockito.Mockito.times(2))
+                .searchForNearbyPlacesForFallback(any(), any(), nullable(PlaceType.class), any());
+    }
+
+    @Test
+    @DisplayName("Nearby search without photos does not wait on a slow photo download")
+    void nearbyWithoutPhotosSkipsSlowPhotoFetch() {
+        Photo photo = new Photo();
+        photo.photoReference = "slow-ref";
+        PlacesSearchResult result = new PlacesSearchResult();
+        result.placeId = "google-place";
+        result.name = "Slow Photo";
+        result.geometry = new Geometry();
+        result.geometry.location = new LatLng(-29.38, -50.87);
+        result.photos = new Photo[] {photo};
+        PlacesSearchResponse response = new PlacesSearchResponse();
+        response.results = new PlacesSearchResult[] {result};
+        when(placesApiClient.searchForNearbyPlacesForFallback(any(), any(), any(), any()))
+                .thenReturn(response);
+
+        long started = System.currentTimeMillis();
+        var nearby =
+                adapter.getNearbyPlacesWithoutPhotos(
+                        new Coordinates(-29.38, -50.87), 5000, "", null);
+        assertEquals(1, nearby.getPlaces().size());
+        org.junit.jupiter.api.Assertions.assertTrue(System.currentTimeMillis() - started < 1000);
+        verify(placesApiClient, org.mockito.Mockito.never()).getPlacePhotos(any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("CLOSED_PERMANENTLY maps onto permanentlyClosed")
+    void closedPermanentlyIsMapped() {
+        PlacesSearchResult result = searchResult("closed-place", "Closed", null);
+        result.businessStatus = "CLOSED_PERMANENTLY";
+        PlacesSearchResponse response = responseOf(result);
+        when(placesApiClient.searchForNearbyPlacesForFallback(any(), any(), any(), any()))
+                .thenReturn(response);
+
+        var nearby =
+                adapter.getNearbyPlacesWithoutPhotos(
+                        new Coordinates(-29.38, -50.87), 5000, "", null);
+        org.junit.jupiter.api.Assertions.assertTrue(
+                nearby.getPlaces().get(0).isPermanentlyClosed());
+    }
+
+    @Test
+    @DisplayName("Photo enrichment keeps permanentlyClosed")
+    void photoEnrichmentKeepsClosedFlag() {
+        PlacesSearchResult result = searchResult("closed-photo", "Closed Photo", "closed-ref");
+        result.businessStatus = "CLOSED_PERMANENTLY";
+        PlacesSearchResponse response = responseOf(result);
+        when(placesApiClient.searchForNearbyPlaces(any(), any(), any(), any()))
+                .thenReturn(response);
+        when(placesApiClient.getPlacePhotos(any(), anyInt()))
+                .thenReturn(
+                        List.of(
+                                PlacePhoto.builder()
+                                        .photoReference("closed-ref")
+                                        .imageBase64("Y2xvc2Vk")
+                                        .build()));
+
+        var nearby = adapter.getNearbyPlaces(new Coordinates(-29.38, -50.87), 5000, "", null);
+        org.junit.jupiter.api.Assertions.assertTrue(
+                nearby.getPlaces().get(0).isPermanentlyClosed());
+        assertEquals("Y2xvc2Vk", nearby.getPlaces().get(0).getPhotos().get(0).getImageBase64());
+    }
+
+    private static PlacesSearchResult searchResult(String placeId, String name, String photoRef) {
+        PlacesSearchResult result = new PlacesSearchResult();
+        result.placeId = placeId;
+        result.name = name;
+        result.geometry = new Geometry();
+        result.geometry.location = new LatLng(-29.38, -50.87);
+        if (photoRef != null) {
+            Photo photo = new Photo();
+            photo.photoReference = photoRef;
+            result.photos = new Photo[] {photo};
+        }
+        return result;
+    }
+
+    private static PlacesSearchResponse responseOf(PlacesSearchResult result) {
+        PlacesSearchResponse response = new PlacesSearchResponse();
+        response.results = new PlacesSearchResult[] {result};
+        return response;
     }
 }

@@ -14,6 +14,9 @@ public interface PlacePhotoJpaRepository extends JpaRepository<PlacePhotoModel, 
 
     List<PlacePhotoModel> findByPlaceId(Long placePhotoId);
 
+    Optional<PlacePhotoModel> findFirstByPlaceIdAndPhotoReference(
+            Long placeId, String photoReference);
+
     @Query(
             "SELECT new br.voy.infrastructure.repository.jpa.PlacePhotoRef("
                     + "photo.id, place.id, photo.photoReference, place.principalPhoto) "

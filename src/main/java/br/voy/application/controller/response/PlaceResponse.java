@@ -86,6 +86,33 @@ public class PlaceResponse {
     @Schema(description = "Human-readable distance from the user", example = "1.224 km")
     private String distanceFromUserLocation;
 
+    @Schema(description = "Provenance of the place row", example = "OSM")
+    private String origin;
+
+    @Schema(description = "True when a curator proved the place is local", example = "false")
+    private Boolean isLocal;
+
+    @Schema(description = "True when the row came from last-resort discovery", example = "false")
+    private Boolean lastResort;
+
+    @Schema(description = "True when the place is still under observation", example = "false")
+    private Boolean inObservation;
+
+    @Schema(description = "SPONSORED or VOY_RECOMMENDED", example = "SPONSORED")
+    private String recommendationType;
+
+    @Schema(
+            description =
+                    "Tripadvisor rating shown for ordering only and never stored on the place",
+            example = "4.5")
+    private Double tripadvisorScore;
+
+    @Schema(
+            description =
+                    "True when the row has Google provenance and google_expires_at is null or already past",
+            example = "false")
+    private Boolean googleStale;
+
     public PlaceResponse() {}
 
     public PlaceResponse(Place place) {
@@ -109,6 +136,17 @@ public class PlaceResponse {
         this.latitude = place.getLatitude();
         this.longitude = place.getLongitude();
         this.distanceFromUserLocation = place.getDistanceFromUserLocation();
+        copyV2(place);
+    }
+
+    private void copyV2(Place place) {
+        this.origin = place.getOrigin() == null ? null : place.getOrigin().name();
+        this.isLocal = place.isLocal();
+        this.lastResort = place.isLastResort();
+        this.inObservation = place.isInObservation();
+        this.recommendationType = place.getRecommendationType();
+        this.tripadvisorScore = place.getTripadvisorScore();
+        this.googleStale = place.isGoogleStale();
     }
 
     public static PlaceResponse fromDomain(Place place) {
@@ -133,6 +171,13 @@ public class PlaceResponse {
                 .latitude(place.getLatitude())
                 .longitude(place.getLongitude())
                 .distanceFromUserLocation(place.getDistanceFromUserLocation())
+                .origin(place.getOrigin() == null ? null : place.getOrigin().name())
+                .isLocal(place.isLocal())
+                .lastResort(place.isLastResort())
+                .inObservation(place.isInObservation())
+                .recommendationType(place.getRecommendationType())
+                .tripadvisorScore(place.getTripadvisorScore())
+                .googleStale(place.isGoogleStale())
                 .build();
     }
 
@@ -154,6 +199,13 @@ public class PlaceResponse {
                 .photo(bannerPhoto(place))
                 .latitude(place.getLatitude())
                 .longitude(place.getLongitude())
+                .origin(place.getOrigin() == null ? null : place.getOrigin().name())
+                .isLocal(place.isLocal())
+                .lastResort(place.isLastResort())
+                .inObservation(place.isInObservation())
+                .recommendationType(place.getRecommendationType())
+                .tripadvisorScore(place.getTripadvisorScore())
+                .googleStale(place.isGoogleStale())
                 .build();
     }
 

@@ -77,6 +77,9 @@ class OpenApiDocsSmokeTest {
         assertThat(paths.has("/v1/auth/login")).isTrue();
         assertThat(paths.has("/v1/admin/curators")).isTrue();
         assertThat(paths.has("/v1/curators/places")).isTrue();
+        assertThat(paths.has("/v1/curators/places/{placeId}/tripadvisor-mapping")).isTrue();
+        assertThat(paths.has("/v1/places/discover")).isTrue();
+        assertThat(paths.has("/v1/admin/places/dedup/{id}/resolve")).isTrue();
 
         JsonNode searchPost = paths.path("/v1/places/search").path("post");
         assertThat(searchPost.isMissingNode()).isFalse();
@@ -170,6 +173,12 @@ class OpenApiDocsSmokeTest {
                 .contains("search was successful but returned no results");
         assertThat(nearbyGet.path("responses").path("422").path("description").asText())
                 .contains("coordinates or radius are invalid");
+
+        JsonNode discoverGet = paths.path("/v1/places/discover").path("get");
+        assertThat(discoverGet.path("responses").path("422").toString()).contains("StandardError");
+        assertThat(discoverGet.path("responses").path("503").toString()).contains("StandardError");
+        assertThat(discoverGet.path("responses").path("503").path("description").asText())
+                .contains("snapshot store is full");
 
         JsonNode detailsGet = paths.path("/v1/places/{placeId}").path("get");
         assertThat(detailsGet.path("responses").path("204").path("description").asText())
