@@ -94,7 +94,20 @@ docker-compose up -d
 | IT_DATASOURCE_PASSWORD | Senha do Postgres das ITs. Obrigatória.                                                         |
 | JWT_HMAC_SECRET      | Segredo HMAC-SHA256 do JWT de usuário. Obrigatório, com pelo menos 32 bytes. A aplicação não sobe se estiver vazio ou curto. |
 | ADMIN_EMAIL          | Email do admin criado no bootstrap da subida. Sem esta variável e `ADMIN_INITIAL_PASSWORD`, o bootstrap não cria admin. |
-| ADMIN_INITIAL_PASSWORD | Senha inicial do admin do bootstrap. Gravada só como hash bcrypt. Sem ela e `ADMIN_EMAIL`, nada é criado. |
+| ADMIN_INITIAL_PASSWORD | Senha inicial do admin do bootstrap. Gravada só como hash bcrypt. Sem ela e `ADMIN_EMAIL`, nada é criado. Precisa atender à política de senha forte; se falhar, o admin não é criado e um aviso é registrado sem o valor. |
+
+## Política de senha forte
+
+`POST /v1/users`, `POST /v1/admin/curators` e `ADMIN_INITIAL_PASSWORD` exigem:
+
+- mínimo de 8 caracteres
+- máximo de 72 bytes (limite do bcrypt)
+- pelo menos 1 letra maiúscula
+- pelo menos 1 letra minúscula
+- pelo menos 1 número
+- pelo menos 1 caractere especial
+
+A API responde 422 e informa qual regra falhou. O login não reaplica a regra, para contas já existentes.
 | VOY_JOBS_ENABLED     | Liga o agendamento Spring `@Scheduled` dos 8 jobs em lote. Default `false`. Ligar só em produção.        |
 | VOY_JOBS_OPEN_DATA_SYNC_CRON | Cron do `OpenDataSyncJob`. Default `0 0 3 * * *`.                                          |
 | VOY_JOBS_CADASTUR_SYNC_CRON | Cron do `CadasturSyncJob`. Default `0 30 3 * * *`.                                           |

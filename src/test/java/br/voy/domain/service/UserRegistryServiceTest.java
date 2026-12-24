@@ -10,9 +10,11 @@ import br.voy.domain.entity.RoleName;
 import br.voy.domain.entity.User;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.InvalidUserException;
+import br.voy.domain.exception.WeakPasswordException;
 import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
+import br.voy.domain.utils.PasswordPolicy;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -99,5 +101,17 @@ class UserRegistryServiceTest {
         // validation
         assertEquals(InvalidUserException.class, raisedException.getClass());
         assertEquals(expectedMessage, raisedException.getMessage());
+    }
+
+    @Test
+    @DisplayName("Weak password is rejected before save")
+    void weakPasswordIsRejected() {
+        var userDomain = User.builder().email(UserDatas.EMAIL).password("secret-pass").build();
+
+        var raisedException =
+                assertThrows(WeakPasswordException.class, () -> service.registry(userDomain));
+
+        assertEquals(PasswordPolicy.UPPERCASE_KEY, raisedException.getMessage());
+        verify(repository, never()).saveUser(any());
     }
 }

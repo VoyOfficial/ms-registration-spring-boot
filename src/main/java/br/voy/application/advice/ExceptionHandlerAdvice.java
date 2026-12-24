@@ -26,6 +26,7 @@ import br.voy.domain.exception.StandardError;
 import br.voy.domain.exception.TripadvisorMappingPlaceNotFoundException;
 import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.exception.UserNotFoundException;
+import br.voy.domain.exception.WeakPasswordException;
 import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
 import br.voy.domain.exception.googlePlaces.NearbyPlacesZeroResultsApiClientException;
 import br.voy.domain.exception.googlePlaces.OverQueryLimitApiClientException;
@@ -130,6 +131,26 @@ public class ExceptionHandlerAdvice {
     public ResponseEntity<StandardError> handleEmailAlreadyExists(HttpServletRequest request) {
         return keyedAuthError(
                 request, HttpStatus.CONFLICT, "Conflict", EmailAlreadyExistsException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(WeakPasswordException.class)
+    public ResponseEntity<StandardError> handleWeakPassword(
+            WeakPasswordException exception, HttpServletRequest request) {
+        String message =
+                messageSource.getMessage(
+                        exception.getMessage(), null, LocaleContextHolder.getLocale());
+        Map<String, String> errors = new HashMap<>();
+        errors.put("password", message);
+        StandardError payload =
+                StandardError.builder()
+                        .timestamp(Instant.now())
+                        .status(HttpStatus.UNPROCESSABLE_ENTITY.value())
+                        .error("Validation")
+                        .message("Validation Error")
+                        .path(request.getRequestURI())
+                        .errors(errors)
+                        .build();
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(payload);
     }
 
     private boolean usesUnprocessableValidation(HttpServletRequest request) {

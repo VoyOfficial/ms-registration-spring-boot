@@ -47,6 +47,11 @@ abstract class AuthFlowBase {
     }
 
     @Test
+    void weakPasswordsReturn422WithTheFailedRule() throws Exception {
+        flows.weakPasswordsReturn422WithTheFailedRule();
+    }
+
+    @Test
     void rejectedTokensReturn401() throws Exception {
         flows.rejectedTokensReturn401();
     }

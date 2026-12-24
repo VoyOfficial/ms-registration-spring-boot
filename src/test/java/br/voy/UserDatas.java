@@ -22,7 +22,7 @@ public class UserDatas {
     public static final String CPF = "68799786060";
     public static final String OCCUPATION = "vocalist";
     public static final String EMAIL = "axel.rose@example.com";
-    public static final String PASSWORD = "secret-pass";
+    public static final String PASSWORD = "Secret1!";
 
     public static User makeAnUserDomain() {
 

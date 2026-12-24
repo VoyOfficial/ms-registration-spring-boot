@@ -1,5 +1,6 @@
 package br.voy.application.controller.request;
 
+import br.voy.application.validation.strongPassword.StrongPassword;
 import io.swagger.v3.oas.annotations.media.Schema;
 import javax.validation.constraints.Email;
 import javax.validation.constraints.NotBlank;
@@ -24,7 +25,11 @@ public class CreateCuratorRequest {
     @Email
     private String email;
 
-    @Schema(description = "Initial password", example = "correct horse")
+    @Schema(
+            description =
+                    "Initial password. At least 8 characters, at most 72 bytes, with 1 uppercase letter, 1 lowercase letter, 1 digit and 1 special character.",
+            example = "Curator1!")
     @NotBlank
+    @StrongPassword
     private String password;
 }

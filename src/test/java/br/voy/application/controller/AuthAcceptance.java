@@ -42,7 +42,11 @@ final class AuthAcceptance {
 
     static final String ADMIN_EMAIL = "admin@voy.test";
 
-    static final String ADMIN_PASSWORD = "admin-initial-password";
+    static final String ADMIN_PASSWORD = "Admin1!pass";
+
+    static final String USER_PASSWORD = "Secret1!";
+
+    static final String CURATOR_PASSWORD = "Curator1!";
 
     private final MockMvc mockMvc;
     private final JdbcTemplate jdbc;
@@ -58,8 +62,8 @@ final class AuthAcceptance {
 
     void validLoginReturnsTokenWithClaims() throws Exception {
         String email = uniqueEmail();
-        signup(email, "secret-pass");
-        MvcResult result = login(email, "secret-pass");
+        signup(email, USER_PASSWORD);
+        MvcResult result = login(email, USER_PASSWORD);
         assertEquals(200, result.getResponse().getStatus());
         String token =
                 objectMapper
@@ -84,12 +88,12 @@ final class AuthAcceptance {
         assertFalse(claims.getClaims().containsKey("role"));
         assertFalse(claims.getClaims().containsKey("password"));
         assertFalse(token.contains(email));
-        assertFalse(token.contains("secret-pass"));
+        assertFalse(token.contains(USER_PASSWORD));
     }
 
     void wrongPasswordAndUnknownEmailReturnIdentical401() throws Exception {
         String email = uniqueEmail();
-        signup(email, "secret-pass");
+        signup(email, USER_PASSWORD);
         jdbc.update("INSERT INTO registration.\"user\" (email) VALUES (?)", "no-hash-" + email);
         int usersBefore = count("SELECT COUNT(*) FROM registration.\"user\"");
 
@@ -109,6 +113,51 @@ final class AuthAcceptance {
         assertFalse(wrong.contains("wrong-pass"));
     }
 
+    void weakPasswordsReturn422WithTheFailedRule() throws Exception {
+        String email = uniqueEmail();
+        MvcResult shortPassword =
+                postJson("/v1/users", "{\"email\":\"" + email + "\",\"password\":\"Aa1!aaa\"}");
+        assertEquals(422, shortPassword.getResponse().getStatus());
+        assertTrue(body(shortPassword).contains("Password must be at least 8 characters"));
+        assertEquals(0, count("SELECT COUNT(*) FROM registration.\"user\" WHERE email = ?", email));
+
+        MvcResult missingUpper =
+                postJson("/v1/users", "{\"email\":\"" + email + "\",\"password\":\"secret1!\"}");
+        assertEquals(422, missingUpper.getResponse().getStatus());
+        assertTrue(
+                body(missingUpper).contains("Password must contain at least 1 uppercase letter"));
+
+        MvcResult tooLong =
+                postJson(
+                        "/v1/users",
+                        "{\"email\":\""
+                                + email
+                                + "\",\"password\":\"Aa1!"
+                                + "b".repeat(69)
+                                + "\"}");
+        assertEquals(422, tooLong.getResponse().getStatus());
+        assertTrue(body(tooLong).contains("Password must be at most 72 bytes"));
+
+        String adminToken = adminToken();
+        MvcResult curatorMissingDigit =
+                postJson(
+                        "/v1/admin/curators",
+                        curatorJson("Ada", uniqueEmail(), "Curator!!"),
+                        adminToken);
+        assertEquals(422, curatorMissingDigit.getResponse().getStatus());
+        assertTrue(body(curatorMissingDigit).contains("Password must contain at least 1 digit"));
+
+        MvcResult curatorMissingSpecial =
+                postJson(
+                        "/v1/admin/curators",
+                        curatorJson("Ada", uniqueEmail(), "Curator12"),
+                        adminToken);
+        assertEquals(422, curatorMissingSpecial.getResponse().getStatus());
+        assertTrue(
+                body(curatorMissingSpecial)
+                        .contains("Password must contain at least 1 special character"));
+    }
+
     void invalidLoginAndSignupBodiesReturn422() throws Exception {
         assertEquals(422, status(postJson("/v1/auth/login", "{}")));
         assertEquals(
@@ -123,7 +172,7 @@ final class AuthAcceptance {
 
     void rejectedTokensReturn401() throws Exception {
         String email = uniqueEmail();
-        signup(email, "secret-pass");
+        signup(email, USER_PASSWORD);
         Long userId =
                 jdbc.queryForObject(
                         "SELECT id FROM registration.\"user\" WHERE email = ?", Long.class, email);
@@ -187,10 +236,10 @@ final class AuthAcceptance {
         String curatorEmail = uniqueEmail();
         String userEmail = uniqueEmail();
         String adminToken = adminToken();
-        long curatorId = createCurator(adminToken, "Ada", curatorEmail, "curator-secret");
-        signup(userEmail, "secret-pass");
-        String curatorToken = tokenOf(login(curatorEmail, "curator-secret"));
-        String userToken = tokenOf(login(userEmail, "secret-pass"));
+        long curatorId = createCurator(adminToken, "Ada", curatorEmail, CURATOR_PASSWORD);
+        signup(userEmail, USER_PASSWORD);
+        String curatorToken = tokenOf(login(curatorEmail, CURATOR_PASSWORD));
+        String userToken = tokenOf(login(userEmail, USER_PASSWORD));
 
         assertEquals(
                 201,
@@ -200,7 +249,7 @@ final class AuthAcceptance {
         assertEquals(401, status(postJson("/v1/curators/places", placeJson("Anon Cafe"), null)));
 
         jdbc.update("UPDATE registration.curator SET active = FALSE WHERE user_id = ?", curatorId);
-        assertEquals(200, login(curatorEmail, "curator-secret").getResponse().getStatus());
+        assertEquals(200, login(curatorEmail, CURATOR_PASSWORD).getResponse().getStatus());
         assertEquals(
                 403,
                 status(postJson("/v1/curators/places", placeJson("Inactive Cafe"), curatorToken)));
@@ -209,8 +258,8 @@ final class AuthAcceptance {
     void invalidCuratorPlaceBodiesReturn422() throws Exception {
         String curatorEmail = uniqueEmail();
         String adminToken = adminToken();
-        createCurator(adminToken, "Ada", curatorEmail, "curator-secret");
-        String curatorToken = tokenOf(login(curatorEmail, "curator-secret"));
+        createCurator(adminToken, "Ada", curatorEmail, CURATOR_PASSWORD);
+        String curatorToken = tokenOf(login(curatorEmail, CURATOR_PASSWORD));
         assertEquals(422, status(postJson("/v1/curators/places", "{}", curatorToken)));
         assertEquals(
                 422,
@@ -227,7 +276,7 @@ final class AuthAcceptance {
         MvcResult created =
                 postJson(
                         "/v1/admin/curators",
-                        curatorJson("Ada", email, "curator-secret"),
+                        curatorJson("Ada", email, CURATOR_PASSWORD),
                         adminToken);
         assertEquals(201, created.getResponse().getStatus());
         long id =
@@ -235,7 +284,7 @@ final class AuthAcceptance {
                         .readTree(created.getResponse().getContentAsString())
                         .get("id")
                         .asLong();
-        assertFalse(created.getResponse().getContentAsString().contains("curator-secret"));
+        assertFalse(created.getResponse().getContentAsString().contains(CURATOR_PASSWORD));
         assertEquals(
                 1,
                 count(
@@ -258,41 +307,41 @@ final class AuthAcceptance {
                         String.class,
                         id);
         assertTrue(hash.startsWith("$2a$12$"));
-        assertNotEquals("curator-secret", hash);
+        assertNotEquals(CURATOR_PASSWORD, hash);
 
         assertEquals(
                 409,
                 status(
                         postJson(
                                 "/v1/admin/curators",
-                                curatorJson("Ada", email, "curator-secret"),
+                                curatorJson("Ada", email, CURATOR_PASSWORD),
                                 adminToken)));
         assertEquals(1, count("SELECT COUNT(*) FROM registration.\"user\" WHERE email = ?", email));
 
         String userEmail = uniqueEmail();
-        signup(userEmail, "secret-pass");
-        String userToken = tokenOf(login(userEmail, "secret-pass"));
-        String curatorToken = tokenOf(login(email, "curator-secret"));
+        signup(userEmail, USER_PASSWORD);
+        String userToken = tokenOf(login(userEmail, USER_PASSWORD));
+        String curatorToken = tokenOf(login(email, CURATOR_PASSWORD));
         assertEquals(
                 403,
                 status(
                         postJson(
                                 "/v1/admin/curators",
-                                curatorJson("Bea", uniqueEmail(), "curator-secret"),
+                                curatorJson("Bea", uniqueEmail(), CURATOR_PASSWORD),
                                 userToken)));
         assertEquals(
                 403,
                 status(
                         postJson(
                                 "/v1/admin/curators",
-                                curatorJson("Bea", uniqueEmail(), "curator-secret"),
+                                curatorJson("Bea", uniqueEmail(), CURATOR_PASSWORD),
                                 curatorToken)));
         assertEquals(
                 401,
                 status(
                         postJson(
                                 "/v1/admin/curators",
-                                curatorJson("Bea", uniqueEmail(), "curator-secret"),
+                                curatorJson("Bea", uniqueEmail(), CURATOR_PASSWORD),
                                 null)));
 
         String rolledBack = uniqueEmail();
@@ -307,7 +356,7 @@ final class AuthAcceptance {
                         status(
                                 postJson(
                                         "/v1/admin/curators",
-                                        curatorJson("Cia", rolledBack, "curator-secret"),
+                                        curatorJson("Cia", rolledBack, CURATOR_PASSWORD),
                                         adminToken));
                 assertTrue(failed >= 500);
             } catch (Exception requestFailed) {
@@ -333,11 +382,13 @@ final class AuthAcceptance {
                         "/v1/users",
                         "{\"email\":\""
                                 + email
-                                + "\",\"password\":\"secret-pass\",\"role\":\"ADMIN\"}");
+                                + "\",\"password\":\""
+                                + USER_PASSWORD
+                                + "\",\"role\":\"ADMIN\"}");
         assertEquals(422, rejected.getResponse().getStatus());
         assertEquals(0, count("SELECT COUNT(*) FROM registration.\"user\" WHERE email = ?", email));
 
-        signup(email, "secret-pass");
+        signup(email, USER_PASSWORD);
         assertEquals(
                 1,
                 count(
@@ -363,27 +414,29 @@ final class AuthAcceptance {
                         "/v1/users",
                         "{\"email\":\""
                                 + email
-                                + "\",\"password\":\"secret-pass\",\"roles\":[\"ADMIN\"]}");
+                                + "\",\"password\":\""
+                                + USER_PASSWORD
+                                + "\",\"roles\":[\"ADMIN\"]}");
         assertEquals(422, rejected.getResponse().getStatus());
         assertEquals(0, count("SELECT COUNT(*) FROM registration.\"user\" WHERE email = ?", email));
     }
 
     void passwordsAreStoredAsBcrypt() throws Exception {
         String email = uniqueEmail();
-        signup(email, "secret-pass");
+        signup(email, USER_PASSWORD);
         String hash =
                 jdbc.queryForObject(
                         "SELECT password_hash FROM registration.\"user\" WHERE email = ?",
                         String.class,
                         email);
         assertTrue(hash.startsWith("$2a$12$"));
-        assertNotEquals("secret-pass", hash);
-        assertFalse(hash.contains("secret-pass"));
+        assertNotEquals(USER_PASSWORD, hash);
+        assertFalse(hash.contains(USER_PASSWORD));
     }
 
     void personalDataStaysOutOfLogsErrorsAndToken() throws Exception {
         String email = uniqueEmail();
-        String password = "secret-pass";
+        String password = USER_PASSWORD;
         String phone = "5595980451966";
         String cpf = uniqueCpf();
         Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);

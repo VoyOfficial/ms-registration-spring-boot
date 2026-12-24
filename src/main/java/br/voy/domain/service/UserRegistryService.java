@@ -6,11 +6,13 @@ import br.voy.domain.entity.RoleName;
 import br.voy.domain.entity.User;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.InvalidUserException;
+import br.voy.domain.exception.WeakPasswordException;
 import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.usecase.UserRegistryUseCase;
 import br.voy.domain.utils.EmailNormalizer;
+import br.voy.domain.utils.PasswordPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +35,11 @@ public class UserRegistryService implements UserRegistryUseCase {
     public Long registry(User userDomain) {
 
         userIsValid(userDomain);
+        PasswordPolicy.firstViolation(userDomain.getPassword())
+                .ifPresent(
+                        key -> {
+                            throw new WeakPasswordException(key);
+                        });
 
         logger.info("USER REGISTRY SERVICE - REGISTRY");
 

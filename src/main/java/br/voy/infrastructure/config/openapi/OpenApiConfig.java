@@ -38,7 +38,11 @@ public class OpenApiConfig {
                         + " recommendations) and sponsored place registry. When"
                         + " REQUIRE_API_TOKEN=true, send Authorization: Bearer"
                         + " <API_ACCESS_TOKEN> on /v1/**. The user JWT goes in"
-                        + " X-User-Token.";
+                        + " X-User-Token. Passwords for POST /v1/users, POST"
+                        + " /v1/admin/curators and ADMIN_INITIAL_PASSWORD must be"
+                        + " at least 8 characters, at most 72 bytes, and include 1"
+                        + " uppercase letter, 1 lowercase letter, 1 digit and 1"
+                        + " special character.";
         var version = "0.0.1";
 
         var contact = new Contact().name("VoyOfficial").url("https://github.com/VoyOfficial");

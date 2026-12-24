@@ -58,10 +58,7 @@ class LoginMainConfigIT {
         mockMvc.perform(
                         post("/v1/users")
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        "{\"email\":\""
-                                                + email
-                                                + "\",\"password\":\"secret-pass\"}"))
+                                .content("{\"email\":\"" + email + "\",\"password\":\"Secret1!\"}"))
                 .andExpect(status().isCreated());
 
         MvcResult login =
@@ -71,7 +68,7 @@ class LoginMainConfigIT {
                                         .content(
                                                 "{\"email\":\""
                                                         + email
-                                                        + "\",\"password\":\"secret-pass\"}"))
+                                                        + "\",\"password\":\"Secret1!\"}"))
                         .andExpect(status().isOk())
                         .andReturn();
         String token =

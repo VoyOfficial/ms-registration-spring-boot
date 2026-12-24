@@ -53,7 +53,8 @@ public class AdminCuratorController {
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
             responseCode = "422",
-            description = "Invalid curator payload",
+            description =
+                    "Invalid curator payload, including a password that fails the strong password policy",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ResponseStatus(CREATED)
     @PostMapping

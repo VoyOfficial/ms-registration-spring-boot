@@ -5,6 +5,7 @@ import br.voy.domain.entity.User;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.UnauthenticatedException;
+import br.voy.domain.exception.WeakPasswordException;
 import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.repository.CuratorRepository;
@@ -12,6 +13,7 @@ import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.usecase.CreateCuratorUseCase;
 import br.voy.domain.utils.EmailNormalizer;
+import br.voy.domain.utils.PasswordPolicy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +41,11 @@ public class CreateCuratorService implements CreateCuratorUseCase {
         if (!roleRepository.hasRole(callerId, RoleName.ADMIN)) {
             throw new ForbiddenException();
         }
+        PasswordPolicy.firstViolation(password)
+                .ifPresent(
+                        key -> {
+                            throw new WeakPasswordException(key);
+                        });
 
         String normalized = EmailNormalizer.normalize(email);
         if (userRepository.findByEmail(normalized).isPresent()) {
