@@ -1,150 +1,53 @@
 ---
 alwaysApply: true
-description: Single source of the harness workflow (session, feedforward, testing, commits, DoD).
+description: Single always-on workflow summary. Code rules load only when implementing.
 ---
 
-# Harness Engineering - Workflow Padrao
+# Harness
 
-> Versao: 2.0.0
-> Fonte unica de workflow deste repositorio. `AGENTS.md` apenas aponta para ca.
+Fluxo: startup -> feedforward -> implementacao + testes -> feedback -> commit -> session save.
 
-Harness Engineering e o fluxo default para feature, bugfix, refactor e manutencao.
+## Startup
 
-- Nao iniciar implementacao sem Session Startup + Feedforward.
-- Nao considerar tarefa concluida sem os gates ativos do DoD.
-- Spec Lean e o default. Spec Kit tradicional fica para feature muito grande ou multi-modulo.
+1. Branch atual e Issue no nome, se existir.
+2. Ler `docs/obsidian/CURRENT_WORK.md`. Ausente ou ilegivel: falha de startup.
+3. Responder em 1-2 linhas. Sem Issue: seguir sem ruido.
 
-## 1) Session Startup (primeiro prompt)
+Startup nao le sessao, grafo nem glossario.
 
-1. `git branch --show-current` e achar a Issue no nome da branch quando existir (`feature/12-nome`).
-2. Ler `docs/obsidian/CURRENT_WORK.md`.
-3. Buscar sessoes em `docs/obsidian/Sessions/`.
-4. Se houver Issue pai, carregar a sessao relacionada.
-5. Sem contexto em Obsidian: seguir como sessao nova. Nao usar `docs/memory/session/`.
+## Feedforward
 
-Saida: 1-2 linhas com tarefa ativa, estado e proximo passo. Sem contexto, seguir sem ruido.
+Contexto pesado so ao implementar, continuar a Issue, fazer grill ou kickoff.
 
-## 2) Feedforward (antes de codar)
+- Work Item da Issue. Se faltar, dizer que nao achou.
+- Sessao mais recente da Issue e o parent, se houver. Se faltar, dizer que nao achou.
+- Recorte do grafo (god nodes e conexoes da feature) so se `.graphify/GRAPH_REPORT.md` existir.
+- Nao ler grafo nem glossario inteiros por padrao. Dump integral so se o recorte nao bastar, e diga o motivo.
 
-Desenhar a solucao inteira antes da primeira edicao. Esse desenho e o que o agente executa; nao o ciclo RED/GREEN/REFACTOR.
+Desenhar a solucao inteira antes da primeira edicao. Spec Lean: `/speckit.lean-plan`, revisao humana, depois `/speckit.lean-checks` numa janela nova. Spec Kit tradicional fica para feature muito grande.
 
-1. Ler a Issue (`gh issue view <n>`): titulo, descricao, criterios de aceite.
-2. Confirmar escopo com as rules aplicaveis (`.cursor/rules/`).
-3. Validar Clean Architecture (`architecture.mdc`) e convencoes.
-4. Fechar o desenho: agregado, camadas, tipos novos vs reuso, migration Flyway, testes por camada.
-5. Feature normal: `/speckit.lean-plan` e parar para revisao humana. Feature muito grande: `/speckit.specify`.
+## Carga
 
-Checklist de entrada:
+- Glob `src/**/*.java`: so `ms-registration.mdc` e `code-conventions.mdc`.
+- Feedforward de implementacao e feature nova: `architecture.mdc`, `solid-principles.mdc`, `testing-workflow.mdc`, `definition-of-done.mdc`.
 
-- Requisito compreendido e criterios listados.
-- Arquivos alvo mapeados por camada.
-- Reuso vs criacao decidido.
-- Estrategia de teste definida (unit/integration).
+Nao tratar arquitetura e SOLID como anexo automatico do source.
 
-## 3) Implementacao
+## Gates
 
-Testes sao obrigatorios. O ciclo RED → GREEN → REFACTOR dentro do loop do agente nao e. Ver `.cursor/rules/testing-workflow.mdc` e `docs/obsidian/Decisions/007-tdd-fora-do-loop-do-agente.md`.
+Testes sao obrigatorios. O ciclo TDD dentro do loop do agente nao e.
+DoD: `.cursor/rules/definition-of-done.mdc` e `./scripts/validate-dod.sh`.
+Places Google: live IT do Gate 2. O autor nao fecha `/speckit.verify`.
+Nao usar `--no-verify`.
 
-1. Implementar o desenho do feedforward, camada a camada (`domain` → `infrastructure` → `application`).
-2. Escrever os testes que prendem o comportamento (podem nascer junto com o codigo).
-3. Sensores rapidos: compilacao, `./mvnw test -Dtest=NomeDaClasseTest`, Bean Validation no `Request`.
+## Commit
 
-Feature com `checks.md`: quem implementa nao declara conclusao. O hook `.cursor/hooks/spec-lean-verify-gate.py` pede `/speckit.verify` num verificador que nao e o autor.
+Conventional Commits, uma linha, em ingles:
 
-## 4) Feedback e gates
+`<type>(<module>/<file>): <description>`
 
-Ordem:
+Commitar `docs/obsidian/` e `specs/`. Nao commitar `docs/obsidian/.obsidian/`, nem `CONTEXT.md` ou `CURRENT_WORK.md` na raiz.
 
-1. Unit tests (`domain.service`).
-2. Integration tests (`@WebMvcTest` no controller, `@DataJpaTest` no repository).
-3. E2E generico suspenso. **Places Google:** live IT obrigatorio (`./scripts/run-places-live-it.sh`, ver Gate 2 do DoD).
+## Diagnostico
 
-DoD ativo, nesta ordem: codigo/testes → (live Places quando aplicavel) → code review → documentacao Obsidian → PR.
-
-Metodo automatico: `./scripts/validate-dod.sh --help`.
-
-Referencia: `.cursor/rules/definition-of-done.mdc`. BLOCK se qualquer gate ativo falhar.
-
-## 5) Commits
-
-Enforced por `.githooks/` (`commit-msg`, `pre-commit`, `pre-push`), instalados a cada `./mvnw`. Nao usar `--no-verify`.
-
-Formato: Conventional Commits em ingles, uma linha, sem corpo.
-
-```
-<type>(<module>/<file>): <description>
-```
-
-Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `style`, `chore`, `perf`.
-
-1. Escopo = pacote/modulo + arquivo principal (`user/userregistryservice`).
-2. Descricao em ingles, minuscula, imperativo.
-3. Commits atomicos (1-3 arquivos quando possivel), na ordem `domain` → `infrastructure` → `application` → testes.
-4. Commitar `docs/obsidian/` (Sessions, Work Items, Decisions, Modules, `CURRENT_WORK.md`).
-5. Nao commitar `docs/obsidian/.obsidian/`, `CONTEXT.md` na raiz, nem um `CURRENT_WORK.md` na raiz.
-
-Exemplos validos:
-
-- `feat(user/userregistryservice): validate duplicate cpf before persisting`
-- `fix(user/usercontroller): return 404 when user is not found`
-- `test(user/userregistryservice): add edge cases for invalid cpf`
-
-Exemplos invalidos:
-
-- `feat: adiciona validacao`
-- `TASK-123: fix bug`
-
-## 6) Session Save
-
-Ao encerrar trabalho significativo:
-
-1. Atualizar ou criar sessao em `docs/obsidian/Sessions/` e commitar.
-2. Registrar contexto, decisoes, arquivos, proximos passos e status.
-3. Atualizar `docs/obsidian/CURRENT_WORK.md`.
-
-Ao abrir o PR:
-
-1. Issue com label/status apropriado (`ready-for-review`).
-2. Sessoes da task com `status: closed`.
-3. `parent_session` explicito em toda sessao (`[[...]]` ou `none`).
-
-Consolidar: uma sessao por bloco coeso, nao por micro-fix. Maximo ~5 sessoes por Issue, salvo feature muito grande.
-
-## Sequencia
-
-1. Session Startup
-2. Feedforward (solucao inteira)
-3. Implementacao + testes
-4. Feedback (DoD)
-5. Commit
-6. Session Save
-
-## Rules relacionadas
-
-Feedforward:
-
-- `ms-registration.mdc`
-- `architecture.mdc` (carrega com `src/**/*.java`)
-- `code-conventions.mdc` (carrega com `src/**/*.java`)
-- `solid-principles.mdc` (carrega com `src/**/*.java`)
-- `spec-lean.mdc` (feature normal)
-
-Feedback:
-
-- `definition-of-done.mdc`
-- `testing-workflow.mdc`
-- `validation-pyramid.mdc`
-- `pre-commit-hooks.mdc`
-
-Suporte:
-
-- `memory-system.mdc`
-- `documentation.mdc`
-
-## Anti-patterns
-
-- Codar sem desenho da solucao.
-- Exigir RED/GREEN/REFACTOR dentro do loop do agente.
-- Declarar done sem os gates ativos, ou o autor se autoaprovar quando existe `checks.md`.
-- Pular hooks com `--no-verify`.
-- Atualizar muitos arquivos sem plano e sem teste focado.
+Prefira `./mvnw test -Dtest=Classe`. Nao despeje a suite inteira fora do DoD.

@@ -45,7 +45,7 @@ Também é possível configurar manualmente (ex.: logo após clonar o repositór
 
 ### `.githooks/commit-msg`
 
-Valida o formato **Conventional Commits** definido em `AGENTS.md`:
+Valida o formato **Conventional Commits** definido em `harness-engineering.mdc`:
 
 ```
 <type>(<module>/<file>): <description>
@@ -97,7 +97,7 @@ git commit --no-verify -m "..."
 git push --no-verify
 ```
 
-**⚠️ AVISO**: Bypass deve ser exceção (`AGENTS.md` regra 5: "NUNCA usar `--no-verify` ou pular hooks"). Se isso virar rotina, ajuste de processo/configuração é necessário. Não há CI configurado neste repositório ainda, então os hooks locais são hoje o único gate real - reforce isso no code review de PR.
+**⚠️ AVISO**: Bypass deve ser excecao. `harness-engineering.mdc` proibe `--no-verify`. Os hooks locais continuam sendo o gate rapido; o DoD fecha o restante.
 
 ---
 
@@ -106,4 +106,4 @@ git push --no-verify
 - `harness-engineering.mdc` - Framework geral
 - `validation-pyramid.mdc` - Todas as camadas de testes
 - `code-conventions.mdc` - Regras de código
-- `AGENTS.md` (seção "Commits") - formato Conventional Commits enforced pelo `commit-msg`
+- `harness-engineering.mdc` - formato Conventional Commits enforced pelo `commit-msg`
