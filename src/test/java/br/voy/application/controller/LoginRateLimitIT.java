@@ -38,7 +38,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
             "voy.security.require-api-token=true",
             "voy.security.api-access-token=test-api-access-token",
             "voy.security.admin.email=admin@voy.test",
-            "voy.security.admin.initial-password=admin-initial-password",
+            "voy.security.admin.initial-password=Admin1!pass",
             "voy.security.jwt.hmac-secret=voy-jwt-hmac-secret-test-32bytes",
             "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.groovy.template.GroovyTemplateAutoConfiguration"
         })
@@ -73,7 +73,7 @@ class LoginRateLimitIT {
         for (int i = 0; i < 5; i++) {
             assertEquals(401, login(email, "wrong-pass", ip).getResponse().getStatus());
         }
-        MvcResult locked = login(email, "secret-pass", ip);
+        MvcResult locked = login(email, "Secret1!", ip);
         assertEquals(429, locked.getResponse().getStatus());
         assertRetryAfter(locked, 900);
         assertFalse(locked.getResponse().getContentAsString().contains(email));
@@ -101,7 +101,7 @@ class LoginRateLimitIT {
             login(existing, "wrong-pass", existingIp);
             login(unknown, "wrong-pass", unknownIp);
         }
-        MvcResult existingLocked = login(existing, "secret-pass", existingIp);
+        MvcResult existingLocked = login(existing, "Secret1!", existingIp);
         MvcResult unknownLocked = login(unknown, "wrong-pass", unknownIp);
         assertEquals(429, existingLocked.getResponse().getStatus());
         assertEquals(429, unknownLocked.getResponse().getStatus());
@@ -147,14 +147,14 @@ class LoginRateLimitIT {
         for (int i = 0; i < 4; i++) {
             assertEquals(401, login(email, "wrong-pass", ip).getResponse().getStatus());
         }
-        assertEquals(200, login(email, "secret-pass", ip).getResponse().getStatus());
+        assertEquals(200, login(email, "Secret1!", ip).getResponse().getStatus());
         assertEquals(401, login(email, "wrong-pass", ip).getResponse().getStatus());
 
         String ipLock = uniqueIp();
         for (int i = 0; i < 19; i++) {
             assertEquals(401, login(uniqueEmail(), "wrong-pass", ipLock).getResponse().getStatus());
         }
-        assertEquals(200, login(other, "secret-pass", ipLock).getResponse().getStatus());
+        assertEquals(200, login(other, "Secret1!", ipLock).getResponse().getStatus());
         assertEquals(401, login(uniqueEmail(), "wrong-pass", ipLock).getResponse().getStatus());
         MvcResult locked = login(uniqueEmail(), "wrong-pass", ipLock);
         assertEquals(429, locked.getResponse().getStatus());
@@ -179,13 +179,12 @@ class LoginRateLimitIT {
                                 .getStatusCodeValue());
             }
             ResponseEntity<String> locked =
-                    RateLimitItSupport.login(context, email, "secret-pass", ip);
+                    RateLimitItSupport.login(context, email, "Secret1!", ip);
             assertEquals(429, locked.getStatusCodeValue());
             int retryAfter = Integer.parseInt(locked.getHeaders().getFirst("Retry-After"));
             assertTrue(retryAfter >= 1 && retryAfter <= 2);
             Thread.sleep(2500);
-            ResponseEntity<String> after =
-                    RateLimitItSupport.login(context, email, "secret-pass", ip);
+            ResponseEntity<String> after = RateLimitItSupport.login(context, email, "Secret1!", ip);
             assertEquals(200, after.getStatusCodeValue());
         }
     }
@@ -243,10 +242,10 @@ class LoginRateLimitIT {
         for (int i = 0; i < 5; i++) {
             login(email, "wrong-pass", ip);
         }
-        assertEquals(429, login(email, "secret-pass", ip).getResponse().getStatus());
+        assertEquals(429, login(email, "Secret1!", ip).getResponse().getStatus());
         try (ConfigurableApplicationContext restarted = RateLimitItSupport.start(Map.of())) {
             ResponseEntity<String> locked =
-                    RateLimitItSupport.login(restarted, email, "secret-pass", ip);
+                    RateLimitItSupport.login(restarted, email, "Secret1!", ip);
             assertEquals(429, locked.getStatusCodeValue());
             int retryAfter = Integer.parseInt(locked.getHeaders().getFirst("Retry-After"));
             assertTrue(retryAfter >= 840 && retryAfter <= 900);
@@ -332,7 +331,7 @@ class LoginRateLimitIT {
                         Integer.class,
                         email);
         assertEquals(1, remaining);
-        assertEquals(429, login(email, "secret-pass", ip).getResponse().getStatus());
+        assertEquals(429, login(email, "Secret1!", ip).getResponse().getStatus());
     }
 
     private void signup(String email, String ip) throws Exception {
@@ -341,10 +340,7 @@ class LoginRateLimitIT {
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + API_TOKEN)
                                 .header("CF-Connecting-IP", ip)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        "{\"email\":\""
-                                                + email
-                                                + "\",\"password\":\"secret-pass\"}"))
+                                .content("{\"email\":\"" + email + "\",\"password\":\"Secret1!\"}"))
                 .andExpect(status().isCreated());
     }
 
@@ -359,8 +355,7 @@ class LoginRateLimitIT {
                 rest.postForEntity(
                         "http://127.0.0.1:" + port + "/api/registration/v1/users",
                         new org.springframework.http.HttpEntity<>(
-                                "{\"email\":\"" + email + "\",\"password\":\"secret-pass\"}",
-                                headers),
+                                "{\"email\":\"" + email + "\",\"password\":\"Secret1!\"}", headers),
                         String.class);
         assertEquals(201, created.getStatusCodeValue());
     }

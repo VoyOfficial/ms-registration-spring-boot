@@ -7,7 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
         properties = {
             "voy.security.require-api-token=false",
             "voy.security.admin.email=admin@voy.test",
-            "voy.security.admin.initial-password=admin-initial-password",
+            "voy.security.admin.initial-password=Admin1!pass",
             "voy.security.jwt.hmac-secret=voy-jwt-hmac-secret-test-32bytes",
             "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.groovy.template.GroovyTemplateAutoConfiguration"
         })

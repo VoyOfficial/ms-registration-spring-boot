@@ -16,7 +16,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(
         properties = {
             "voy.security.admin.email=admin@voy.test",
-            "voy.security.admin.initial-password=admin-initial-password",
+            "voy.security.admin.initial-password=Admin1!pass",
             "voy.security.jwt.hmac-secret=voy-jwt-hmac-secret-test-32bytes",
             "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.groovy.template.GroovyTemplateAutoConfiguration"
         })
@@ -42,7 +42,7 @@ class AdminBootstrapIT {
                                 + "WHERE r.name = 'ADMIN'",
                         String.class);
         assertTrue(hash.startsWith("$2a$12$"));
-        assertNotEquals("admin-initial-password", hash);
+        assertNotEquals("Admin1!pass", hash);
 
         adminBootstrap.run(new DefaultApplicationArguments());
 
@@ -50,12 +50,6 @@ class AdminBootstrapIT {
     }
 
     private int adminCount() {
-        Integer count =
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.user_role ur "
-                                + "JOIN registration.role r ON r.id = ur.role_id "
-                                + "WHERE r.name = 'ADMIN'",
-                        Integer.class);
-        return count == null ? 0 : count;
+        return AdminBootstrapItSupport.adminCount(jdbcTemplate);
     }
 }

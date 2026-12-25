@@ -6,6 +6,9 @@ import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.utils.EmailNormalizer;
+import br.voy.domain.utils.PasswordPolicy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -15,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class AdminBootstrap implements ApplicationRunner {
+
+    private final Logger logger = LoggerFactory.getLogger(this.getClass());
 
     @Autowired private UserRepository userRepository;
 
@@ -42,6 +47,11 @@ public class AdminBootstrap implements ApplicationRunner {
             return;
         }
         if (roleRepository.countUsers(RoleName.ADMIN) > 0) {
+            return;
+        }
+        if (!PasswordPolicy.isSatisfied(initialPassword)) {
+            logger.warn(
+                    "ADMIN BOOTSTRAP - SKIPPED - ADMIN_INITIAL_PASSWORD does not meet the password policy");
             return;
         }
         User saved =

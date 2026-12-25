@@ -16,7 +16,7 @@ import org.springframework.http.MediaType;
             "voy.security.require-api-token=true",
             "voy.security.api-access-token=test-api-access-token",
             "voy.security.admin.email=admin@voy.test",
-            "voy.security.admin.initial-password=admin-initial-password",
+            "voy.security.admin.initial-password=Admin1!pass",
             "voy.security.jwt.hmac-secret=voy-jwt-hmac-secret-test-32bytes",
             "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.groovy.template.GroovyTemplateAutoConfiguration"
         })
@@ -54,7 +54,7 @@ class LoginAuthApiTokenIT extends AuthFlowBase {
                                 .header("X-User-Token", "not-a-user-jwt")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
-                                        "{\"email\":\"admin@voy.test\",\"password\":\"admin-initial-password\"}"))
+                                        "{\"email\":\"admin@voy.test\",\"password\":\"Admin1!pass\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty());
     }

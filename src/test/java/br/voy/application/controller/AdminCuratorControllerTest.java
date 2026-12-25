@@ -28,13 +28,13 @@ class AdminCuratorControllerTest {
     @Test
     @DisplayName("Admin create returns 201 and the id")
     void adminCreateReturns201AndTheId() throws Exception {
-        when(createCuratorUseCase.create("Ada", "ada@voy.test", "curator-secret")).thenReturn(12L);
+        when(createCuratorUseCase.create("Ada", "ada@voy.test", "Curator1!")).thenReturn(12L);
 
         mockMvc.perform(
                         post("/v1/admin/curators")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
-                                        "{\"name\":\"Ada\",\"email\":\"ada@voy.test\",\"password\":\"curator-secret\"}"))
+                                        "{\"name\":\"Ada\",\"email\":\"ada@voy.test\",\"password\":\"Curator1!\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(12))
                 .andExpect(jsonPath("$.password").doesNotExist());
@@ -43,28 +43,28 @@ class AdminCuratorControllerTest {
     @Test
     @DisplayName("Missing token returns 401")
     void missingTokenReturns401() throws Exception {
-        when(createCuratorUseCase.create("Ada", "ada@voy.test", "curator-secret"))
+        when(createCuratorUseCase.create("Ada", "ada@voy.test", "Curator1!"))
                 .thenThrow(new UnauthenticatedException());
 
         mockMvc.perform(
                         post("/v1/admin/curators")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
-                                        "{\"name\":\"Ada\",\"email\":\"ada@voy.test\",\"password\":\"curator-secret\"}"))
+                                        "{\"name\":\"Ada\",\"email\":\"ada@voy.test\",\"password\":\"Curator1!\"}"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     @DisplayName("Non-admin returns 403")
     void nonAdminReturns403() throws Exception {
-        when(createCuratorUseCase.create("Ada", "ada@voy.test", "curator-secret"))
+        when(createCuratorUseCase.create("Ada", "ada@voy.test", "Curator1!"))
                 .thenThrow(new ForbiddenException());
 
         mockMvc.perform(
                         post("/v1/admin/curators")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
-                                        "{\"name\":\"Ada\",\"email\":\"ada@voy.test\",\"password\":\"curator-secret\"}"))
+                                        "{\"name\":\"Ada\",\"email\":\"ada@voy.test\",\"password\":\"Curator1!\"}"))
                 .andExpect(status().isForbidden());
     }
 
@@ -76,5 +76,19 @@ class AdminCuratorControllerTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"name\":\"A\"}"))
                 .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    @DisplayName("Weak curator password returns 422 with the failed rule")
+    void weakCuratorPasswordReturns422() throws Exception {
+        mockMvc.perform(
+                        post("/v1/admin/curators")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Ada\",\"email\":\"ada@voy.test\",\"password\":\"curator-secret\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(
+                        jsonPath("$.errors.password")
+                                .value("Password must contain at least 1 uppercase letter"));
     }
 }

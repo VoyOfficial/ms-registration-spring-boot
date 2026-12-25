@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
         properties = {
             "voy.security.require-api-token=false",
             "voy.security.admin.email=admin@voy.test",
-            "voy.security.admin.initial-password=admin-initial-password",
+            "voy.security.admin.initial-password=Admin1!pass",
             "voy.security.jwt.hmac-secret=voy-jwt-hmac-secret-test-32bytes",
             "spring.datasource.hikari.maximum-pool-size=20",
             "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.groovy.template.GroovyTemplateAutoConfiguration"
@@ -65,7 +65,7 @@ class LoginRateLimitConcurrencyIT {
                         email);
         assertEquals(unauthorized, recorded.longValue());
         assertTrue(recorded >= 5);
-        assertEquals(429, login(email, "secret-pass", ip));
+        assertEquals(429, login(email, "Secret1!", ip));
     }
 
     @Test
@@ -140,10 +140,7 @@ class LoginRateLimitConcurrencyIT {
                         MockMvcRequestBuilders.post("/v1/users")
                                 .header("CF-Connecting-IP", ip)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        "{\"email\":\""
-                                                + email
-                                                + "\",\"password\":\"secret-pass\"}"))
+                                .content("{\"email\":\"" + email + "\",\"password\":\"Secret1!\"}"))
                 .andReturn()
                 .getResponse()
                 .getStatus();

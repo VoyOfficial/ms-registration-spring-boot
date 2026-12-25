@@ -13,6 +13,7 @@ import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.usecase.UserRegistryUseCase;
 import br.voy.domain.utils.EmailNormalizer;
+import br.voy.domain.utils.PasswordPolicy;
 import java.util.OptionalLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +46,7 @@ public class UserRegistryService implements UserRegistryUseCase {
         }
 
         userIsValid(userDomain);
+        PasswordPolicy.requireSatisfied(userDomain.getPassword());
 
         OptionalLong consumed = signupAttemptPort.consumeSignupAttempt(clientIp);
         if (consumed.isPresent()) {

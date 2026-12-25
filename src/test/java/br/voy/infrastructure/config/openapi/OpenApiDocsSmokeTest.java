@@ -46,6 +46,7 @@ class OpenApiDocsSmokeTest {
                 .contains("Users")
                 .contains("API_ACCESS_TOKEN")
                 .contains("X-User-Token")
+                .contains("72 bytes")
                 .doesNotContain("User CRUD operations");
 
         assertThat(root.path("components").path("securitySchemes").has("bearerApiAccessToken"))
@@ -152,6 +153,19 @@ class OpenApiDocsSmokeTest {
         JsonNode userRequest = schemas.path("UserRequest").path("properties");
         assertThat(userRequest.has("email")).isTrue();
         assertThat(userRequest.has("password")).isTrue();
+        assertThat(userRequest.path("password").path("description").asText())
+                .contains("8 characters")
+                .contains("72 bytes")
+                .contains("special character");
+        assertThat(
+                        schemas.path("CreateCuratorRequest")
+                                .path("properties")
+                                .path("password")
+                                .path("description")
+                                .asText())
+                .contains("8 characters")
+                .contains("72 bytes")
+                .contains("special character");
 
         JsonNode loginPost = paths.path("/v1/auth/login").path("post");
         assertThat(loginPost.path("responses").has("401")).isTrue();

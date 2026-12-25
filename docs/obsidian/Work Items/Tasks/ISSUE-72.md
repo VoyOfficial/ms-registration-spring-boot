@@ -22,3 +22,4 @@ Autenticar admin, curador e usuário comum, emitir JWT em `X-User-Token` e criar
 ## Relacionado
 
 - [[ISSUE-68]]
+- [[ISSUE-75]]

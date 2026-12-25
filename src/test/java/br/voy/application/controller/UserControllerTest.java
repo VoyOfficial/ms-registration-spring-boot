@@ -98,6 +98,20 @@ class UserControllerTest {
     }
 
     @Test
+    @DisplayName("Don't should to Registry User with a weak password")
+    void dontShouldToRegistryUserWithAWeakPassword() throws Exception {
+        var userRequest = UserDatas.makeAnUserRequest();
+        userRequest.setPassword("secret-pass");
+        var userRequestJson = objectMapper.writeValueAsString(userRequest);
+
+        mockMvc.perform(post(URL).content(userRequestJson).contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(
+                        MockMvcResultMatchers.jsonPath("$.errors.password")
+                                .value("Password must contain at least 1 uppercase letter"));
+    }
+
+    @Test
     @DisplayName("Must to Get an User by ID")
     void mustToGetAnUserById() throws Exception {
 

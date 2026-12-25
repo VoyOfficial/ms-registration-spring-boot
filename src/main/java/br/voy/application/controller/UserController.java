@@ -56,7 +56,8 @@ public class UserController {
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
             responseCode = "422",
-            description = "Invalid signup payload",
+            description =
+                    "Invalid signup payload, including a password that fails the strong password policy",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
             responseCode = "429",

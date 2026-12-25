@@ -12,6 +12,7 @@ import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.usecase.CreateCuratorUseCase;
 import br.voy.domain.utils.EmailNormalizer;
+import br.voy.domain.utils.PasswordPolicy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ public class CreateCuratorService implements CreateCuratorUseCase {
         if (!roleRepository.hasRole(callerId, RoleName.ADMIN)) {
             throw new ForbiddenException();
         }
+        PasswordPolicy.requireSatisfied(password);
 
         String normalized = EmailNormalizer.normalize(email);
         if (userRepository.findByEmail(normalized).isPresent()) {

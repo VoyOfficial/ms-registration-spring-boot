@@ -1,6 +1,7 @@
 package br.voy.application.controller.request;
 
 import br.voy.application.validation.cpfAlreadyExists.CpfAlreadyExist;
+import br.voy.application.validation.strongPassword.StrongPassword;
 import br.voy.application.validation.valueOfEnum.ValueOfEnum;
 import br.voy.domain.entity.User;
 import br.voy.domain.entity.enums.MaritalStatusEnum;
@@ -83,8 +84,12 @@ public class UserRequest extends AbstractRequest {
     @Email
     private String email;
 
-    @Schema(description = "Login password. Never returned.", example = "correct horse")
+    @Schema(
+            description =
+                    "Login password. Never returned. At least 8 characters, at most 72 bytes, with 1 uppercase letter, 1 lowercase letter, 1 digit and 1 special character.",
+            example = "Secret1!")
     @NotBlank
+    @StrongPassword
     private String password;
 
     @Null

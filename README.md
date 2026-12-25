@@ -102,10 +102,8 @@ docker-compose up -d
 | VOY_SIGNUP_RATE_LIMIT_IP_MAX_ATTEMPTS | Tentativas de cadastro por IP (201 e 409) na janela. Default `10`. 422 não conta. |
 | VOY_SIGNUP_RATE_LIMIT_WINDOW | Janela das tentativas de cadastro. Default `15m`. |
 | VOY_SIGNUP_RATE_LIMIT_LOCKOUT | Duração do bloqueio de cadastro. Default `15m`. Estouro responde 429 com `Retry-After`. |
-
-O IP do cliente vem de `CF-Connecting-IP` quando o valor é um literal IPv4 ou IPv6; senão usa `getRemoteAddr()`. A origem só pode ser alcançada pela borda Cloudflare/Render, porque esse cabeçalho é confiado.
 | ADMIN_EMAIL          | Email do admin criado no bootstrap da subida. Sem esta variável e `ADMIN_INITIAL_PASSWORD`, o bootstrap não cria admin. |
-| ADMIN_INITIAL_PASSWORD | Senha inicial do admin do bootstrap. Gravada só como hash bcrypt. Sem ela e `ADMIN_EMAIL`, nada é criado. |
+| ADMIN_INITIAL_PASSWORD | Senha inicial do admin do bootstrap. Gravada só como hash bcrypt. Sem ela e `ADMIN_EMAIL`, nada é criado. Precisa atender à política de senha forte; se falhar, o admin não é criado e um aviso é registrado sem o valor. |
 | VOY_JOBS_ENABLED     | Liga o agendamento Spring `@Scheduled` dos 8 jobs em lote. Default `false`. Ligar só em produção.        |
 | VOY_JOBS_OPEN_DATA_SYNC_CRON | Cron do `OpenDataSyncJob`. Default `0 0 3 * * *`.                                          |
 | VOY_JOBS_CADASTUR_SYNC_CRON | Cron do `CadasturSyncJob`. Default `0 30 3 * * *`.                                           |
@@ -118,6 +116,21 @@ O IP do cliente vem de `CF-Connecting-IP` quando o valor é um literal IPv4 ou I
 | VOY_PLACES_DISCOVER_SNAPSHOT_MAX | Teto de snapshots de discover retidos. Default `200`. No teto, a próxima página falha com 503 em vez de truncar. |
 | TRIPADVISOR_API_KEY | Chave da Tripadvisor Terra API, enviada no header `X-API-Key`. Sem valor, o fallback segue sem nota. |
 | TRIPADVISOR_BASE_URL | Base da Terra API. Default `https://terra.tripadvisor.com/api`. |
+
+O IP do cliente vem de `CF-Connecting-IP` quando o valor é um literal IPv4 ou IPv6; senão usa `getRemoteAddr()`. A origem só pode ser alcançada pela borda Cloudflare/Render, porque esse cabeçalho é confiado.
+
+## Política de senha forte
+
+`POST /v1/users`, `POST /v1/admin/curators` e `ADMIN_INITIAL_PASSWORD` exigem:
+
+- mínimo de 8 caracteres
+- máximo de 72 bytes (limite do bcrypt)
+- pelo menos 1 letra maiúscula
+- pelo menos 1 letra minúscula
+- pelo menos 1 número
+- pelo menos 1 caractere especial
+
+A API responde 422 e informa qual regra falhou. O login não reaplica a regra, para contas já existentes.
 
 ## 📝Fazendo requisições - Insomnia
 

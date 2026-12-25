@@ -1,5 +1,6 @@
 package br.voy.application.controller;
 
+import br.voy.domain.ports.PasswordHasher;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,8 @@ abstract class AuthFlowBase {
 
     @Autowired ObjectMapper objectMapper;
 
+    @Autowired PasswordHasher passwordHasher;
+
     private AuthAcceptance flows;
 
     protected abstract String apiToken();
@@ -29,7 +32,12 @@ abstract class AuthFlowBase {
     @BeforeEach
     void setUpFlows() {
         jdbcTemplate.update("DELETE FROM registration.login_attempt");
-        flows = new AuthAcceptance(mockMvc, jdbcTemplate, objectMapper, apiToken());
+        flows = new AuthAcceptance(mockMvc, jdbcTemplate, objectMapper, apiToken(), passwordHasher);
+    }
+
+    @Test
+    void legacyWeakPasswordStillLogsIn() throws Exception {
+        flows.legacyWeakPasswordStillLogsIn();
     }
 
     @Test
@@ -45,6 +53,11 @@ abstract class AuthFlowBase {
     @Test
     void invalidLoginAndSignupBodiesReturn422() throws Exception {
         flows.invalidLoginAndSignupBodiesReturn422();
+    }
+
+    @Test
+    void weakPasswordsReturn422WithTheFailedRule() throws Exception {
+        flows.weakPasswordsReturn422WithTheFailedRule();
     }
 
     @Test

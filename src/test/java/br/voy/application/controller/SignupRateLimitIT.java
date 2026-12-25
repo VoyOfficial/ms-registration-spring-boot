@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.MvcResult;
         properties = {
             "voy.security.require-api-token=false",
             "voy.security.admin.email=admin@voy.test",
-            "voy.security.admin.initial-password=admin-initial-password",
+            "voy.security.admin.initial-password=Admin1!pass",
             "voy.security.jwt.hmac-secret=voy-jwt-hmac-secret-test-32bytes",
             "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.groovy.template.GroovyTemplateAutoConfiguration"
         })
@@ -72,16 +72,37 @@ class SignupRateLimitIT {
         for (int i = 0; i < 5; i++) {
             assertEquals(401, login(loginEmail, "wrong-pass", ip).getResponse().getStatus());
         }
-        assertEquals(429, login(loginEmail, "secret-pass", ip).getResponse().getStatus());
+        assertEquals(429, login(loginEmail, "Secret1!", ip).getResponse().getStatus());
         assertEquals(201, signup(uniqueEmail(), otherIp).getResponse().getStatus());
-        assertEquals(429, login(loginEmail, "secret-pass", otherIp).getResponse().getStatus());
+        assertEquals(429, login(loginEmail, "Secret1!", otherIp).getResponse().getStatus());
         String fresh = uniqueEmail();
         assertEquals(201, signup(fresh, otherIp).getResponse().getStatus());
-        assertEquals(200, login(fresh, "secret-pass", otherIp).getResponse().getStatus());
+        assertEquals(200, login(fresh, "Secret1!", otherIp).getResponse().getStatus());
+    }
+
+    @Test
+    void weakPassword422DoesNotConsumeSignupCap() throws Exception {
+        String ip = uniqueIp();
+        for (int i = 0; i < 12; i++) {
+            String email = uniqueEmail();
+            MvcResult rejected =
+                    signupBody("{\"email\":\"" + email + "\",\"password\":\"secret-pass\"}", ip);
+            assertEquals(422, rejected.getResponse().getStatus());
+            assertEquals(
+                    0,
+                    jdbcTemplate.queryForObject(
+                            "SELECT COUNT(*) FROM registration.\"user\" WHERE email = ?",
+                            Integer.class,
+                            email));
+        }
+        for (int i = 0; i < 10; i++) {
+            assertEquals(201, signup(uniqueEmail(), ip).getResponse().getStatus());
+        }
+        assertEquals(429, signup(uniqueEmail(), ip).getResponse().getStatus());
     }
 
     private MvcResult signup(String email, String ip) throws Exception {
-        return signupBody("{\"email\":\"" + email + "\",\"password\":\"secret-pass\"}", ip);
+        return signupBody("{\"email\":\"" + email + "\",\"password\":\"Secret1!\"}", ip);
     }
 
     private MvcResult signupBody(String json, String ip) throws Exception {

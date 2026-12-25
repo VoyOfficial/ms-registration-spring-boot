@@ -12,11 +12,13 @@ import br.voy.domain.entity.User;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.UnauthenticatedException;
+import br.voy.domain.exception.WeakPasswordException;
 import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.repository.CuratorRepository;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
+import br.voy.domain.utils.PasswordPolicy;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,11 +48,11 @@ class CreateCuratorServiceTest {
         when(currentUserPort.getCurrentUserId()).thenReturn(1L);
         when(roleRepository.hasRole(1L, RoleName.ADMIN)).thenReturn(true);
         when(userRepository.findByEmail("ada@voy.test")).thenReturn(Optional.empty());
-        when(passwordHasher.hash("curator-secret")).thenReturn("$2a$12$hash");
+        when(passwordHasher.hash("Curator1!")).thenReturn("$2a$12$hash");
         when(userRepository.saveUser(any(User.class)))
                 .thenReturn(User.builder().id(9L).email("ada@voy.test").build());
 
-        Long id = service.create("Ada", "Ada@Voy.test", "curator-secret");
+        Long id = service.create("Ada", "Ada@Voy.test", "Curator1!");
 
         assertEquals(9L, id);
         verify(roleRepository).assign(9L, RoleName.CURATOR);
@@ -64,7 +66,7 @@ class CreateCuratorServiceTest {
 
         assertThrows(
                 UnauthenticatedException.class,
-                () -> service.create("Ada", "ada@voy.test", "curator-secret"));
+                () -> service.create("Ada", "ada@voy.test", "Curator1!"));
         verify(userRepository, never()).saveUser(any());
     }
 
@@ -75,8 +77,7 @@ class CreateCuratorServiceTest {
         when(roleRepository.hasRole(2L, RoleName.ADMIN)).thenReturn(false);
 
         assertThrows(
-                ForbiddenException.class,
-                () -> service.create("Ada", "ada@voy.test", "curator-secret"));
+                ForbiddenException.class, () -> service.create("Ada", "ada@voy.test", "Curator1!"));
         verify(userRepository, never()).saveUser(any());
     }
 
@@ -90,7 +91,22 @@ class CreateCuratorServiceTest {
 
         assertThrows(
                 EmailAlreadyExistsException.class,
-                () -> service.create("Ada", "ada@voy.test", "curator-secret"));
+                () -> service.create("Ada", "ada@voy.test", "Curator1!"));
+        verify(userRepository, never()).saveUser(any());
+    }
+
+    @Test
+    @DisplayName("Weak curator password is rejected")
+    void weakPasswordIsRejected() {
+        when(currentUserPort.getCurrentUserId()).thenReturn(1L);
+        when(roleRepository.hasRole(1L, RoleName.ADMIN)).thenReturn(true);
+
+        var raisedException =
+                assertThrows(
+                        WeakPasswordException.class,
+                        () -> service.create("Ada", "ada@voy.test", "curator-secret"));
+
+        assertEquals(PasswordPolicy.UPPERCASE_KEY, raisedException.getMessage());
         verify(userRepository, never()).saveUser(any());
     }
 }

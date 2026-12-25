@@ -37,7 +37,7 @@ final class RateLimitItSupport {
         args.add("--voy.security.require-api-token=false");
         args.add("--voy.security.jwt.hmac-secret=voy-jwt-hmac-secret-test-32bytes");
         args.add("--voy.security.admin.email=admin@voy.test");
-        args.add("--voy.security.admin.initial-password=admin-initial-password");
+        args.add("--voy.security.admin.initial-password=Admin1!pass");
         args.add("--voy.jobs.enabled=false");
         args.add(
                 "--spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.groovy.template.GroovyTemplateAutoConfiguration");

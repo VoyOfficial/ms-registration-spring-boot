@@ -11,10 +11,12 @@ import br.voy.domain.entity.User;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.InvalidUserException;
 import br.voy.domain.exception.TooManySignupAttemptsException;
+import br.voy.domain.exception.WeakPasswordException;
 import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.ports.SignupAttemptPort;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
+import br.voy.domain.utils.PasswordPolicy;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.junit.jupiter.api.BeforeEach;
@@ -105,6 +107,21 @@ class UserRegistryServiceTest {
                         () -> service.registry(invalidUser, "127.0.0.1"));
         assertEquals(InvalidUserException.class, raisedException.getClass());
         assertEquals("invalid.user.default.message", raisedException.getMessage());
+        verify(signupAttemptPort, never()).consumeSignupAttempt(any());
+    }
+
+    @Test
+    @DisplayName("Weak password is rejected before save")
+    void weakPasswordIsRejected() {
+        var userDomain = User.builder().email(UserDatas.EMAIL).password("secret-pass").build();
+
+        var raisedException =
+                assertThrows(
+                        WeakPasswordException.class,
+                        () -> service.registry(userDomain, "127.0.0.1"));
+
+        assertEquals(PasswordPolicy.UPPERCASE_KEY, raisedException.getMessage());
+        verify(repository, never()).saveUser(any());
         verify(signupAttemptPort, never()).consumeSignupAttempt(any());
     }
 
