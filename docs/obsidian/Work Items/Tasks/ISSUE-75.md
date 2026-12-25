@@ -25,3 +25,4 @@ Exigir senha forte em `POST /v1/users`, `POST /v1/admin/curators` e `ADMIN_INITI
 ## Relacionado
 
 - [[ISSUE-72]]
+- [[ISSUE-73]]
