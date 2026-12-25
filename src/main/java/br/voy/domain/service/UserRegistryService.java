@@ -6,17 +6,21 @@ import br.voy.domain.entity.RoleName;
 import br.voy.domain.entity.User;
 import br.voy.domain.exception.EmailAlreadyExistsException;
 import br.voy.domain.exception.InvalidUserException;
+import br.voy.domain.exception.TooManySignupAttemptsException;
 import br.voy.domain.ports.PasswordHasher;
+import br.voy.domain.ports.SignupAttemptPort;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.usecase.UserRegistryUseCase;
 import br.voy.domain.utils.EmailNormalizer;
 import br.voy.domain.utils.PasswordPolicy;
+import java.util.OptionalLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class UserRegistryService implements UserRegistryUseCase {
@@ -29,13 +33,31 @@ public class UserRegistryService implements UserRegistryUseCase {
 
     @Autowired private PasswordHasher passwordHasher;
 
+    @Autowired private SignupAttemptPort signupAttemptPort;
+
+    @Autowired private PlatformTransactionManager transactionManager;
+
     @Override
-    @Transactional
-    public Long registry(User userDomain) {
+    public Long registry(User userDomain, String clientIp) {
+
+        OptionalLong retryAfter = signupAttemptPort.signupRetryAfterSeconds(clientIp);
+        if (retryAfter.isPresent()) {
+            throw new TooManySignupAttemptsException(retryAfter.getAsLong());
+        }
 
         userIsValid(userDomain);
         PasswordPolicy.requireSatisfied(userDomain.getPassword());
 
+        OptionalLong consumed = signupAttemptPort.consumeSignupAttempt(clientIp);
+        if (consumed.isPresent()) {
+            throw new TooManySignupAttemptsException(consumed.getAsLong());
+        }
+
+        return new TransactionTemplate(transactionManager)
+                .execute(status -> persistNewUser(userDomain));
+    }
+
+    private Long persistNewUser(User userDomain) {
         logger.info("USER REGISTRY SERVICE - REGISTRY");
 
         String email = EmailNormalizer.normalize(userDomain.getEmail());

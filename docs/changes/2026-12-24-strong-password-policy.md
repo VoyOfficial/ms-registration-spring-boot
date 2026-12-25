@@ -28,7 +28,7 @@ IT_DATASOURCE_PASSWORD=password \
 ./mvnw clean verify
 ```
 
-Result: BUILD SUCCESS. Surefire 564 tests, 0 failures, 0 errors, 0 skipped. Failsafe 42 tests, 0 failures, 0 errors, 2 skipped.
+Result after merging `develop` (`1e38ec8`, issue 73): BUILD SUCCESS. Surefire 575 tests, 0 failures, 0 errors, 0 skipped. Failsafe 60 tests, 0 failures, 0 errors, 2 skipped. Weak-password 422 on `POST /v1/users` does not consume the signup IP cap.
 
 ## References
 

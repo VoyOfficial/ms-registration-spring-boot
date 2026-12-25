@@ -23,6 +23,8 @@ import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.exception.RecommendedPlacesNotFoundException;
 import br.voy.domain.exception.SponsorshipNotEligibleException;
 import br.voy.domain.exception.StandardError;
+import br.voy.domain.exception.TooManyLoginAttemptsException;
+import br.voy.domain.exception.TooManySignupAttemptsException;
 import br.voy.domain.exception.TripadvisorMappingPlaceNotFoundException;
 import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.exception.UserNotFoundException;
@@ -47,6 +49,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -151,6 +154,34 @@ public class ExceptionHandlerAdvice {
                         .errors(errors)
                         .build();
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(payload);
+    }
+
+    @ExceptionHandler(TooManyLoginAttemptsException.class)
+    public ResponseEntity<StandardError> handleTooManyLoginAttempts(
+            TooManyLoginAttemptsException exception, HttpServletRequest request) {
+        return tooManyAttempts(
+                request,
+                exception.getRetryAfterSeconds(),
+                TooManyLoginAttemptsException.MESSAGE_KEY);
+    }
+
+    @ExceptionHandler(TooManySignupAttemptsException.class)
+    public ResponseEntity<StandardError> handleTooManySignupAttempts(
+            TooManySignupAttemptsException exception, HttpServletRequest request) {
+        return tooManyAttempts(
+                request,
+                exception.getRetryAfterSeconds(),
+                TooManySignupAttemptsException.MESSAGE_KEY);
+    }
+
+    private ResponseEntity<StandardError> tooManyAttempts(
+            HttpServletRequest request, long retryAfterSeconds, String messageKey) {
+        ResponseEntity<StandardError> body =
+                keyedAuthError(
+                        request, HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests", messageKey);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1L, retryAfterSeconds)))
+                .body(body.getBody());
     }
 
     private boolean usesUnprocessableValidation(HttpServletRequest request) {

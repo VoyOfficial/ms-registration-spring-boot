@@ -1,6 +1,7 @@
 package br.voy.application.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.voy.UserDatas;
 import br.voy.application.controller.request.UserRequest;
 import br.voy.application.controller.response.UserResponse;
+import br.voy.domain.exception.TooManySignupAttemptsException;
 import br.voy.domain.exception.UserNotFoundException;
 import br.voy.domain.repository.UserRepository;
 import br.voy.domain.service.GetUserService;
@@ -57,7 +59,7 @@ class UserControllerTest {
         var userRequestJson = objectMapper.writeValueAsString(userRequest);
         var expectedLocationHeader = "http://localhost/v1/users/" + userID;
 
-        doReturn(userID).when(registryService).registry(userRequest.toDomain());
+        doReturn(userID).when(registryService).registry(any(), any());
 
         // action - validation
         var mvcResult =
@@ -182,5 +184,22 @@ class UserControllerTest {
                 .andExpect(
                         MockMvcResultMatchers.jsonPath("$.errors.userId")
                                 .value("Should be a number"));
+    }
+
+    @Test
+    @DisplayName("Too many signup attempts return 429 and Retry-After")
+    void tooManySignupAttemptsReturn429() throws Exception {
+        var userRequest = UserDatas.makeAnUserRequest();
+        var userRequestJson = objectMapper.writeValueAsString(userRequest);
+        doThrow(new TooManySignupAttemptsException(30))
+                .when(registryService)
+                .registry(any(), any());
+
+        mockMvc.perform(post(URL).content(userRequestJson).contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(MockMvcResultMatchers.header().string("Retry-After", "30"))
+                .andExpect(
+                        MockMvcResultMatchers.jsonPath("$.message")
+                                .value("Too many signup attempts. Try again later."));
     }
 }

@@ -20,6 +20,7 @@ Exigir senha forte em `POST /v1/users`, `POST /v1/admin/curators` e `ADMIN_INITI
 - [[2026-12-24-issue-75-code-review]]
 - [[2026-12-24-issue-75-review-fixes]]
 - [[2026-12-24-issue-75-review-fixes-round-2]]
+- [[2026-12-25-issue-75-merge-develop-rate-limit]]
 
 ## Relacionado
 
