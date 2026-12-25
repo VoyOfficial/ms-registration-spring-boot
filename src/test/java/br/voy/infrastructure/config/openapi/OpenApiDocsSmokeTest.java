@@ -146,6 +146,9 @@ class OpenApiDocsSmokeTest {
                 .isTrue();
         assertThat(usersPost.path("responses").has("422")).isTrue();
         assertThat(usersPost.path("responses").has("409")).isTrue();
+        assertThat(usersPost.path("responses").has("429")).isTrue();
+        assertThat(usersPost.path("responses").path("429").path("headers").has("Retry-After"))
+                .isTrue();
         JsonNode userRequest = schemas.path("UserRequest").path("properties");
         assertThat(userRequest.has("email")).isTrue();
         assertThat(userRequest.has("password")).isTrue();
@@ -153,6 +156,9 @@ class OpenApiDocsSmokeTest {
         JsonNode loginPost = paths.path("/v1/auth/login").path("post");
         assertThat(loginPost.path("responses").has("401")).isTrue();
         assertThat(loginPost.path("responses").has("422")).isTrue();
+        assertThat(loginPost.path("responses").has("429")).isTrue();
+        assertThat(loginPost.path("responses").path("429").path("headers").has("Retry-After"))
+                .isTrue();
 
         JsonNode adminCuratorsPost = paths.path("/v1/admin/curators").path("post");
         assertThat(adminCuratorsPost.path("responses").has("401")).isTrue();

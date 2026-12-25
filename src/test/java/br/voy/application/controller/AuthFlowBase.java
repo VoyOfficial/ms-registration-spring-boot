@@ -28,6 +28,7 @@ abstract class AuthFlowBase {
 
     @BeforeEach
     void setUpFlows() {
+        jdbcTemplate.update("DELETE FROM registration.login_attempt");
         flows = new AuthAcceptance(mockMvc, jdbcTemplate, objectMapper, apiToken());
     }
 

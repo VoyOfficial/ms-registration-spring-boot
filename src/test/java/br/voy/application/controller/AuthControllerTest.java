@@ -1,11 +1,15 @@
 package br.voy.application.controller;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.voy.domain.exception.InvalidCredentialsException;
+import br.voy.domain.exception.TooManyLoginAttemptsException;
 import br.voy.domain.usecase.LoginUseCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,7 +31,8 @@ class AuthControllerTest {
     @Test
     @DisplayName("Valid login returns the token")
     void validLoginReturnsTheToken() throws Exception {
-        when(loginUseCase.login("ada@voy.test", "secret-pass")).thenReturn("jwt-token");
+        when(loginUseCase.login(eq("ada@voy.test"), eq("secret-pass"), any()))
+                .thenReturn("jwt-token");
 
         mockMvc.perform(
                         post("/v1/auth/login")
@@ -41,7 +46,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("Invalid credentials return 401")
     void invalidCredentialsReturn401() throws Exception {
-        when(loginUseCase.login("ada@voy.test", "wrong-pass"))
+        when(loginUseCase.login(eq("ada@voy.test"), eq("wrong-pass"), any()))
                 .thenThrow(new InvalidCredentialsException());
 
         mockMvc.perform(
@@ -61,5 +66,21 @@ class AuthControllerTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{}"))
                 .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    @DisplayName("Too many login attempts return 429 and Retry-After")
+    void tooManyLoginAttemptsReturn429() throws Exception {
+        when(loginUseCase.login(eq("ada@voy.test"), eq("secret-pass"), any()))
+                .thenThrow(new TooManyLoginAttemptsException(42));
+
+        mockMvc.perform(
+                        post("/v1/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"email\":\"ada@voy.test\",\"password\":\"secret-pass\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "42"))
+                .andExpect(jsonPath("$.message").value("Too many attempts. Try again later."));
     }
 }

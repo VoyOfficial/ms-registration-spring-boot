@@ -154,6 +154,17 @@ voy:
     admin:
       email: ""
       initial-password: ""
+    login-rate-limit:
+      enabled: true
+      email-max-failures: 5
+      ip-max-failures: 20
+      window: 15m
+      lockout: 15m
+    signup-rate-limit:
+      enabled: true
+      ip-max-attempts: 10
+      window: 15m
+      lockout: 15m
 
 # Messages
 # Default Messages to Custom Annotations
