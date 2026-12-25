@@ -102,8 +102,6 @@ docker-compose up -d
 | VOY_SIGNUP_RATE_LIMIT_IP_MAX_ATTEMPTS | Tentativas de cadastro por IP (201 e 409) na janela. Default `10`. 422 não conta. |
 | VOY_SIGNUP_RATE_LIMIT_WINDOW | Janela das tentativas de cadastro. Default `15m`. |
 | VOY_SIGNUP_RATE_LIMIT_LOCKOUT | Duração do bloqueio de cadastro. Default `15m`. Estouro responde 429 com `Retry-After`. |
-
-O IP do cliente vem de `CF-Connecting-IP` quando o valor é um literal IPv4 ou IPv6; senão usa `getRemoteAddr()`. A origem só pode ser alcançada pela borda Cloudflare/Render, porque esse cabeçalho é confiado.
 | ADMIN_EMAIL          | Email do admin criado no bootstrap da subida. Sem esta variável e `ADMIN_INITIAL_PASSWORD`, o bootstrap não cria admin. |
 | ADMIN_INITIAL_PASSWORD | Senha inicial do admin do bootstrap. Gravada só como hash bcrypt. Sem ela e `ADMIN_EMAIL`, nada é criado. Precisa atender à política de senha forte; se falhar, o admin não é criado e um aviso é registrado sem o valor. |
 | VOY_JOBS_ENABLED     | Liga o agendamento Spring `@Scheduled` dos 8 jobs em lote. Default `false`. Ligar só em produção.        |
@@ -118,6 +116,8 @@ O IP do cliente vem de `CF-Connecting-IP` quando o valor é um literal IPv4 ou I
 | VOY_PLACES_DISCOVER_SNAPSHOT_MAX | Teto de snapshots de discover retidos. Default `200`. No teto, a próxima página falha com 503 em vez de truncar. |
 | TRIPADVISOR_API_KEY | Chave da Tripadvisor Terra API, enviada no header `X-API-Key`. Sem valor, o fallback segue sem nota. |
 | TRIPADVISOR_BASE_URL | Base da Terra API. Default `https://terra.tripadvisor.com/api`. |
+
+O IP do cliente vem de `CF-Connecting-IP` quando o valor é um literal IPv4 ou IPv6; senão usa `getRemoteAddr()`. A origem só pode ser alcançada pela borda Cloudflare/Render, porque esse cabeçalho é confiado.
 
 ## Política de senha forte
 
