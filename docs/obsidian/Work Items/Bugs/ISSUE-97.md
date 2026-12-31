@@ -1,0 +1,28 @@
+---
+type: workitem
+id: ISSUE-97
+title: Registro suspeito na busca — confiança da nota e colapso de duplicata
+status: in-progress
+date: 2026-12-31
+github: https://github.com/VoyOfficial/ms-registration-spring-boot/issues/97
+tags: [bug, place, search]
+---
+
+# ISSUE-97 — Registro suspeito na busca
+
+## Objetivo
+
+Na busca, a nota só pesa no ranking com volume mínimo de avaliações, e duplicata de mesmo nome normalizado a até 50 m aparece uma vez. Regra genérica, sem ação manual por lugar.
+
+## Sessions
+
+- [[2026-12-31-issue-97-suspicious-records-lean-plan]]
+
+## Relacionado
+
+- [[ISSUE-54]]
+- [[ISSUE-67]]
+
+## Modulos
+
+- [[Modules/place]]
