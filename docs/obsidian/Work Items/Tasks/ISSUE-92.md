@@ -24,6 +24,7 @@ Quando a base local já enche a página, `POST /v1/places/search` responde do ba
 - [[2026-12-31-issue-92-search-photo-refetch-lean-plan]]
 - [[2026-12-31-issue-92-search-photo-refetch-lean-checks]]
 - [[2026-12-31-issue-92-search-photo-refetch-implement]]
+- [[2026-12-31-issue-92-search-photo-refetch-fix-r1]]
 
 ## Relacionado
 
