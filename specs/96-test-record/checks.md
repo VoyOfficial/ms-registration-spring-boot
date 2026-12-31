@@ -12,10 +12,10 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [x] C2: V1–V46, inclusive V21 e V22, permanecem byte a byte iguais às de `develop` @ `6fcf079`. A limpeza entra só numa migration nova.
   - Prova: `git diff origin/develop...HEAD -- src/main/resources/db/migration` não altera nenhum arquivo V1–V46; `git diff --name-only origin/develop...HEAD -- src/main/resources/db/migration` lista só o arquivo novo (V47 ou a versão renumerada)
 
-- [x] C3: Depois do Flyway até a migration nova, `registration.place` não tem `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Os dez outros ids da V21 continuam presentes. A linha apagada é só o seed V21, identificado pelos campos estáveis da V21, mesmo que o id de teste tenha sido movido para outro lugar.
+- [x] C3: Depois do Flyway até a migration nova, `registration.place` não tem `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Os dez outros ids da V21 continuam presentes. A linha apagada é só o seed V21: identidade V21 absorvida, ou detentor atual do id de teste que não absorveu um seed com identidade V21. Drift de campo no seed que ainda segura o id de teste também apaga essa linha.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest`
 
-- [x] C4: A migration nova é idempotente e apaga dependentes com FK sem cascade (`place_source_link` da V27, `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate`, `merged_into_id`) só da linha seed, antes de apagá-la. A prova migra até a versão anterior, insere esses filhos e só então aplica a migration nova; reexecuta o SQL para a segunda passagem.
+- [x] C4: A migration nova é idempotente. Antes de desfazer o merge, devolve ao filho de menor id os `place_source_link` do seed que não são o Google de teste e o Tripadvisor do seed se o filho não tiver mapeamento. Depois apaga o restante dos dependentes só da linha seed e zera `merged_into_id` dos filhos. A prova migra até a versão anterior, insere esses filhos e só então aplica a migration nova; reexecuta o SQL para a segunda passagem.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest`
 
 - [x] C5: `GET /v1/places/recommendations` em Gramado (`latitude=-29.3746`, `longitude=-50.8764`) num Postgres migrado até a versão nova não devolve `ChIJSpaceAdvCanelaTest01`. A prova é HTTP nesse banco, não só SQL.
@@ -45,12 +45,18 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [x] C13: Se um lugar real sem Google id absorveu o seed e herdou `ChIJSpaceAdvCanelaTest01`, a migration mantém o sobrevivente e os dados dele, zera esse `google_place_id`, remove só o vínculo/filhos do registro de teste e apaga a linha seed. Nunca apaga o sobrevivente real.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsSurvivorThatInheritedTestGoogleId`
 
+- [x] C14: Se o seed V21 foi o sobrevivente e absorveu um lugar real, a V47 desfaz o merge, devolve ao filho os vínculos OSM e o Tripadvisor que tinham ido para o seed, e apaga só o seed e o vínculo Google de teste.
+  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47RehomesLinksWhenSeedIsSurvivor`
+
+- [x] C15: Um sobrevivente GOOGLE com a identidade V21 que só herdou `ChIJSpaceAdvCanelaTest01` permanece; o seed absorvido some.
+  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsExactIdentityGoogleSurvivor,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47DeletesDriftedSeedHoldingTestGoogleId`
+
 ## Implementação
 
-- `./mvnw test -Dtest=FlywayMigrationTestPlaceIdGuardTest,RemoveSpaceAdventureCanelaTestPlaceMigrationTest,RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest`: 7 tests, 0 failures
-- `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 582/0/0/0, Failsafe 60/0/0/2, BUILD SUCCESS
+- `./mvnw test -Dtest=FlywayMigrationTestPlaceIdGuardTest,RemoveSpaceAdventureCanelaTestPlaceMigrationTest,RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest`: 10 tests, 0 failures
+- `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 585/0/0/0, Failsafe 60/0/0/2, BUILD SUCCESS
 - Postgres migrado: Flyway 47; `ChIJSpaceAdvCanelaTest01` ausente; 10 ids V21 restantes
-- Caso de merge: sobrevivente real permanece sem o id de teste; linha seed some
+- Seed sobrevivente: filho desfundido recupera OSM e Tripadvisor
 
 ## Handoff
 
