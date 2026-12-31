@@ -20,7 +20,7 @@ Rodar `/speckit.tasks` e `/speckit.implement` em `fix/83-admin-login` depois dos
 - [x] Reset com `ADMIN_PASSWORD_RESET`; `clearEmailLock` novo; `resetEmail` intacto
 - [x] ITs em `noAdminUrl` com seed e limpeza
 - [x] `./mvnw clean verify`: Surefire 579/0/0/0, Failsafe 74/0/0/2
-- [x] Commit `cea059d`
+- [x] Commit `cea059d`; ITs rebased onto bases compartilhadas em `00677ae` para o gate jscpd
 
 ## Arquivos
 
