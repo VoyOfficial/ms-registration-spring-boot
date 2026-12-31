@@ -92,6 +92,32 @@ class GooglePlacesAdapterTest {
     }
 
     @Test
+    @DisplayName("Text search without photos calls textSearchQuery and skips photo download")
+    void textSearchWithoutPhotosSkipsPhotoDownload() {
+        PlacesSearchResult result = searchResult("google-place", "Pizza Place", "photo-ref");
+        PlacesSearchResponse response = responseOf(result);
+        when(placesApiClient.textSearchQuery(
+                        any(), any(), any(), nullable(PlaceType.class), nullable(String.class)))
+                .thenReturn(response);
+
+        var nearby =
+                adapter.textSearchWithoutPhotos(
+                        "Pizza", new Coordinates(-29.38, -50.87), 5000, null, null);
+
+        assertEquals(1, nearby.getPlaces().size());
+        assertEquals("photo-ref", nearby.getPlaces().get(0).getPrincipalPhoto());
+        verify(placesApiClient)
+                .textSearchQuery(
+                        eq("Pizza"),
+                        any(),
+                        eq(5000),
+                        nullable(PlaceType.class),
+                        nullable(String.class));
+        verify(placesApiClient, org.mockito.Mockito.never()).getPlacePhotos(any(), anyInt());
+        verify(placesApiClient, org.mockito.Mockito.never()).getPlacePhotos(any());
+    }
+
+    @Test
     @DisplayName("Unknown OSM-style types do not throw and nearby search still runs")
     void unknownPlaceTypeDoesNotThrow() {
         PlacesSearchResponse response = new PlacesSearchResponse();

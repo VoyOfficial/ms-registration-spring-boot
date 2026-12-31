@@ -3,6 +3,7 @@ package br.voy.domain.service;
 import br.voy.domain.entity.Coordinates;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlacePhoto;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.usecase.SearchPlacesUseCase;
@@ -10,8 +11,11 @@ import br.voy.domain.utils.GeoCalculator;
 import br.voy.domain.utils.PaginationTokenEncoder;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -33,6 +37,9 @@ public class SearchPlacesService implements SearchPlacesUseCase {
 
     @Value("${voy.services.places.earthRadiusKM:6371.0}")
     private double earthRadiusKm;
+
+    @Value("${voy.places.search.photo-budget-ms:5000}")
+    private long photoBudgetMs;
 
     @Autowired GooglePlacesPort googlePlacesPort;
 
@@ -67,9 +74,7 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         Comparator<Place> ordinationComparator = comparatorFor(normalizedOrdination);
         List<Place> matchedDbPlaces =
                 eligiblePlaces(
-                        placeRepository.findPlacesByNameContaining(placeName),
-                        coordinates,
-                        googleTypesFilter);
+                        localMatches(placeName, coordinates), coordinates, googleTypesFilter);
         matchedDbPlaces.sort(ordinationComparator);
 
         List<Place> resultPlaces = new ArrayList<>();
@@ -100,7 +105,7 @@ public class SearchPlacesService implements SearchPlacesUseCase {
             String googlePlaceType =
                     googleTypesFilter.size() == 1 ? googleTypesFilter.iterator().next() : null;
             googleResponse =
-                    googlePlacesPort.textSearch(
+                    googlePlacesPort.textSearchWithoutPhotos(
                             placeName,
                             coordinates,
                             DEFAULT_TEXT_SEARCH_RADIUS_METERS,
@@ -112,6 +117,7 @@ public class SearchPlacesService implements SearchPlacesUseCase {
 
             if (!googlePlaces.isEmpty()) {
                 persistGooglePlaces(googlePlaces);
+                googlePlaces = reloadGooglePlaces(googlePlaces, coordinates);
             }
 
             for (Place place : googlePlaces) {
@@ -129,6 +135,7 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         }
 
         resultPlaces.sort(ordinationComparator);
+        resultPlaces = attachPagePhotos(resultPlaces);
 
         boolean moreUnseenGoogle =
                 googlePlaces.stream()
@@ -151,6 +158,49 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         return new NearbyPlaces(resultPlaces, nextToken);
     }
 
+    private List<Place> localMatches(String placeName, Coordinates coordinates) {
+        Map<String, Place> unique = new LinkedHashMap<>();
+        addUnique(unique, placeRepository.findPlacesByNameContaining(placeName));
+        Set<String> queryTypes = PlaceSearchFilterMapper.queryGoogleTypes(placeName);
+        if (!queryTypes.isEmpty()) {
+            List<Place> nearby =
+                    placeRepository.findNearbyPlacesByCoordinates(
+                            coordinates.getLatitude(),
+                            coordinates.getLongitude(),
+                            DEFAULT_TEXT_SEARCH_RADIUS_METERS);
+            if (nearby != null) {
+                for (Place place : nearby) {
+                    if (matchesAnyGoogleType(place, queryTypes)) {
+                        addUnique(unique, List.of(place));
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    private void addUnique(Map<String, Place> unique, List<Place> places) {
+        if (places == null) {
+            return;
+        }
+        for (Place place : places) {
+            if (place == null) {
+                continue;
+            }
+            unique.putIfAbsent(dedupKey(place), place);
+        }
+    }
+
+    private String dedupKey(Place place) {
+        if (place.getGooglePlaceId() != null && !place.getGooglePlaceId().isBlank()) {
+            return place.getGooglePlaceId();
+        }
+        if (place.getId() != null) {
+            return "id:" + place.getId();
+        }
+        return "row:" + System.identityHashCode(place);
+    }
+
     private void persistGooglePlaces(List<Place> places) {
         for (Place place : places) {
             try {
@@ -163,6 +213,122 @@ public class SearchPlacesService implements SearchPlacesUseCase {
                         e);
             }
         }
+    }
+
+    private List<Place> reloadGooglePlaces(List<Place> googlePlaces, Coordinates coordinates) {
+        List<String> googlePlaceIds = new ArrayList<>();
+        for (Place place : googlePlaces) {
+            if (place.getGooglePlaceId() != null && !place.getGooglePlaceId().isBlank()) {
+                googlePlaceIds.add(place.getGooglePlaceId());
+            }
+        }
+        if (googlePlaceIds.isEmpty()) {
+            return googlePlaces;
+        }
+        List<Place> stored = placeRepository.findPlacesByGooglePlaceIds(googlePlaceIds);
+        if (stored == null || stored.isEmpty()) {
+            return googlePlaces;
+        }
+        Map<String, Place> byGoogleId = new HashMap<>();
+        for (Place place : stored) {
+            if (place != null
+                    && place.getGooglePlaceId() != null
+                    && !place.getGooglePlaceId().isBlank()) {
+                byGoogleId.putIfAbsent(place.getGooglePlaceId(), place);
+            }
+        }
+        List<Place> reloaded = new ArrayList<>();
+        for (Place place : googlePlaces) {
+            Place storedPlace =
+                    place.getGooglePlaceId() == null
+                            ? null
+                            : byGoogleId.get(place.getGooglePlaceId());
+            reloaded.add(withDistance(storedPlace == null ? place : storedPlace, coordinates));
+        }
+        return reloaded;
+    }
+
+    private List<Place> attachPagePhotos(List<Place> page) {
+        if (page == null || page.isEmpty()) {
+            return page;
+        }
+        long deadline = System.currentTimeMillis() + Math.max(photoBudgetMs, 0);
+        List<Place> pictured = new ArrayList<>();
+        for (Place place : page) {
+            pictured.add(attachPhoto(place, deadline));
+        }
+        return pictured;
+    }
+
+    private Place attachPhoto(Place place, long deadline) {
+        Place current = withStoredPhoto(place);
+        if (hasBanner(current)) {
+            return normalizePlace(current);
+        }
+        if (System.currentTimeMillis() >= deadline) {
+            return normalizePlace(current);
+        }
+        if (current.getPrincipalPhoto() == null || current.getPrincipalPhoto().isBlank()) {
+            return normalizePlace(current);
+        }
+        try {
+            PlacePhoto photo = googlePlacesPort.fetchListPhoto(current.getPrincipalPhoto());
+            if (photo == null
+                    || photo.getImageBase64() == null
+                    || photo.getImageBase64().isBlank()) {
+                return normalizePlace(current);
+            }
+            storePhoto(current.getId(), photo);
+            return normalizePlace(current.toBuilder().photos(List.of(photo)).build());
+        } catch (RuntimeException ex) {
+            logger.warn("SEARCH PLACES SERVICE - list photo skipped: {}", ex.getMessage());
+            return normalizePlace(current);
+        }
+    }
+
+    private Place withStoredPhoto(Place place) {
+        if (place == null || hasBanner(place) || place.getId() == null) {
+            return place;
+        }
+        var photos = placeRepository.findAllPlacePhotoById(place.getId());
+        if (photos == null || photos.isEmpty() || photos.get() == null || photos.get().isEmpty()) {
+            return place;
+        }
+        return place.toBuilder().photos(photos.get()).build();
+    }
+
+    private void storePhoto(Long placeId, PlacePhoto photo) {
+        if (placeId == null || photo == null) {
+            return;
+        }
+        if (alreadyStored(placeId, photo.getPhotoReference())) {
+            return;
+        }
+        placeRepository.savePlacePhoto(placeId, photo);
+    }
+
+    private boolean alreadyStored(Long placeId, String photoReference) {
+        if (photoReference == null || photoReference.isBlank()) {
+            return false;
+        }
+        var photos = placeRepository.findAllPlacePhotoById(placeId);
+        if (photos == null || photos.isEmpty() || photos.get() == null) {
+            return false;
+        }
+        for (PlacePhoto stored : photos.get()) {
+            if (stored != null && photoReference.equals(stored.getPhotoReference())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasBanner(Place place) {
+        if (place == null) {
+            return false;
+        }
+        String banner = place.principalPhotoBase64();
+        return banner != null && !banner.isBlank();
     }
 
     private List<Place> eligiblePlaces(

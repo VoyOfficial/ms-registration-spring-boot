@@ -34,4 +34,16 @@ class GooglePlacesAdapterMockTest {
         assertEquals("bW9jaw==", photo.getImageBase64());
         assertNull(mock.fetchListPhoto(" "));
     }
+
+    @Test
+    @DisplayName("The mock text search without photos returns places without a downloaded banner")
+    void textSearchWithoutPhotosReturnsMockPlaces() {
+        NearbyPlaces nearby =
+                mock.textSearchWithoutPhotos(
+                        "Pizza", new Coordinates(-29.37, -50.87), 5000, null, null);
+
+        assertFalse(nearby.getPlaces().isEmpty());
+        assertEquals("Pizza", nearby.getPlaces().get(0).getName());
+        assertNull(nearby.getPlaces().get(0).principalPhotoBase64());
+    }
 }

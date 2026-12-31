@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -18,11 +20,13 @@ import static org.mockito.Mockito.when;
 import br.voy.domain.entity.Coordinates;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlacePhoto;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.repository.PlaceRepository;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +57,7 @@ class SearchPlacesServiceTest {
     void setUp() {
         ReflectionTestUtils.setField(service, "pageSize", 20);
         ReflectionTestUtils.setField(service, "earthRadiusKm", 6371.0);
+        ReflectionTestUtils.setField(service, "photoBudgetMs", 5000L);
     }
 
     @Test
@@ -74,12 +79,15 @@ class SearchPlacesServiceTest {
                         .collect(Collectors.toSet())
                         .containsAll(Set.of("Hard Rock Cafe", "HARD Rock Bar")));
         assertNotNull(result.getPlaces().get(0).getDistanceFromUserLocation());
-        verify(googlePlacesPort).textSearch(eq("hard"), any(), anyInt(), isNull(), isNull());
+        verify(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("hard"), any(), anyInt(), isNull(), isNull());
+        verify(googlePlacesPort, never()).textSearch(anyString(), any(), anyInt(), any(), any());
     }
 
     @Test
     @DisplayName("Must filter by Portuguese type labels mapped to google_types")
     void mustFilterByPortugueseTypeLabels() {
+        stubNearby(List.of());
         stubDb(
                 "cafe",
                 List.of(
@@ -170,7 +178,7 @@ class SearchPlacesServiceTest {
                         place("gp3", "Rock Google B", "restaurant", 4.2f, 15, -29.39, -50.90));
         doReturn(new NearbyPlaces(googlePlaces, null))
                 .when(googlePlacesPort)
-                .textSearch(eq("rock"), any(), anyInt(), isNull(), isNull());
+                .textSearchWithoutPhotos(eq("rock"), any(), anyInt(), isNull(), isNull());
 
         var result = service.searchPlaces("rock", USER, null, null, null);
 
@@ -181,6 +189,8 @@ class SearchPlacesServiceTest {
                         .map(Place::getGooglePlaceId)
                         .collect(Collectors.toSet()));
         verify(placePersistService, times(3)).saveIfAbsent(any());
+        verify(placeRepository).findPlacesByGooglePlaceIds(anyList());
+        verify(googlePlacesPort, never()).textSearch(anyString(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -213,6 +223,8 @@ class SearchPlacesServiceTest {
                         .collect(Collectors.toSet()));
         assertTrue(overlap.isEmpty());
         verify(googlePlacesPort, never()).textSearch(anyString(), any(), anyInt(), any(), any());
+        verify(googlePlacesPort, never())
+                .textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -229,7 +241,8 @@ class SearchPlacesServiceTest {
 
         assertEquals(1, result.getPlaces().size());
         assertEquals("gp1", result.getPlaces().get(0).getGooglePlaceId());
-        verify(googlePlacesPort).textSearch(eq("x"), eq(USER), anyInt(), isNull(), isNull());
+        verify(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("x"), eq(USER), anyInt(), isNull(), isNull());
     }
 
     @Test
@@ -275,7 +288,10 @@ class SearchPlacesServiceTest {
 
         assertEquals(List.of("Pizza Museum Near", "Pizza Museum Far"), namesOf(result));
         verify(googlePlacesPort)
-                .textSearch(eq("Pizza"), eq(USER), eq(5000), eq("tourist_attraction"), isNull());
+                .textSearchWithoutPhotos(
+                        eq("Pizza"), eq(USER), eq(5000), eq("tourist_attraction"), isNull());
+        verify(placeRepository, never())
+                .findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt());
     }
 
     @Test
@@ -294,6 +310,8 @@ class SearchPlacesServiceTest {
         assertEquals(2, result.getPlaces().size());
         assertNotNull(result.getNextTokenPage());
         verify(googlePlacesPort, never()).textSearch(anyString(), any(), anyInt(), any(), any());
+        verify(googlePlacesPort, never())
+                .textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -319,7 +337,8 @@ class SearchPlacesServiceTest {
                                 "Pizza", USER, null, PlaceSearchOrdination.MOST_RATED, null));
 
         assertEquals(List.of("Pizza Guys"), names);
-        verify(googlePlacesPort).textSearch(eq("Pizza"), eq(USER), eq(5000), isNull(), isNull());
+        verify(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("Pizza"), eq(USER), eq(5000), isNull(), isNull());
     }
 
     @Test
@@ -360,7 +379,7 @@ class SearchPlacesServiceTest {
                                                 -50.88)),
                                 null))
                 .when(googlePlacesPort)
-                .textSearch(eq("Pizza"), any(), eq(5000), isNull(), isNull());
+                .textSearchWithoutPhotos(eq("Pizza"), any(), eq(5000), isNull(), isNull());
 
         Coordinates mountainView = new Coordinates(37.421998333333335, -122.084);
         var result =
@@ -370,7 +389,9 @@ class SearchPlacesServiceTest {
         assertEquals(List.of("Pizza Google", "Pizza Guys"), namesOf(result));
         verify(placePersistService, times(1)).saveIfAbsent(any());
         verify(googlePlacesPort)
-                .textSearch(eq("Pizza"), eq(mountainView), eq(5000), isNull(), isNull());
+                .textSearchWithoutPhotos(
+                        eq("Pizza"), eq(mountainView), eq(5000), isNull(), isNull());
+        verify(googlePlacesPort, never()).textSearch(anyString(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -383,6 +404,188 @@ class SearchPlacesServiceTest {
 
         assertTrue(result.getPlaces().isEmpty());
         assertNull(result.getNextTokenPage());
+    }
+
+    @Test
+    @DisplayName("Must skip Google when nearby restaurants fill the page for restaurante")
+    void mustSkipGoogleWhenNearbyRestaurantsFillPage() {
+        stubDb("restaurante", List.of());
+        stubNearby(restaurants(20));
+
+        var result = service.searchPlaces("restaurante", USER, null, null, null);
+
+        assertEquals(20, result.getPlaces().size());
+        verify(googlePlacesPort, never()).textSearch(anyString(), any(), anyInt(), any(), any());
+        verify(googlePlacesPort, never())
+                .textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any());
+        verify(googlePlacesPort, never()).fetchListPhoto(anyString());
+    }
+
+    @Test
+    @DisplayName("Must dedup the local union by googlePlaceId")
+    void mustDedupLocalUnionByGooglePlaceId() {
+        Place shared = place("gp-shared", "Outback", "restaurant", 4.5f, 10, -29.37, -50.88);
+        stubDb("restaurante", List.of(shared));
+        stubNearby(List.of(shared, place("gp-2", "Madero", "restaurant", 4.2f, 8, -29.38, -50.89)));
+        stubEmptyGoogle();
+
+        var result = service.searchPlaces("restaurante", USER, null, null, null);
+
+        assertEquals(2, result.getPlaces().size());
+        assertEquals(
+                Set.of("gp-shared", "gp-2"),
+                result.getPlaces().stream()
+                        .map(Place::getGooglePlaceId)
+                        .collect(Collectors.toSet()));
+    }
+
+    @Test
+    @DisplayName("Pizza plus Restaurantes filters by name and does not union nearby")
+    void pizzaPlusRestaurantesDoesNotUnionNearby() {
+        stubDb(
+                "Pizza",
+                List.of(place("gp1", "Pizza Guys", "restaurant", 4.2f, 10, -29.37, -50.88)));
+        stubEmptyGoogle();
+
+        var result = service.searchPlaces("Pizza", USER, List.of("Restaurantes"), null, null);
+
+        assertEquals(List.of("Pizza Guys"), namesOf(result));
+        verify(placeRepository, never())
+                .findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt());
+    }
+
+    @Test
+    @DisplayName("Must reuse stored photo for a Google hit already in the catalog")
+    void mustReuseStoredPhotoForExistingGoogleHit() {
+        stubDb("rock", List.of());
+        Place googleHit =
+                place("gp-stored", "Rock Stored", "restaurant", 4.4f, 12, -29.37, -50.88)
+                        .toBuilder()
+                        .principalPhoto("stored-ref")
+                        .build();
+        Place stored =
+                googleHit.toBuilder()
+                        .id(44L)
+                        .photos(
+                                List.of(
+                                        PlacePhoto.builder()
+                                                .photoReference("stored-ref")
+                                                .imageBase64("c3RvcmVk")
+                                                .build()))
+                        .build();
+        doReturn(new NearbyPlaces(List.of(googleHit), null))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("rock"), any(), anyInt(), isNull(), isNull());
+        when(placeRepository.findPlacesByGooglePlaceIds(anyList())).thenReturn(List.of(stored));
+
+        var result = service.searchPlaces("rock", USER, null, null, null);
+
+        assertEquals(1, result.getPlaces().size());
+        assertEquals(44L, result.getPlaces().get(0).getId());
+        assertEquals("c3RvcmVk", result.getPlaces().get(0).principalPhotoBase64());
+        verify(googlePlacesPort, never()).fetchListPhoto(anyString());
+        verify(placePersistService).saveIfAbsent(any());
+    }
+
+    @Test
+    @DisplayName("Must fetch list photo only for current page rows without a banner")
+    void mustFetchPhotoOnlyForCurrentPageRowsWithoutBanner() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb("rock", List.of());
+        Place first =
+                place("gp-a", "Rock A", "restaurant", 4.0f, 10, -29.3661, -50.8772).toBuilder()
+                        .id(1L)
+                        .principalPhoto("ref-a")
+                        .build();
+        Place second =
+                place("gp-b", "Rock B", "restaurant", 4.0f, 10, -29.3662, -50.8773).toBuilder()
+                        .id(2L)
+                        .principalPhoto("ref-b")
+                        .photos(
+                                List.of(
+                                        PlacePhoto.builder()
+                                                .photoReference("ref-b")
+                                                .imageBase64("YmFzZTY0Yg==")
+                                                .build()))
+                        .build();
+        Place offPage =
+                place("gp-c", "Rock C", "restaurant", 4.0f, 10, -29.50, -51.00).toBuilder()
+                        .id(3L)
+                        .principalPhoto("ref-c")
+                        .build();
+        doReturn(new NearbyPlaces(List.of(first, second, offPage), null))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("rock"), any(), anyInt(), isNull(), isNull());
+        when(placeRepository.findPlacesByGooglePlaceIds(anyList()))
+                .thenReturn(List.of(first, second, offPage));
+        when(placeRepository.findAllPlacePhotoById(1L)).thenReturn(Optional.of(List.of()));
+        when(googlePlacesPort.fetchListPhoto("ref-a"))
+                .thenReturn(
+                        PlacePhoto.builder()
+                                .photoReference("ref-a")
+                                .imageBase64("YmFzZTY0YQ==")
+                                .build());
+
+        var result = service.searchPlaces("rock", USER, null, null, null);
+
+        assertEquals(2, result.getPlaces().size());
+        verify(googlePlacesPort).fetchListPhoto("ref-a");
+        verify(googlePlacesPort, never()).fetchListPhoto("ref-b");
+        verify(googlePlacesPort, never()).fetchListPhoto("ref-c");
+        verify(placeRepository).savePlacePhoto(eq(1L), any());
+    }
+
+    @Test
+    @DisplayName("Must skip photo insert when the reference is already stored")
+    void mustSkipPhotoInsertWhenReferenceAlreadyStored() {
+        stubDb("rock", List.of());
+        Place googleHit =
+                place("gp-dup", "Rock Dup", "restaurant", 4.1f, 9, -29.37, -50.88).toBuilder()
+                        .id(9L)
+                        .principalPhoto("dup-ref")
+                        .build();
+        doReturn(new NearbyPlaces(List.of(googleHit), null))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("rock"), any(), anyInt(), isNull(), isNull());
+        when(placeRepository.findPlacesByGooglePlaceIds(anyList())).thenReturn(List.of(googleHit));
+        when(placeRepository.findAllPlacePhotoById(9L))
+                .thenReturn(
+                        Optional.of(
+                                List.of(
+                                        PlacePhoto.builder()
+                                                .photoReference("dup-ref")
+                                                .imageBase64("")
+                                                .build())));
+        when(googlePlacesPort.fetchListPhoto("dup-ref"))
+                .thenReturn(
+                        PlacePhoto.builder().photoReference("dup-ref").imageBase64("ZHVw").build());
+
+        service.searchPlaces("rock", USER, null, null, null);
+
+        verify(placeRepository, never()).savePlacePhoto(eq(9L), any());
+    }
+
+    @Test
+    @DisplayName("Must return the place without a banner when the photo budget is exhausted")
+    void mustReturnPlaceWithoutBannerWhenPhotoBudgetExhausted() {
+        ReflectionTestUtils.setField(service, "photoBudgetMs", 0L);
+        stubDb("rock", List.of());
+        Place googleHit =
+                place("gp-slow", "Rock Slow", "restaurant", 4.0f, 10, -29.37, -50.88).toBuilder()
+                        .id(7L)
+                        .principalPhoto("slow-ref")
+                        .build();
+        doReturn(new NearbyPlaces(List.of(googleHit), null))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("rock"), any(), anyInt(), isNull(), isNull());
+        when(placeRepository.findPlacesByGooglePlaceIds(anyList())).thenReturn(List.of(googleHit));
+        when(placeRepository.findAllPlacePhotoById(7L)).thenReturn(Optional.of(List.of()));
+
+        var result = service.searchPlaces("rock", USER, null, null, null);
+
+        assertEquals(1, result.getPlaces().size());
+        assertNull(result.getPlaces().get(0).principalPhotoBase64());
+        verify(googlePlacesPort, never()).fetchListPhoto(anyString());
     }
 
     private void stubOrderedSpots() {
@@ -398,9 +601,39 @@ class SearchPlacesServiceTest {
         when(placeRepository.findPlacesByNameContaining(term)).thenReturn(places);
     }
 
+    private void stubNearby(List<Place> places) {
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), eq(5000)))
+                .thenReturn(places);
+    }
+
     private void stubEmptyGoogle() {
-        when(googlePlacesPort.textSearch(anyString(), any(), anyInt(), any(), any()))
+        when(googlePlacesPort.textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any()))
                 .thenReturn(new NearbyPlaces(List.of(), null));
+    }
+
+    private static List<Place> restaurants(int count) {
+        List<Place> places = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            places.add(
+                    place(
+                                    "rest-" + index,
+                                    "House " + index,
+                                    "restaurant",
+                                    4.0f,
+                                    10,
+                                    -29.3661,
+                                    -50.8772)
+                            .toBuilder()
+                            .photos(
+                                    List.of(
+                                            PlacePhoto.builder()
+                                                    .photoReference("ref-" + index)
+                                                    .imageBase64("AQIDBAU=")
+                                                    .build()))
+                            .principalPhoto("ref-" + index)
+                            .build());
+        }
+        return places;
     }
 
     private static List<String> namesOf(NearbyPlaces result) {
