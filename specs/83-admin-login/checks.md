@@ -5,7 +5,7 @@
 Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui sem estar no Criteria.
 
 - [x] C1: Com admin já existente e `ADMIN_PASSWORD_RESET` ausente ou `false`, mudar `ADMIN_INITIAL_PASSWORD` e reiniciar **não** altera o hash. Login com a senha nova continua **401** genérico; login com a senha antiga continua **200**.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetFlagOffIT`
+  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetFlagOffIT,AdminBootstrapPasswordResetDefaultIT`
 
 - [x] C2: Com admin já existente, hash divergente, senha nova forte e `ADMIN_PASSWORD_RESET=true`, a subida grava bcrypt custo 12. `POST /v1/auth/login` com `ADMIN_EMAIL` + `ADMIN_INITIAL_PASSWORD` passa a **200**. A senha antiga passa a **401**. Segundo `run` com a flag ainda ligada e credencial já alinhada **não** regrava o hash.
   - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetIT#flagOnRewritesHashAndAdminLoginReturns200,AdminBootstrapPasswordResetIT#secondRunWithFlagOnDoesNotRewriteMatchingHash`
@@ -26,7 +26,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw test -Dtest=ResetAdminCredentialsServiceTest#successClearsOldAndNewEmailLocks && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetRateLimitIT,AdminBootstrapPasswordResetEmailIT#resetClearsOldAndNewEmailLocks,LoginRateLimitIT#resetEmailDoesNotClearActiveLock,AdminBootstrapPasswordResetIT#idempotentResetLeavesLoginAttemptUntouched`
 
 - [x] C8: Default da flag é `false`. `AdminBootstrapIT`, `AdminBootstrapMissingEnvIT`, `AdminBootstrapWeakPasswordIT` e `AdminBootstrapExistingAdminWeakPasswordIT` continuam verdes.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapIT,AdminBootstrapMissingEnvIT,AdminBootstrapWeakPasswordIT,AdminBootstrapExistingAdminWeakPasswordIT`
+  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetDefaultIT,AdminBootstrapIT,AdminBootstrapMissingEnvIT,AdminBootstrapWeakPasswordIT,AdminBootstrapExistingAdminWeakPasswordIT`
 
 - [x] C9: README e `docs/remote-deploy.md` documentam o reset em produção. A tabela de env do README permanece contínua e inclui `ADMIN_PASSWORD_RESET`. `render.yaml` lista as env de admin/JWT/reset com `sync: false` e sem valor.
   - Prova: inspeção de `README.md`, `docs/remote-deploy.md` e `render.yaml`; `rg` nesses arquivos não encontra senha nem hash reais

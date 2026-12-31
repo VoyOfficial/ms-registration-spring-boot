@@ -28,10 +28,11 @@
 
 **Goal**: With an existing admin and reset flag false, changing `ADMIN_INITIAL_PASSWORD` does not rewrite the hash.
 
-**Independent Test**: `AdminBootstrapPasswordResetFlagOffIT`
+**Independent Test**: `AdminBootstrapPasswordResetFlagOffIT`, `AdminBootstrapPasswordResetDefaultIT`
 
 - [x] T008 [US1] Keep create-only bootstrap in `src/main/java/br/voy/infrastructure/config/security/AdminBootstrap.java` when `voy.security.admin.password-reset` is false
 - [x] T009 [US1] Write `src/test/java/br/voy/application/controller/AdminBootstrapPasswordResetFlagOffIT.java` on `noAdminUrl`
+- [x] T009b [US1] Write `src/test/java/br/voy/application/controller/AdminBootstrapPasswordResetDefaultIT.java` on `noAdminUrl` against `src/main/resources/application.yaml` with `ADMIN_PASSWORD_RESET` absent
 
 ## Phase 4: US2 Explicit password reset (P1) MVP
 
