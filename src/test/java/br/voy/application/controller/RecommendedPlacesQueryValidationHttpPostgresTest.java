@@ -10,6 +10,7 @@ import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
 import br.voy.testsupport.RecommendedPlacesTestData;
 import javax.sql.DataSource;
+import org.hamcrest.Matcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -30,6 +31,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class RecommendedPlacesQueryValidationHttpPostgresTest {
 
     private static final String RECOMMENDATIONS_PATH = "/v1/places/recommendations";
+    private static final String PAGE_SIZE_INVALID = "o tamanho da página deve ser no mínimo 1";
+    private static final String RANGE_INVALID = "o raio de busca não pode ser negativo";
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
@@ -54,84 +57,78 @@ class RecommendedPlacesQueryValidationHttpPostgresTest {
     @Test
     @DisplayName("Don't should accept pageSize 0 on recommendations")
     void pageSizeZeroReturns400() throws Exception {
-        mockMvc.perform(recommendations().param("pageSize", "0"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.places").doesNotExist())
-                .andExpect(jsonPath("$.message").value("o tamanho da página deve ser no mínimo 1"));
-        Mockito.verifyNoInteractions(googlePlacesPort);
+        assertInvalidQueryRejected("pageSize", "0", PAGE_SIZE_INVALID);
     }
 
     @Test
     @DisplayName("Don't should accept negative pageSize on recommendations")
     void pageSizeNegativeReturns400() throws Exception {
-        mockMvc.perform(recommendations().param("pageSize", "-5"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.places").doesNotExist())
-                .andExpect(jsonPath("$.message").value("o tamanho da página deve ser no mínimo 1"));
-        Mockito.verifyNoInteractions(googlePlacesPort);
+        assertInvalidQueryRejected("pageSize", "-5", PAGE_SIZE_INVALID);
     }
 
     @Test
     @DisplayName("Don't should accept negative range on recommendations")
     void negativeRangeReturns400() throws Exception {
-        mockMvc.perform(recommendations().param("range", "-1"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.places").doesNotExist())
-                .andExpect(jsonPath("$.message").value("o raio de busca não pode ser negativo"));
-        Mockito.verifyNoInteractions(googlePlacesPort);
+        assertInvalidQueryRejected("range", "-1", RANGE_INVALID);
     }
 
     @Test
     @DisplayName("Must to accept omitted pageSize on recommendations")
     void omittedPageSizeStillOk() throws Exception {
-        mockMvc.perform(recommendations())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.places").isArray());
+        assertRecommendationsOk(recommendations());
     }
 
     @Test
     @DisplayName("Must to accept pageSize 1 on recommendations")
     void pageSizeOneStillOk() throws Exception {
-        mockMvc.perform(recommendations().param("pageSize", "1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.places").isArray());
+        assertRecommendationsOk(recommendations().param("pageSize", "1"));
     }
 
     @Test
     @DisplayName("Must to accept omitted range on recommendations")
     void omittedRangeStillOk() throws Exception {
-        mockMvc.perform(recommendations())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.places").isArray());
+        assertRecommendationsOk(recommendations().param("pageSize", "5"));
     }
 
     @Test
     @DisplayName("Must to accept range 0 on recommendations")
     void zeroRangeStillOk() throws Exception {
-        mockMvc.perform(recommendations().param("range", "0"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.places").isArray());
+        assertRecommendationsOk(recommendations().param("range", "0"));
     }
 
     @Test
     @DisplayName("Don't should accept pageSize above the maximum on recommendations")
     void pageSizeAboveMaxStill400() throws Exception {
-        mockMvc.perform(recommendations().param("pageSize", "51"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.places").doesNotExist())
-                .andExpect(
-                        jsonPath("$.message")
-                                .value(containsString("o tamanho máximo da página é")));
+        assertCeilingRejected("pageSize", "51", containsString("o tamanho máximo da página é"));
     }
 
     @Test
     @DisplayName("Don't should accept range above the maximum on recommendations")
     void rangeAboveMaxStill400() throws Exception {
-        mockMvc.perform(recommendations().param("range", "100"))
+        assertCeilingRejected("range", "100", containsString("raio de busca máxima é de"));
+    }
+
+    private void assertInvalidQueryRejected(String param, String value, String message)
+            throws Exception {
+        mockMvc.perform(recommendations().param(param, value))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.places").doesNotExist())
-                .andExpect(
-                        jsonPath("$.message").value(containsString("raio de busca máxima é de")));
+                .andExpect(jsonPath("$.message").value(message));
+        Mockito.verifyNoInteractions(googlePlacesPort);
+    }
+
+    private void assertCeilingRejected(String param, String value, Matcher<String> message)
+            throws Exception {
+        mockMvc.perform(recommendations().param(param, value))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.places").doesNotExist())
+                .andExpect(jsonPath("$.message").value(message));
+    }
+
+    private void assertRecommendationsOk(MockHttpServletRequestBuilder request) throws Exception {
+        mockMvc.perform(request)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.places").isArray());
     }
 
     private MockHttpServletRequestBuilder recommendations() {
