@@ -3,6 +3,7 @@ package br.voy.domain.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -18,9 +19,13 @@ import static org.mockito.Mockito.when;
 import br.voy.domain.entity.Coordinates;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
+import br.voy.domain.exception.InvalidPaginationTokenException;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.repository.PlaceRepository;
+import br.voy.domain.utils.PaginationTokenEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -216,20 +221,44 @@ class SearchPlacesServiceTest {
     }
 
     @Test
-    @DisplayName("Must treat invalid token as first page")
-    void mustTreatInvalidTokenAsFirstPage() {
+    @DisplayName("Must reject invalid pagination token")
+    void mustRejectInvalidPaginationToken() {
+        String unsigned =
+                Base64.getUrlEncoder()
+                        .withoutPadding()
+                        .encodeToString("100".getBytes(StandardCharsets.UTF_8));
+        String signed = PaginationTokenEncoder.encode(4, Set.of("gp1"), null);
+        String tampered = signed.substring(0, signed.length() - 2) + "xx";
+
+        assertThrows(
+                InvalidPaginationTokenException.class,
+                () -> service.searchPlaces("x", USER, null, null, "invalido"));
+        assertThrows(
+                InvalidPaginationTokenException.class,
+                () -> service.searchPlaces("x", USER, null, null, unsigned));
+        assertThrows(
+                InvalidPaginationTokenException.class,
+                () -> service.searchPlaces("x", USER, null, null, tampered));
+        verify(placeRepository, never()).findPlacesByNameContaining(anyString());
+        verify(googlePlacesPort, never()).textSearch(anyString(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Must keep first page when pagination token is blank")
+    void mustKeepFirstPageWhenPaginationTokenIsBlank() {
         stubDb("x", List.of(place("gp1", "X Place", "restaurant", 4.0f, 10, -29.37, -50.88)));
         stubEmptyGoogle();
-        String unsigned =
-                java.util.Base64.getUrlEncoder()
-                        .withoutPadding()
-                        .encodeToString("100".getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
-        var result = service.searchPlaces("x", USER, null, null, unsigned);
+        var omitted = service.searchPlaces("x", USER, null, null, null);
+        var empty = service.searchPlaces("x", USER, null, null, "");
+        var blank = service.searchPlaces("x", USER, null, null, " ");
 
-        assertEquals(1, result.getPlaces().size());
-        assertEquals("gp1", result.getPlaces().get(0).getGooglePlaceId());
-        verify(googlePlacesPort).textSearch(eq("x"), eq(USER), anyInt(), isNull(), isNull());
+        assertEquals(1, omitted.getPlaces().size());
+        assertEquals(1, empty.getPlaces().size());
+        assertEquals(1, blank.getPlaces().size());
+        assertEquals("gp1", omitted.getPlaces().get(0).getGooglePlaceId());
+        assertEquals("gp1", empty.getPlaces().get(0).getGooglePlaceId());
+        assertEquals("gp1", blank.getPlaces().get(0).getGooglePlaceId());
     }
 
     @Test

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import br.voy.domain.entity.BusinessHours;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlacePhoto;
+import br.voy.domain.exception.InvalidPaginationTokenException;
 import br.voy.domain.exception.PlacePageSizeExceededException;
 import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.exception.RecommendedPlacesNotFoundException;
@@ -320,16 +321,11 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("O método GetRecommendedPlaces com paginação deve lidar com token inválido")
     void testGetRecommendedPlacesWithPaginationShouldHandleInvalidToken() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
-
-        var response =
-                placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, "invalid-token");
-
-        assertNotNull(response, "esperado que a response não seja null");
-        assertNotNull(
-                response.getPlaces(), "esperado que comece da primeira página com token inválido");
-        assertEquals(3, response.getPlaces().size(), "esperado que a response tenha 3 lugares");
+        assertThrows(
+                InvalidPaginationTokenException.class,
+                () ->
+                        placeService.getRecommendedPlaces(
+                                -29.35995, -50.84805, null, 3, "invalid-token"));
     }
 
     @Test

@@ -84,7 +84,9 @@ public class PlaceController {
             content = @Content)
     @ApiResponse(
             responseCode = "400",
-            description = "Missing required query params place, latitude or longitude",
+            description =
+                    "Missing required query params place, latitude or longitude, or"
+                            + " error.places.pagination.token.invalid",
             content =
                     @Content(
                             mediaType = "application/json",
@@ -404,8 +406,9 @@ public class PlaceController {
             responseCode = "400",
             description =
                     "DefaultResponse when required latitude/longitude are missing, coordinates have"
-                            + " an invalid format, error.places.recommendation.out.of.range, or"
-                            + " error.places.recommendation.page.size.exceeded",
+                            + " an invalid format, error.places.recommendation.out.of.range,"
+                            + " error.places.recommendation.page.size.exceeded, or"
+                            + " error.places.pagination.token.invalid",
             content =
                     @Content(
                             mediaType = "application/json",

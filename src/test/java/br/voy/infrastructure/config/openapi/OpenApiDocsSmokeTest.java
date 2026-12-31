@@ -124,7 +124,10 @@ class OpenApiDocsSmokeTest {
         assertThat(recommendationsGet.path("responses").path("400").path("description").asText())
                 .containsIgnoringCase("missing")
                 .contains("error.places.recommendation.out.of.range")
-                .contains("error.places.recommendation.page.size.exceeded");
+                .contains("error.places.recommendation.page.size.exceeded")
+                .contains("error.places.pagination.token.invalid");
+        assertThat(searchPost.path("responses").path("400").path("description").asText())
+                .contains("error.places.pagination.token.invalid");
         assertThat(
                         recommendationsGet
                                 .path("responses")

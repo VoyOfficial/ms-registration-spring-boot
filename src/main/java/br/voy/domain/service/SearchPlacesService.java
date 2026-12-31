@@ -3,6 +3,7 @@ package br.voy.domain.service;
 import br.voy.domain.entity.Coordinates;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
+import br.voy.domain.exception.InvalidPaginationTokenException;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.usecase.SearchPlacesUseCase;
@@ -239,15 +240,13 @@ public class SearchPlacesService implements SearchPlacesUseCase {
     }
 
     private PaginationTokenEncoder.PaginationState decodePagination(String nextPageToken) {
-        try {
-            return nextPageToken != null && !nextPageToken.isEmpty()
-                    ? PaginationTokenEncoder.decode(nextPageToken)
-                    : new PaginationTokenEncoder.PaginationState(0, new HashSet<>(), null);
-        } catch (IllegalArgumentException e) {
-            logger.warn(
-                    "SEARCH PLACES SERVICE - Invalid token, treating as first page: {}",
-                    e.getMessage());
+        if (nextPageToken == null || nextPageToken.isBlank()) {
             return new PaginationTokenEncoder.PaginationState(0, new HashSet<>(), null);
+        }
+        try {
+            return PaginationTokenEncoder.decode(nextPageToken);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidPaginationTokenException("malformed");
         }
     }
 
