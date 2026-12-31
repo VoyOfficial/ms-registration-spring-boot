@@ -21,6 +21,7 @@ Seed `V21__seed_default_recommended_places.sql`. V22 só alonga a janela. Testes
 ## Sessions
 
 - [[2026-12-31-issue-96-lean-plan]]
+- [[2026-12-31-issue-96-lean-checks]]
 
 ## Relacionado
 

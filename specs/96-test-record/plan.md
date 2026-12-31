@@ -6,6 +6,7 @@
 > Feedforward: Work Item `ISSUE-96` não existia. Sessão anterior desta issue: não achou. Parent: nenhum. Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`. Grafo `.graphify/GRAPH_REPORT.md` ausente.
 > Marlon pediu execução autônoma: cada decisão aberta lista opções, a recomendação foi adotada e registrada abaixo.
 > Irmãs #80–#99 correm em paralelo. Esta entrega não implementa #84 nem #97.
+> Lean-checks independente em `b596124`: gaps de prova, guard, FK e overlap #84 fechados neste arquivo e em `checks.md`. Sem código de produção nesta conferência.
 
 ## Problem
 
@@ -53,7 +54,7 @@ Verdade desejada: depois do Flyway, `registration.place` não tem `ChIJSpaceAdvC
 
 **Sobreposição com irmãs**
 
-- **#84** (detalhe só no Google): o QA cita que o detalhe de `ChIJSpaceAdvCanelaTest01` falha. Esta issue tira o id da lista. Não altera `GET /v1/places/{placeId}`. Os outros recomendados da V21 continuam 404 no detalhe até a #84.
+- **#84** (detalhe só no Google): o QA cita que o detalhe de `ChIJSpaceAdvCanelaTest01` falha. Esta issue tira o id da lista. Não altera `GET /v1/places/{placeId}`. Os outros recomendados da V21 continuam 404 no detalhe até a #84. Testes de detalhe da #84 que consultam `ChIJSpaceAdvCanelaTest01` no Postgres migrado só valem enquanto essa linha existir. Depois desta limpeza a linha some; a #84 não pode exigir o seed sintético no banco Flyway. Esta issue não edita testes nem serviço da #84.
 - **#97** (`Café da banca`): outro registro, outro endpoint (`POST /v1/places/search`). Sem arquivo em comum obrigatório.
 - **#93 / #90 / #85 / #87 / #86**: mesmo `GET /v1/places/recommendations` e `GetRecommendedPlacesService`. Esta issue não edita esse serviço.
 - **#98**: 11/11 recomendações sem foto; depois desta limpeza restam 10 seeds, ainda sem foto.
@@ -68,13 +69,14 @@ Verdade desejada: depois do Flyway, `registration.place` não tem `ChIJSpaceAdvC
 | `V22__refresh_default_recommended_places.sql` | **Intocado** — só cita o id |
 | Flyway `V47__remove_space_adventure_canela_test_place.sql` (ou próxima livre) | **Criar** — DELETE idempotente + dependentes |
 | `registration.place` | **Dado** — remove a linha do id de teste |
-| `place_source_link`, `place_photos`, `user_saved_places`, `place_curation`, `place_dedup_candidate`, `place_tripadvisor_mapping`, `merged_into_id` | **Dado** — V47 limpa FKs sem `ON DELETE CASCADE` antes do DELETE |
+| `place_source_link`, `place_photos`, `user_saved_places`, `place_curation`, `place_dedup_candidate`, `place_tripadvisor_mapping`, `merged_into_id` | **Dado** — a migration nova limpa FKs sem `ON DELETE CASCADE` antes do DELETE; `place_dedup_candidate` também perde linhas por `place_low_id` / `place_high_id` |
 | `GetRecommendedPlacesService` / `PlaceController` | **Reuso** — sem edição |
 | `GetPlaceDetailsService` | **Intocado** — #84 |
 | `RecommendedPlacesTestData` e seed SQL de teste | **Intocado** — fixture local |
 | `NearbyV2PostgresSupport` | **Reuso** — IT Postgres + Flyway |
-| Teste de migration V47 | **Criar** — Postgres real |
-| Teste de prevenção em `db/migration` | **Criar** — falha se SQL de produção semear id com `Test` |
+| Teste de migration da versão nova | **Criar** — Postgres real, Surefire `*Test` |
+| Teste HTTP de recomendações, nearby e discover | **Criar** — Postgres real + MockMvc |
+| Teste de prevenção em `db/migration` | **Criar** — falha se SQL de produção inserir id com `Test` |
 
 Busca de reuso: não há rotina de limpeza de seed. O padrão local é migration Flyway nova + teste que aplica SQL no Postgres (`V2SchemaMigrationTest`, `PlaceSourceLinkMigrationTest`, `NearbyV2PostgresSupport`). `RefreshDefaultRecommendedPlacesMigrationTest` usa H2 e **não** fecha esta issue.
 
@@ -90,19 +92,21 @@ Só o que a implementação cria ou edita. Esta sessão de plano **não** edita 
 
 - `src/main/resources/db/migration/V47__remove_space_adventure_canela_test_place.sql` (renumerar antes do merge se V47 já existir em `develop`)
 
-SQL previsto, idempotente, Postgres 18:
+SQL previsto, idempotente, Postgres real (o repositório não pina versão 18; `docker-compose` usa `postgres:alpine`):
 
 1. Resolver `id` de `registration.place` onde `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Sem linha: sair.
 2. `UPDATE registration.place SET merged_into_id = NULL WHERE merged_into_id = <id>`.
-3. Apagar filhos sem cascade: `place_source_link`, `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate` (`place_a_id` / `place_b_id`).
+3. Apagar filhos sem cascade: `place_source_link`, `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate` (`place_a_id`, `place_b_id`, `place_low_id`, `place_high_id`).
 4. `DELETE FROM registration.place WHERE id = <id>` (`place_photos` e `user_saved_places` caem por `ON DELETE CASCADE`).
 5. Não inserir substituto. Não atualizar os outros dez seeds. Não editar V21/V22.
+6. O arquivo novo cita o id histórico no `DELETE`/`WHERE`. Isso não é seed.
 
-**testes** (Postgres real + Flyway, `IT_DATASOURCE_*` / `NearbyV2PostgresSupport`; H2 e Mockito sozinhos não fecham)
+**testes** (Postgres real + Flyway, `IT_DATASOURCE_*` / `NearbyV2PostgresSupport`; H2 e Mockito sozinhos não fecham). Classes `*Test` desta issue rodam no Surefire, como `PlaceSourceLinkMigrationTest` e `DiscoverHttpPostgresTest`. Failsafe só pega `*IT`.
 
-- `RemoveSpaceAdventureCanelaTestPlaceMigrationTest` — banco vazio migrado até a versão nova: zero linhas com o id de teste; os dez ids reais da V21 permanecem; segunda aplicação da migration (já no histórico) não falha. Caso extra: inserir filhos (`place_source_link` GOOGLE com o id sintético, como a V27 faz) e conferir que o DELETE não quebra FK.
-- `FlywayMigrationTestPlaceIdGuardTest` (Surefire) — lê `src/main/resources/db/migration/*.sql` e falha se algum arquivo **novo** (versão > 46, ou o arquivo desta issue) contiver `google_place_id` / literal com `Test`. V21 e V22 continuam contendo o id histórico; o guard não exige reescrevê-las.
-- Ajuste pontual se algum IT de Flyway passar a contar 11 seeds da V21: esperar 10 e ausência do id de teste.
+- `RemoveSpaceAdventureCanelaTestPlaceMigrationTest` — `recreateEmpty` + `migrateTo("46")` (ou a versão imediatamente anterior à migration desta issue). Nesse ponto a V27 já criou `place_source_link` GOOGLE do id sintético. Inserir também `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate`, `place_photos`, `user_saved_places` e um `merged_into_id` apontando para o lugar. Migrar até a versão nova: zero linhas com o id de teste; os dez ids reais da V21 permanecem; filhos e `merged_into_id` limpos; o DELETE não quebra FK. Reexecutar o SQL da migration nova (Flyway não reaplica arquivo já no histórico) e conferir que a segunda passagem não falha e o id continua ausente.
+- `RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest` — `recreateAndMigrate` no Postgres Flyway. `GET /v1/places/recommendations`, `GET /v1/places` e `GET /v1/places/discover` em Gramado (`latitude=-29.3746`, `longitude=-50.8764`) não devolvem `ChIJSpaceAdvCanelaTest01`. Snapshot de discover que ainda cite o id interno não recoloca o lugar (`pageFrozen` ignora id ausente).
+- `FlywayMigrationTestPlaceIdGuardTest` (Surefire) — lê `src/main/resources/db/migration/*.sql` e falha se algum arquivo com versão > 46 **inserir** `google_place_id` contendo `Test`. A migration de limpeza pode citar `ChIJSpaceAdvCanelaTest01` no `DELETE`/`WHERE`. V21 e V22 continuam contendo o id histórico; o guard não exige reescrevê-las.
+- Ajuste pontual se algum teste Flyway passar a contar 11 seeds da V21: esperar 10 e ausência do id de teste. Contagens relativas (`before`/`after`) não mudam.
 - `./mvnw clean verify` verde
 
 **docs desta sessão de plano**
@@ -111,6 +115,7 @@ SQL previsto, idempotente, Postgres 18:
 - `specs/96-test-record/checks.md`
 - `docs/obsidian/Work Items/Bugs/ISSUE-96.md`
 - `docs/obsidian/Sessions/2026-12-31-issue-96-lean-plan.md`
+- `docs/obsidian/Sessions/2026-12-31-issue-96-lean-checks.md`
 - `docs/obsidian/CURRENT_WORK.md`
 
 **fora do Landing**
@@ -130,13 +135,13 @@ SQL previsto, idempotente, Postgres 18:
 1. A origem do registro em produção é o seed Flyway `V21` (linha 93), reforçado pela janela da `V22` (linha 24). Não é insert de teste no banco de produção nem insert manual no Render.
 2. V1–V46, inclusive V21 e V22, permanecem byte a byte iguais às de `develop` @ `6fcf079`. A limpeza entra só numa migration nova.
 3. Depois do Flyway até a migration nova, `registration.place` não tem `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Os dez outros ids da V21 continuam presentes.
-4. A migration nova é idempotente e apaga dependentes com FK sem cascade (`place_source_link` da V27 incluso) antes de apagar o lugar.
-5. `GET /v1/places/recommendations` em Gramado (`latitude=-29.3746`, `longitude=-50.8764`) num Postgres migrado até a versão nova não devolve `ChIJSpaceAdvCanelaTest01`.
-6. Nearby/discover no mesmo banco não devolvem esse id. `status = false` sozinho não seria suficiente, porque essas listas não filtram `status`.
+4. A migration nova é idempotente e apaga dependentes com FK sem cascade (`place_source_link` da V27, `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate`, `merged_into_id`) antes de apagar o lugar. A prova migra até a versão anterior, insere esses filhos e só então aplica a migration nova; reexecuta o SQL para a segunda passagem.
+5. `GET /v1/places/recommendations` em Gramado (`latitude=-29.3746`, `longitude=-50.8764`) num Postgres migrado até a versão nova não devolve `ChIJSpaceAdvCanelaTest01`. A prova é HTTP nesse banco, não só SQL.
+6. Nearby (`GET /v1/places`) e discover (`GET /v1/places/discover`) no mesmo banco não devolvem esse id. `status = false` sozinho não seria suficiente, porque essas listas não filtram `status`. Snapshot de discover que cite o id interno ignora lugar ausente.
 7. Fixture de teste em `src/test` pode continuar usando o id sintético. Produção não lê `src/test/resources`.
-8. Migration Flyway com versão maior que 46 não introduz `google_place_id` contendo `Test`.
-9. Esta issue não altera `GET /v1/places/{placeId}` (#84) nem `POST /v1/places/search` (#97).
-10. ITs desta issue rodam contra Postgres 18 migrado pelo Flyway (`IT_DATASOURCE_*`). H2, Mockito ou repositório em memória sozinhos não fecham o critério.
+8. Migration Flyway com versão maior que 46 não insere `google_place_id` contendo `Test`. Citar o id histórico num `DELETE` de limpeza é permitido.
+9. Esta issue não altera `GET /v1/places/{placeId}` (#84) nem `POST /v1/places/search` (#97). Testes de detalhe da #84 que usam `ChIJSpaceAdvCanelaTest01` só valem enquanto a linha existir; esta issue não edita esses testes.
+10. Testes de migration e HTTP desta issue rodam contra Postgres real migrado pelo Flyway (`IT_DATASOURCE_*` / `NearbyV2PostgresSupport`). H2, Mockito ou repositório em memória sozinhos não fecham o critério.
 11. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas.
 12. `./mvnw clean verify` verde com `IT_DATASOURCE_*`.
 
@@ -158,7 +163,7 @@ Marlon pediu plano autônomo. Cada item abaixo foi decidido nesta sessão; a rec
 2. `DELETE` só em `place` e confiar no cascade.
 3. Esconder com `visibility = PENDING_REVIEW`.
 
-**Adotado: B1.** `place_source_link` (V27), `place_curation`, `place_dedup_candidate` e `place_tripadvisor_mapping` não cascateiam. A V27 cria link `GOOGLE` para todo `google_place_id`, inclusive o sintético. B2 quebra FK. B3 é outro filtro, não some o dado de teste.
+**Adotado: B1.** `place_source_link` (V27), `place_curation`, `place_dedup_candidate` e `place_tripadvisor_mapping` não cascateiam. A V27 cria link `GOOGLE` para todo `google_place_id`, inclusive o sintético. `place_low_id` / `place_high_id` não têm FK, mas a limpeza também apaga essas linhas. B2 quebra FK. B3 é outro filtro, não some o dado de teste.
 
 ### C. Prevenção para dado de teste não voltar a produção
 
@@ -166,7 +171,7 @@ Marlon pediu plano autônomo. Cada item abaixo foi decidido nesta sessão; a rec
 2. Filtro em runtime no `GetRecommendedPlacesService` excluindo ids com `Test`.
 3. Guard + filtro em runtime.
 
-**Adotado: C1.** A origem é o seed Flyway. Filtro em runtime mascara o dado e pode esconder id futuro mal nomeado. V21/V22 ficam como histórico aplicado.
+**Adotado: C1.** A origem é o seed Flyway. Filtro em runtime mascara o dado e pode esconder id futuro mal nomeado. V21/V22 ficam como histórico aplicado. O guard falha em `INSERT` novo com `Test`, não na migration que apaga o id histórico.
 
 ### D. Fixtures de teste
 
@@ -206,7 +211,7 @@ Marlon pediu plano autônomo. Cada item abaixo foi decidido nesta sessão; a rec
 2. Esta issue também passa o detalhe a ler a base local.
 3. Esta issue também trata `"Café da banca"`.
 
-**Adotado: H1.** Pedido explícito de overlap. #84 muda `GetPlaceDetailsService`. #97 é outro registro na busca.
+**Adotado: H1.** Pedido explícito de overlap. #84 muda `GetPlaceDetailsService`. #97 é outro registro na busca. Testes de detalhe da #84 que apontam para `ChIJSpaceAdvCanelaTest01` só fazem sentido enquanto a linha do seed existir.
 
 ## Fora de escopo
 
@@ -217,4 +222,4 @@ Marlon pediu plano autônomo. Cada item abaixo foi decidido nesta sessão; a rec
 
 ## Próximo passo
 
-Revisão humana deste plano. Implementação numa janela nova: `/speckit.lean-checks` lê `specs/96-test-record/plan.md` e `checks.md`. Sem pull request nesta sessão.
+Implementar o Landing numa sessão nova. `/speckit.verify` fica para quem não implementou o código. Sem pull request nesta conferência.
