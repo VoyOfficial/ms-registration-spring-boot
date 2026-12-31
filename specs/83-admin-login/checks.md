@@ -17,7 +17,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetEmailIT,AdminBootstrapPasswordResetEmailConflictIT`
 
 - [x] C5: Sem ADMIN ainda, flag ligada cai na criação da #72/#75 (não duplica; senha fraca não cria). Sem `ADMIN_EMAIL` **ou** sem `ADMIN_INITIAL_PASSWORD`, reset não altera nada. As provas desta regra ligam a flag; os ITs atuais com flag default `false` não fecham este critério.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetCreateIT,AdminBootstrapPasswordResetCreateWeakIT,AdminBootstrapPasswordResetMissingEnvIT`
+  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetCreateIT,AdminBootstrapPasswordResetCreateWeakIT,AdminBootstrapPasswordResetMissingEnvIT,AdminBootstrapPasswordResetMissingPasswordIT`
 
 - [x] C6: Logs de conflito, senha fraca e sucesso do reset, no logger de `AdminBootstrap`, não contêm senha, hash nem email.
   - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetIT#resetLogsDoNotContainSecretOrEmail,AdminBootstrapPasswordResetWeakIT,AdminBootstrapPasswordResetEmailConflictIT#conflictLogsDoNotContainEmail`
