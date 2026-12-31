@@ -92,6 +92,8 @@ class OpenApiDocsSmokeTest {
         assertThat(searchParams.toString()).contains("longitude");
         assertThat(searchParams.toString()).contains("nextPageToken");
         assertThat(searchPost.path("requestBody").toString()).contains("SearchPlacesRequest");
+        assertThat(searchPost.path("responses").path("400").path("description").asText())
+                .contains("error.places.pagination.token.invalid");
         assertThat(root.path("components").path("schemas").has("SearchPlacesRequest")).isTrue();
 
         JsonNode schemas = root.path("components").path("schemas");

@@ -160,6 +160,37 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
     }
 
     @Override
+    public NearbyPlaces textSearchWithoutPhotos(
+            String query,
+            Coordinates coordinates,
+            Integer radiusMeters,
+            String placeType,
+            String nextPageToken) {
+
+        logger.info(
+                "GOOGLE PLACES API ADAPTER - STARTING TEXT SEARCH WITHOUT PHOTOS - query: {}, Coordinates: {}, Radius: {}, PlaceType: {}",
+                query,
+                coordinates,
+                radiusMeters,
+                placeType);
+
+        LatLng latLng = new LatLng(coordinates.getLatitude(), coordinates.getLongitude());
+        PlaceType placeTypeEnum = createPlaceTypeEnum(placeType);
+
+        var response =
+                placesApiClient.textSearchQuery(
+                        query, latLng, radiusMeters, placeTypeEnum, nextPageToken);
+
+        var places = mapResultsWithoutPhotos(response.results);
+
+        logger.info(
+                "GOOGLE PLACES API ADAPTER - FINISH TEXT SEARCH WITHOUT PHOTOS - Places: {}",
+                places.size());
+
+        return new NearbyPlaces(places, response.nextPageToken);
+    }
+
+    @Override
     public PlaceDetails getPlaceDetails(String placeId) {
 
         logger.info("GOOGLE PLACES API ADAPTER - GET PLACE DETAILS - Place Id: {}", placeId);

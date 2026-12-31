@@ -84,7 +84,9 @@ public class PlaceController {
             content = @Content)
     @ApiResponse(
             responseCode = "400",
-            description = "Missing required query params place, latitude or longitude",
+            description =
+                    "Missing required query params place, latitude or longitude, or"
+                            + " error.places.pagination.token.invalid",
             content =
                     @Content(
                             mediaType = "application/json",
@@ -133,7 +135,7 @@ public class PlaceController {
                     @RequestParam
                     Double longitude,
             @Parameter(description = "Opaque pagination token", required = false)
-                    @Schema(example = "MzoxNzMzNjg5MjQ1Njc4OmFCY0RlRmdIaUprTG1Obw:dGVzdGNoZWM")
+                    @Schema(example = "eyJ2ZXJzaW9uIjoxLCJvZmZzZXQiOjJ9.dGVzdHNpZw")
                     @RequestParam(required = false, defaultValue = "")
                     String nextPageToken,
             @Parameter(description = "Optional types and ordination filters")

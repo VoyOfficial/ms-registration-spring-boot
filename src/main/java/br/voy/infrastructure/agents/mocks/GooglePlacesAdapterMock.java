@@ -239,4 +239,14 @@ public class GooglePlacesAdapterMock implements GooglePlacesPort {
 
         return new NearbyPlaces(places, placesSearchResponse.nextPageToken);
     }
+
+    @Override
+    public NearbyPlaces textSearchWithoutPhotos(
+            String query,
+            Coordinates coordinates,
+            Integer radiusMeters,
+            String placeType,
+            String nextPageToken) {
+        return textSearch(query, coordinates, radiusMeters, placeType, nextPageToken);
+    }
 }

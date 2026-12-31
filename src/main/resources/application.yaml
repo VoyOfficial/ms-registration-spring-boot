@@ -107,6 +107,8 @@ voy:
       base-url: ${TRIPADVISOR_BASE_URL:https://terra.tripadvisor.com/api}
     discover:
       snapshot-max: ${VOY_PLACES_DISCOVER_SNAPSHOT_MAX:200}
+    search:
+      snapshot-max: ${VOY_PLACES_SEARCH_SNAPSHOT_MAX:200}
     dedup:
       auto-merge: 0.85
       review-min: 0.65
