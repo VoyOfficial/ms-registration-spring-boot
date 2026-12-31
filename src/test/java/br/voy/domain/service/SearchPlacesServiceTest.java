@@ -593,10 +593,110 @@ class SearchPlacesServiceTest {
         assertTrue(idsOf(extraFirst).contains("gp-real"));
         assertTrue(idsOf(extraFirst).stream().noneMatch("gp-ghost"::equals));
         assertEquals(20, extraFirst.getPlaces().size());
+        assertNotNull(extraFirst.getNextTokenPage());
         var secondPage =
                 service.searchPlaces("cafe", USER, null, null, extraFirst.getNextTokenPage());
         assertTrue(idsOf(secondPage).stream().noneMatch("gp-real"::equals));
         assertTrue(idsOf(secondPage).stream().noneMatch("gp-ghost"::equals));
+    }
+
+    @Test
+    @DisplayName("Must keep remaining DB and Google hits on page two after a DB-only first page")
+    void pageTwoKeepsRemainingDbAndGoogleHitAfterDbOnlyFirstPage() {
+        // cenary
+        ReflectionTestUtils.setField(service, "pageSize", 20);
+        List<Place> dbPlaces = new ArrayList<>();
+        for (int index = 0; index < 21; index++) {
+            dbPlaces.add(
+                    place(
+                            "gp-db-" + index,
+                            "Cafe Db " + index,
+                            "cafe",
+                            4.0f,
+                            20,
+                            -29.3700 - (index * 0.0001),
+                            -50.87720));
+        }
+        stubDb("cafe", dbPlaces);
+        Place googleHit = place("gp-google", "Cafe Google", "cafe", 4.2f, 40, -29.36610, -50.87720);
+
+        // action
+        var firstPage = service.searchPlaces("cafe", USER, null, null, null);
+        doReturn(new NearbyPlaces(List.of(googleHit), null))
+                .when(googlePlacesPort)
+                .textSearch(eq("cafe"), any(), anyInt(), isNull(), isNull());
+        assertNotNull(firstPage.getNextTokenPage());
+        var secondPage =
+                service.searchPlaces("cafe", USER, null, null, firstPage.getNextTokenPage());
+
+        // validation
+        assertEquals(20, firstPage.getPlaces().size());
+        assertTrue(idsOf(secondPage).contains("gp-db-20"));
+        assertTrue(idsOf(secondPage).contains("gp-google"));
+    }
+
+    @Test
+    @DisplayName("Must keep Google page one leftovers and next page hits on page two")
+    void pageTwoKeepsGooglePageOneLeftoversAndNextPageHits() {
+        // cenary
+        ReflectionTestUtils.setField(service, "pageSize", 20);
+        List<Place> dbPlaces = new ArrayList<>();
+        for (int index = 0; index < 5; index++) {
+            dbPlaces.add(
+                    place(
+                            "gp-db-" + index,
+                            "Cafe Db " + index,
+                            "cafe",
+                            4.0f,
+                            20,
+                            -29.3680,
+                            -50.87720));
+        }
+        stubDb("cafe", dbPlaces);
+        List<Place> googlePageOne = new ArrayList<>();
+        for (int index = 0; index < 20; index++) {
+            googlePageOne.add(
+                    place(
+                            "gp-g1-" + index,
+                            "Cafe G1 " + index,
+                            "cafe",
+                            4.1f,
+                            30,
+                            -29.3690,
+                            -50.87720));
+        }
+        Place googlePageTwo = place("gp-g2-0", "Cafe G2 0", "cafe", 4.3f, 50, -29.3695, -50.87720);
+        doReturn(new NearbyPlaces(googlePageOne, "g2"))
+                .when(googlePlacesPort)
+                .textSearch(eq("cafe"), any(), anyInt(), isNull(), isNull());
+        doReturn(new NearbyPlaces(List.of(googlePageTwo), null))
+                .when(googlePlacesPort)
+                .textSearch(eq("cafe"), any(), anyInt(), isNull(), eq("g2"));
+
+        // action
+        var firstPage = service.searchPlaces("cafe", USER, null, null, null);
+        assertNotNull(firstPage.getNextTokenPage());
+        List<Place> persisted = new ArrayList<>(dbPlaces);
+        persisted.addAll(googlePageOne);
+        stubDb("cafe", persisted);
+        var secondPage =
+                service.searchPlaces("cafe", USER, null, null, firstPage.getNextTokenPage());
+
+        // validation
+        assertEquals(20, firstPage.getPlaces().size());
+        assertTrue(idsOf(secondPage).contains("gp-g2-0"));
+        assertTrue(
+                idsOf(firstPage).stream().filter(id -> id.startsWith("gp-g1-")).count() < 20
+                        || idsOf(secondPage).stream().anyMatch(id -> id.startsWith("gp-g1-")));
+        for (String leftover : idsOf(googlePageOnePlaces(googlePageOne))) {
+            if (!idsOf(firstPage).contains(leftover)) {
+                assertTrue(idsOf(secondPage).contains(leftover));
+            }
+        }
+    }
+
+    private static NearbyPlaces googlePageOnePlaces(List<Place> places) {
+        return new NearbyPlaces(places, null);
     }
 
     @Test

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -136,10 +137,12 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
                         .andReturn();
         JsonNode firstBody = objectMapper.readTree(first.getResponse().getContentAsString());
         String token = firstBody.path("nextPageToken").asText();
+        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
         JsonNode second = search("cafe", null, token);
         List<String> secondIds = ids(second);
         assertTrue(secondIds.stream().noneMatch("gp-low"::equals));
         assertTrue(ids(firstBody.path("places")).stream().noneMatch("gp-low"::equals));
+        assertTrue(secondIds.contains("gp-extra-19") || secondIds.size() > 0);
     }
 
     @Test
@@ -229,10 +232,134 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
                         .readTree(extraFirstResult.getResponse().getContentAsString())
                         .path("nextPageToken")
                         .asText();
-        if (token != null && !token.isBlank() && !"null".equals(token)) {
-            JsonNode second = search("cafe", null, token);
-            assertTrue(ids(second).stream().noneMatch("gp-real"::equals));
-            assertTrue(ids(second).stream().noneMatch("gp-ghost"::equals));
+        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
+        JsonNode second = search("cafe", null, token);
+        assertTrue(ids(second).stream().noneMatch("gp-real"::equals));
+        assertTrue(ids(second).stream().noneMatch("gp-ghost"::equals));
+    }
+
+    @Test
+    @DisplayName("Must return remaining DB and Google hits on page two after a DB-only first page")
+    void pageTwoKeepsRemainingDbAndGoogleHitAfterDbOnlyFirstPage() throws Exception {
+        // cenary
+        for (int index = 0; index < 21; index++) {
+            insertSearchPlace(
+                    "gp-db-" + index,
+                    "Cafe Db " + index,
+                    4.0f,
+                    20,
+                    LATITUDE + 0.001 + (index * 0.0001),
+                    LONGITUDE,
+                    "PUBLISHED",
+                    null,
+                    false);
+        }
+        Place googleHit =
+                Place.builder()
+                        .googlePlaceId("gp-google")
+                        .name("Cafe Google")
+                        .rating(4.2f)
+                        .userRatingsTotal(40)
+                        .latitude(LATITUDE)
+                        .longitude(LONGITUDE)
+                        .googleTypes("cafe")
+                        .address("Rua")
+                        .build();
+
+        // action
+        MvcResult first =
+                mockMvc.perform(
+                                post("/v1/places/search")
+                                        .param("place", "cafe")
+                                        .param("latitude", String.valueOf(LATITUDE))
+                                        .param("longitude", String.valueOf(LONGITUDE))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        JsonNode firstBody = objectMapper.readTree(first.getResponse().getContentAsString());
+        String token = firstBody.path("nextPageToken").asText();
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(new NearbyPlaces(List.of(googleHit), null));
+        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
+        JsonNode second = search("cafe", null, token);
+
+        // validation
+        assertEquals(20, firstBody.path("places").size());
+        assertTrue(ids(second).contains("gp-google"));
+        assertTrue(ids(second).stream().anyMatch(id -> id.startsWith("gp-db-")));
+    }
+
+    @Test
+    @DisplayName("Must return Google page one leftovers and next page hits on page two")
+    void pageTwoKeepsGooglePageOneLeftoversAndNextPageHits() throws Exception {
+        // cenary
+        for (int index = 0; index < 5; index++) {
+            insertSearchPlace(
+                    "gp-db-" + index,
+                    "Cafe Db " + index,
+                    4.0f,
+                    20,
+                    LATITUDE + 0.002,
+                    LONGITUDE,
+                    "PUBLISHED",
+                    null,
+                    false);
+        }
+        List<Place> googlePageOne = new ArrayList<>();
+        for (int index = 0; index < 20; index++) {
+            googlePageOne.add(
+                    Place.builder()
+                            .googlePlaceId("gp-g1-" + index)
+                            .name("Cafe G1 " + index)
+                            .rating(4.1f)
+                            .userRatingsTotal(30)
+                            .latitude(LATITUDE + 0.003)
+                            .longitude(LONGITUDE)
+                            .googleTypes("cafe")
+                            .address("Rua")
+                            .build());
+        }
+        Place googlePageTwo =
+                Place.builder()
+                        .googlePlaceId("gp-g2-0")
+                        .name("Cafe G2 0")
+                        .rating(4.3f)
+                        .userRatingsTotal(50)
+                        .latitude(LATITUDE + 0.004)
+                        .longitude(LONGITUDE)
+                        .googleTypes("cafe")
+                        .address("Rua")
+                        .build();
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(new NearbyPlaces(googlePageOne, "g2"));
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), eq("g2")))
+                .thenReturn(new NearbyPlaces(List.of(googlePageTwo), null));
+
+        // action
+        MvcResult first =
+                mockMvc.perform(
+                                post("/v1/places/search")
+                                        .param("place", "cafe")
+                                        .param("latitude", String.valueOf(LATITUDE))
+                                        .param("longitude", String.valueOf(LONGITUDE))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        JsonNode firstBody = objectMapper.readTree(first.getResponse().getContentAsString());
+        String token = firstBody.path("nextPageToken").asText();
+        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
+        JsonNode second = search("cafe", null, token);
+
+        // validation
+        assertEquals(20, firstBody.path("places").size());
+        assertTrue(ids(second).contains("gp-g2-0"));
+        for (int index = 0; index < 20; index++) {
+            String leftover = "gp-g1-" + index;
+            if (!ids(firstBody.path("places")).contains(leftover)) {
+                assertTrue(ids(second).contains(leftover));
+            }
         }
     }
 
