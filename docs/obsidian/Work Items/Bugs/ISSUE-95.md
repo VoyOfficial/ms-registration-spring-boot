@@ -1,0 +1,24 @@
+---
+type: workitem
+id: ISSUE-95
+title: Lugar duplicado no discover — nomes em idiomas diferentes no mesmo endereço
+status: in-progress
+date: 2026-12-31
+github: https://github.com/VoyOfficial/ms-registration-spring-boot/issues/95
+tags: [bug, place, dedup, v2]
+---
+
+# ISSUE-95 — Lugar duplicado no discover de Gramado
+
+## Objetivo
+
+Cada lugar físico aparece uma vez nas listas públicas. Nomes em idiomas diferentes no mesmo endereço com número e a ≤ 50 m fundem pela regra genérica de dedup, sem trabalho manual por destino.
+
+## Sessions
+
+- [[2026-12-31-issue-95-lean-plan]]
+
+## Relacionado
+
+- [[ISSUE-67]]
+- [[ISSUE-80]]
