@@ -18,6 +18,7 @@ tags: [bug, place, nearby, ranking]
 
 - [[2026-12-31-issue-82-nearby-ranking-lean-plan]]
 - [[2026-12-31-issue-82-nearby-ranking-lean-checks]]
+- [[2026-12-31-issue-82-nearby-ranking-implement]]
 
 ## Relacionado
 

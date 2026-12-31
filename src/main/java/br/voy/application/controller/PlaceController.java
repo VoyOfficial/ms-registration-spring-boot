@@ -181,7 +181,12 @@ public class PlaceController {
         return ResponseEntity.ok(response);
     }
 
-    @Operation(summary = "Get 20 nearby Places per time")
+    @Operation(
+            summary = "Get 20 nearby Places per time",
+            description =
+                    "Returns up to 20 places inside the radius (default 5 km). When"
+                            + " voy.places.v2.nearby-enabled is true, order follows local"
+                            + " relevance. Invalid nextPageToken stays 400 with DefaultResponse.")
     @ApiResponse(
             responseCode = "200",
             description = "Nearby places page returned",
