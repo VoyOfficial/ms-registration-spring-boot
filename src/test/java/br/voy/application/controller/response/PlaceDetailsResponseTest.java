@@ -3,6 +3,7 @@ package br.voy.application.controller.response;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import br.voy.domain.entity.PlaceDetails;
 import br.voy.domain.entity.PlacePhoto;
@@ -35,5 +36,24 @@ class PlaceDetailsResponseTest {
         assertEquals("photo-ref", response.getPhotos().get(0).getPhotoReference());
         assertNull(response.getPhotos().get(0).getPhotoUrl());
         assertFalse(String.valueOf(response).contains("secret-key"));
+    }
+
+    @Test
+    @DisplayName("Must to map null business hours to an empty list and keep additive id")
+    void mustToMapNullBusinessHoursToEmptyListAndKeepAdditiveId() {
+        PlaceDetails place =
+                PlaceDetails.builder()
+                        .id(3L)
+                        .googlePlaceId("place-1")
+                        .name("Cafe")
+                        .businessHours(null)
+                        .photos(Collections.emptyList())
+                        .build();
+
+        PlaceDetailsResponse response = PlaceDetailsResponse.toPlaceDetailsResponse(place);
+
+        assertEquals(3L, response.getId());
+        assertTrue(response.getBusinessHours().isEmpty());
+        assertTrue(response.getPhotos().isEmpty());
     }
 }

@@ -201,10 +201,12 @@ class OpenApiDocsSmokeTest {
                 .contains("snapshot store is full");
 
         JsonNode detailsGet = paths.path("/v1/places/{placeId}").path("get");
-        assertThat(detailsGet.path("responses").path("204").path("description").asText())
-                .contains("no longer refers to a valid result");
-        assertThat(detailsGet.path("responses").path("422").path("description").asText())
-                .contains("PlaceId is not a valid");
+        assertThat(detailsGet.path("parameters").toString())
+                .contains("Internal place id or Google Place Id");
+        assertThat(detailsGet.path("responses").path("404").path("description").asText())
+                .contains("Place was not found");
+        assertThat(detailsGet.path("responses").has("204")).isFalse();
+        assertThat(detailsGet.path("responses").has("422")).isFalse();
     }
 
     private static String schemaRef(JsonNode responseNode) {
