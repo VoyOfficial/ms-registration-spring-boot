@@ -22,6 +22,7 @@ Rodar `/speckit.tasks` e `/speckit.implement` em `fix/84-place-details` a partir
 - [x] OpenAPI do detalhe
 - [x] `PlaceDetailsHttpPostgresTest` no Postgres migrado
 - [x] Sem migration
+- [x] `PlaceControllerTest` ficou no contrato antigo do mock; o 404 real está em `PlaceDetailsHttpPostgresTest` para o gate de duplicação do push
 
 ## Arquivos
 
