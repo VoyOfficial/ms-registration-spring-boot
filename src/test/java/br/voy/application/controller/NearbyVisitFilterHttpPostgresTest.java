@@ -1,5 +1,6 @@
 package br.voy.application.controller;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -33,6 +34,9 @@ class NearbyVisitFilterHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         insertTyped("Far Cafe", -29.385, -50.882, "cafe", "cafe", "Gramado");
         insertTyped("Hotel Nearby", -29.3780, -50.8750, "lodging", "lodging", "Gramado");
         insertTyped("Gramado", -29.3782, -50.8752, "locality", "locality", "Gramado");
+        insertTyped("Sao Paulo Centro", -29.37815, -50.87515, "cafe", "cafe", "Sao Paulo Centro");
+        insertTyped("Untyped Nearby", -29.37816, -50.87516, null, null, "Gramado");
+        insertTyped("Outside Five Km", -29.430, -50.875, "cafe", "cafe", "Gramado");
 
         MvcResult result =
                 mockMvc.perform(
@@ -46,8 +50,11 @@ class NearbyVisitFilterHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         assertTrue(body.contains("Near Cafe"));
         assertTrue(body.contains("Far Cafe"));
         assertTrue(body.indexOf("Near Cafe") < body.indexOf("Far Cafe"));
-        assertTrue(!body.contains("Hotel Nearby"));
-        assertTrue(!body.contains("\"name\":\"Gramado\""));
+        assertFalse(body.contains("Hotel Nearby"));
+        assertFalse(body.contains("\"name\":\"Gramado\""));
+        assertFalse(body.contains("Sao Paulo Centro"));
+        assertFalse(body.contains("Untyped Nearby"));
+        assertFalse(body.contains("Outside Five Km"));
 
         mockMvc.perform(
                         get("/v1/places")

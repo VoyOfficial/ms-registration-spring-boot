@@ -52,14 +52,24 @@ class LocalPlaceSignalsTest {
                         .origin(PlaceOrigin.OSM)
                         .category("restaurant")
                         .build();
+        Place flagged =
+                Place.builder()
+                        .name("Cafe Flagged")
+                        .origin(PlaceOrigin.OSM)
+                        .category("cafe")
+                        .chain(true)
+                        .build();
 
         var osmResult = calculator.calculate(signals.signals(osm, List.of(), true));
         var chainResult = calculator.calculate(signals.signals(chain, List.of(), true));
+        var flaggedResult = calculator.calculate(signals.signals(flagged, List.of(), true));
 
         assertTrue(osmResult.getSignalsJson().contains("\"hidden\":1"));
         assertTrue(osmResult.getSignalsJson().contains("\"value\":1"));
         assertTrue(chainResult.getSignalsJson().contains("\"hidden\":0"));
         assertTrue(chainResult.getSignalsJson().contains("\"value\":0"));
+        assertTrue(flaggedResult.getSignalsJson().contains("\"hidden\":0"));
+        assertTrue(flaggedResult.getSignalsJson().contains("\"value\":0"));
     }
 
     @Test
