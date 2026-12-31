@@ -1,0 +1,35 @@
+---
+type: workitem
+id: ISSUE-96
+title: Registro de teste em produção Space Adventure Canela
+status: in-progress
+date: 2026-12-31
+github: https://github.com/VoyOfficial/ms-registration-spring-boot/issues/96
+tags: [bug, place, recommendations, flyway]
+---
+
+# ISSUE-96 — Registro de teste em produção: Space Adventure Canela
+
+## Objetivo
+
+Tirar de produção o lugar `ChIJSpaceAdvCanelaTest01` sem editar V21/V22, com migration Flyway nova e prevenção para seed de teste não voltar.
+
+## Origem
+
+Seed `V21__seed_default_recommended_places.sql`. V22 só alonga a janela. Testes usam H2 ou `IT_DATASOURCE_*` local.
+
+## Sessions
+
+- [[2026-12-31-issue-96-lean-plan]]
+
+## Relacionado
+
+- [[ISSUE-50]]
+- [[ISSUE-66]]
+- [[Modules/place]]
+- [[Decisions/011-nearby-listing-bugs]]
+
+## Plano
+
+- `specs/96-test-record/plan.md`
+- `specs/96-test-record/checks.md`
