@@ -19,11 +19,13 @@ Verdade desejada: com a base local já capaz de encher a página para aquela con
 3. `SearchPlacesService` decodifica o token como hoje (offset + ids já mostrados + token Google). Token inválido continua caindo na primeira página — correção é da #86.
 4. Monta o conjunto local:
    - hits de `findPlacesByNameContaining(place)` (reuso);
-   - se o termo (ou um `types` PT já mapeado) resolve para um `google_types` conhecido, une `findNearbyPlacesByCoordinates(lat, lng, 5000)` filtrado por esse tipo (reuso da query nearby, que já carrega a foto principal).
+   - se o **termo da query** `place` resolve para um `google_types` conhecido, une `findNearbyPlacesByCoordinates(lat, lng, 5000)` filtrado por esse tipo (reuso da query nearby, que já filtra publicado / não fundido / não fechado e carrega a foto principal).
+   - o body `types` **só filtra** o conjunto; não dispara a união nearby. `Pizza` + `Restaurantes` continua match por nome filtrado, como hoje.
+   - dedup da união por `googlePlaceId`.
    - aplica o filtro de tipos do body, raio duro de 5 km e a ordenação atual.
-5. Preenche a página a partir do offset. Se a página local tem 20 itens, **não** chama o Google.
-6. Página incompleta: `GooglePlacesPort.textSearchWithoutPhotos` (método novo com default que delega a `textSearch`, no mesmo padrão de `getNearbyPlacesWithoutPhotos`). Dedup por `googlePlaceId`. Hits já gravados voltam pela linha local (`findPlacesByGooglePlaceIds`, já com foto principal). Hits novos persistem com `saveIfAbsent` **sem** bytes de foto.
-7. Depois da ordenação e do corte da página: para cada linha da página atual sem banner, reusa a foto já carregada; se faltar e houver `principalPhoto`, `fetchListPhoto` dentro de `voy.places.search.photo-budget-ms` (default 5000) e grava com `savePlacePhoto`. Estouro de orçamento devolve o lugar sem foto; o download atrasado pode gravar para a próxima busca. Não baixa foto de hit que ficou fora da página.
+5. Preenche a página a partir do offset. Se a página local tem 20 itens, **não** chama o Google (`textSearch` nem `textSearchWithoutPhotos`).
+6. Página incompleta: `GooglePlacesPort.textSearchWithoutPhotos` (método novo com default que delega a `textSearch`, no mesmo padrão de `getNearbyPlacesWithoutPhotos`). O adapter real chama `PlacesApiClient.textSearchQuery` e mapeia com `mapResultsWithoutPhotos` — não usa o client de nearby/fallback. Dedup por `googlePlaceId`. Depois de `saveIfAbsent` (void; `findPlaceByGooglePlaceId` não carrega foto), recarrega os hits Google com `findPlacesByGooglePlaceIds` (já com foto principal e `id`). Hits já gravados reusam a linha e a foto locais. Hits novos persistem **sem** bytes de foto. Mock Mockito de `GooglePlacesPort` **não** executa o default do porto: testes stubam `textSearchWithoutPhotos`.
+7. Depois da ordenação e do corte da página: para cada linha da página atual sem banner, reusa a foto já carregada; se faltar e houver `principalPhoto`, `fetchListPhoto` dentro de `voy.places.search.photo-budget-ms` (default 5000) e grava com `savePlacePhoto` só quando `(place_id, photo_reference)` ainda não existe (`savePlacePhoto` é insert cru; a V42 rejeita duplicata). Estouro de orçamento devolve o lugar sem foto; a busca seguinte pode baixar de novo. Sem executor novo e sem `GoogleFallbackService`. Não baixa foto de hit que ficou fora da página.
 8. Respostas iguais às de hoje: 200 com `NearbyPlacesResponse`; 204 na primeira busca vazia; 200 `{ places: [], nextPageToken: null }` no fim da paginação; 400 de parâmetro; erros Google já mapeados no advice.
 
 ## Impact
@@ -88,13 +90,13 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **domain**
 
-- `service/SearchPlacesService.java` — união nome + tipo no raio; skip Google com página cheia; `textSearchWithoutPhotos`; hidratar ids já gravados; attach de foto só da página atual com orçamento; persistir foto nova
-- `service/PlaceSearchFilterMapper.java` — `queryGoogleTypes(place)` com tokens PT/EN (`restaurante`/`restaurantes`/`restaurant` → `restaurant`; `cafe`/`café`/`cafeteria`/`cafeteira` → `cafe`; `hotel`/`hotéis`/`hoteis` → `lodging`; `bar`/`vida noturna` → `night_club`; `parque`/`lazer` → `park`; `academia`/`esporte` → `gym`; `museu`/`atração`/`atracao`/`entretenimento` → `tourist_attraction`). Termo sem token conhecido continua só no match por nome (`Pizza`, `Hard Rock`)
+- `service/SearchPlacesService.java` — união nome + tipo no raio com dedup; skip Google com página cheia; `textSearchWithoutPhotos`; `saveIfAbsent` e recarga por `findPlacesByGooglePlaceIds`; attach de foto só da página atual com orçamento; persistir foto nova só se a referência ainda não existir
+- `service/PlaceSearchFilterMapper.java` — `queryGoogleTypes(place)` com tokens PT/EN (`restaurante`/`restaurantes`/`restaurant` → `restaurant`; `cafe`/`café`/`cafeteria`/`cafeteira` → `cafe`; `hotel`/`hotéis`/`hoteis` → `lodging`; `bar` → `bar`; `vida noturna` → `night_club`; `parque`/`lazer` → `park`; `academia`/`esporte` → `gym`; `museu` → `museum`; `atração`/`atracao`/`entretenimento` → `tourist_attraction`). O mapa do body (`Restaurantes`, `Cafeteiras`, …) permanece o filtro atual. Termo sem token conhecido continua só no match por nome (`Pizza`, `Hard Rock`)
 - `ports/GooglePlacesPort.java` — default `textSearchWithoutPhotos`
 
 **infrastructure**
 
-- `agents/adapters/GooglePlacesAdapter.java` — `textSearchWithoutPhotos` via `mapResultsWithoutPhotos`
+- `agents/adapters/GooglePlacesAdapter.java` — `textSearchWithoutPhotos` chama `textSearchQuery` e `mapResultsWithoutPhotos` (não `getPlacePhotos`, não o client de nearby/fallback)
 - `agents/mocks/GooglePlacesAdapterMock.java` — mesmo método, sem download
 - `resources/application.yaml` — `voy.places.search.photo-budget-ms`
 
@@ -108,11 +110,11 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **testes** (Postgres real + Flyway, `IT_DATASOURCE_*` / `PostgresItSupport` ou `NearbyV2PostgresSupport`; H2 e Mockito sozinhos não fecham a issue)
 
-- `SearchPlacesServiceTest` — `"restaurante"` com 20 restaurants locais sem o termo no nome não chama Google; página incompleta chama `textSearchWithoutPhotos` e não `textSearch`; `fetchListPhoto` só para linha da página sem banner; foto já presente não dispara download; Pizza/Hard Rock continuam no match por nome
-- `PlaceSearchFilterMapperTest` (ou o teste atual do mapper) — tokens de categoria e termo livre
-- `GooglePlacesAdapterTest` / `GooglePlacesAdapterMockTest` — Text Search sem foto não chama `getPlacePhotos`
-- `SearchPhotoRefetchHttpPostgresTest` — HTTP + Postgres migrado: seed de 20 restaurants em São Paulo (`-23.5614, -46.6559`) com foto em `place_photos` e nome sem `"restaurante"`; `POST ...?place=restaurante&latitude=-23.5614&longitude=-46.6559` devolve 200, 20 itens, `photo` base64; `GooglePlacesPort` mockado não recebe `textSearch` nem `textSearchWithoutPhotos` nem `fetchListPhoto`; a segunda chamada idêntica também não; página local com 5 itens chama só `textSearchWithoutPhotos`; `fetchListPhoto` no máximo para as linhas da página sem foto gravada; foto baixada aparece em `place_photos`; `photo` sem `key=`
-- `SearchPlacesRadiusIntegrationTest` e `SearchPlacesServiceTest` atuais continuam verdes (Pizza dentro/fora de 5 km; skip quando o nome já enche a página)
+- `SearchPlacesServiceTest` — stub de `findNearbyPlacesByCoordinates` nas buscas de categoria; `"restaurante"` com 20 restaurants locais sem o termo no nome não chama `textSearch` nem `textSearchWithoutPhotos`; página incompleta chama `textSearchWithoutPhotos` e não `textSearch`; hit Google já gravado reusa foto local; `fetchListPhoto` só para linha da página sem banner; hit fora da página não dispara download; foto já presente não dispara download; estouro de `voy.places.search.photo-budget-ms` devolve o lugar sem foto e não falha a lista; Pizza/Hard Rock continuam no match por nome; `Pizza` + body `Restaurantes` não une nearby por tipo; testes atuais que stubam/verificam `textSearch` passam a stubar/verificar `textSearchWithoutPhotos`
+- `PlaceSearchFilterMapperTest` (ou o teste atual do mapper) — tokens de categoria (`restaurante`→`restaurant`, `bar`→`bar`, `museu`→`museum`) e termo livre
+- `GooglePlacesAdapterTest` / `GooglePlacesAdapterMockTest` — Text Search sem foto chama `textSearchQuery` e não chama `getPlacePhotos`
+- `SearchPhotoRefetchHttpPostgresTest` — HTTP + Postgres migrado (`IT_DATASOURCE_*` / `PostgresItSupport` ou `NearbyV2PostgresSupport`): seed de 20 restaurants publicados em São Paulo (`-23.5614, -46.6559`) com `google_types` contendo `restaurant`, foto em `place_photos` e nome sem `"restaurante"`; `POST ...?place=restaurante&latitude=-23.5614&longitude=-46.6559` devolve 200, 20 itens, `photo` base64; `GooglePlacesPort` mockado não recebe `textSearch` nem `textSearchWithoutPhotos` nem `fetchListPhoto`; a segunda chamada idêntica também não; página local com 5 itens chama só `textSearchWithoutPhotos`; Google devolve hit já gravado com foto local e `fetchListPhoto` não roda para esse id; Google devolve mais hits do que cabem na página e `fetchListPhoto` só nas linhas da página sem foto gravada; foto baixada aparece em `place_photos`; segunda persistência da mesma referência não quebra a unique da V42; `photo` sem `key=`
+- `SearchPlacesRadiusIntegrationTest` (H2, regressão de raio) e `SearchPlacesServiceTest` atuais continuam verdes depois de atualizar stubs de `textSearch` para `textSearchWithoutPhotos` (Pizza dentro/fora de 5 km; skip quando o nome já enche a página). H2 sozinho não fecha C1, C2, C4 nem C5
 - `PlaceResponseTest` — base64 e omissão de URL com API key
 - `ArchitectureFitnessTest`, `./mvnw clean verify`
 
@@ -130,11 +132,11 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 ## Criteria
 
-1. Com 20 lugares publicados no raio de 5 km cujo `google_types` contém `restaurant`, foto principal já em `place_photos` e nome sem o termo `restaurante`, `POST /v1/places/search?place=restaurante` devolve 200 com 20 itens e **não** chama Text Search nem `fetchListPhoto`.
+1. Com 20 lugares publicados no raio de 5 km cujo `google_types` contém `restaurant`, foto principal já em `place_photos` e nome sem o termo `restaurante`, `POST /v1/places/search?place=restaurante&latitude=-23.5614&longitude=-46.6559` devolve 200 com 20 itens e **não** chama `textSearch`, `textSearchWithoutPhotos` nem `fetchListPhoto`. A união local deduplica por `googlePlaceId`.
 2. A segunda chamada idêntica também não chama Google nem baixa foto; `photo` vem do banco.
-3. Termo livre (`Pizza`, `Hard Rock`) continua no match por nome; 20 hits de nome no raio pulam o Google, como hoje.
-4. Página local incompleta chama `textSearchWithoutPhotos` (não o `textSearch` que baixa foto de cada hit). Hits com `googlePlaceId` já gravado reusam a linha e a foto locais.
-5. Depois da ordenação e da paginação, a busca baixa foto de lista só das linhas da página atual que ainda não têm banner, dentro de `voy.places.search.photo-budget-ms`. Hit fora da página não dispara download. Foto nova é gravada em `place_photos` (único por `(place_id, photo_reference)` da V42).
+3. Termo livre (`Pizza`, `Hard Rock`) continua no match por nome; 20 hits de nome no raio pulam o Google, como hoje. Body `types` só filtra; não une nearby por categoria.
+4. Página local incompleta chama `textSearchWithoutPhotos` (não o `textSearch` que baixa foto de cada hit). Depois de `saveIfAbsent`, os hits Google voltam por `findPlacesByGooglePlaceIds`. Hits com `googlePlaceId` já gravado reusam a linha, o `id` e a foto locais.
+5. Depois da ordenação e da paginação, a busca baixa foto de lista só das linhas da página atual que ainda não têm banner, dentro de `voy.places.search.photo-budget-ms`. Hit fora da página não dispara download. Foto nova é gravada em `place_photos` (único por `(place_id, photo_reference)` da V42); referência já gravada não reinsere. Estouro do orçamento devolve o lugar sem foto e a lista segue 200.
 6. `PlaceResponse.photo` permanece base64 cru, sem API key e sem galeria. Esta issue não troca o campo para URL.
 7. Raio 5 km, `types`, ordenação, page size 20, 204 vazio e 200 de fim de página permanecem. Token e ordem da página 2 não são reescritos aqui (#94).
 8. `/discover`, `/recommendations` e o attach de foto do fallback V2 não mudam (#98). Nearby V1 não muda.
@@ -153,7 +155,7 @@ Marlon pediu execução autônoma. Cada ponto abaixo lista as opções, a recome
 - B. União: match por nome **ou**, quando o termo resolve para um `google_types`, lugares desse tipo no raio de 5 km.
 - C. Tabela nova de cache `(consulta, geo) → place_id` com TTL.
 
-**Adotada: B.** Sem migration, reusa nearby + `google_types`, e a segunda busca de `restaurante` enche a página com o que o Text Search já gravou. C duplicaria o catálogo. A deixa o bug intacto.
+**Adotada: B.** Sem migration, reusa nearby + `google_types`, e a segunda busca de `restaurante` enche a página com o que o Text Search já gravou. A união sai só do termo da query, não do body `types`. Tokens usam o tipo Google real (`bar`→`bar`, `museu`→`museum`). C duplicaria o catálogo. A deixa o bug intacto.
 
 ### D2. Quando pular o Google
 
@@ -214,7 +216,7 @@ Marlon pediu execução autônoma. Cada ponto abaixo lista as opções, a recome
 - B. Orçamento 5000 ms; linha sem foto se o tempo acabar; lugar continua na lista.
 - C. Falhar a busca se alguma foto não baixar.
 
-**Adotada: B.** Igual ao item aceito da #67. C transforma foto em erro de lista.
+**Adotada: B.** Igual ao item aceito da #67. C transforma foto em erro de lista. Sem thread de download atrasado: a próxima busca tenta de novo.
 
 ## Overlap e ordem
 
@@ -235,4 +237,4 @@ Marlon pediu execução autônoma. Cada ponto abaixo lista as opções, a recome
 
 ## Próximo passo
 
-Revisão humana do plano. Implementação numa sessão seguinte com `/speckit.lean-checks` lendo este `plan.md` e `checks.md`. O autor não declara verify.
+Implementar o Landing numa sessão nova, lendo este `plan.md` e `checks.md`. Sem código de produção nesta conferência. O autor não declara verify. Sem pull request.
