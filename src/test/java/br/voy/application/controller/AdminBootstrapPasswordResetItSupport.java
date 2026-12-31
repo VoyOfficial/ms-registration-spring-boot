@@ -20,9 +20,27 @@ final class AdminBootstrapPasswordResetItSupport {
 
     static void clean(JdbcTemplate jdbcTemplate) {
         jdbcTemplate.update("DELETE FROM registration.login_attempt");
+        jdbcTemplate.update("DELETE FROM registration.user_saved_places");
         jdbcTemplate.update("DELETE FROM registration.user_role");
         jdbcTemplate.update("DELETE FROM registration.curator");
         jdbcTemplate.update("DELETE FROM registration.\"user\"");
+    }
+
+    static void lockEmail(JdbcTemplate jdbcTemplate, String email) {
+        jdbcTemplate.update(
+                "INSERT INTO registration.login_attempt "
+                        + "(scope, attempt_key, failure_count, window_started_at, locked_until) "
+                        + "VALUES ('EMAIL', ?, 5, NOW(), NOW() + INTERVAL '15 minutes')",
+                email);
+    }
+
+    static int emailLockCount(JdbcTemplate jdbcTemplate, String email) {
+        Integer count =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.login_attempt WHERE scope = 'EMAIL' AND attempt_key = ?",
+                        Integer.class,
+                        email);
+        return count == null ? 0 : count;
     }
 
     static long seedAdmin(

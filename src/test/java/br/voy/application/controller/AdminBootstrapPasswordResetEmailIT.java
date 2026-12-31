@@ -1,22 +1,17 @@
 package br.voy.application.controller;
 
-// C4 email change
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
-@TestPropertySource(
-        properties = {
-            "voy.security.admin.email=new-admin@voy.test",
-            "voy.security.admin.initial-password=Admin1!pass",
-            "voy.security.admin.password-reset=true"
-        })
+@TestPropertySource(locations = "classpath:admin-reset/email.properties")
 class AdminBootstrapPasswordResetEmailIT extends AdminBootstrapPasswordResetMvcItBase {
 
     private static final String OLD_EMAIL = "old-admin@voy.test";
+
+    private static final String NEW_EMAIL = "new-admin@voy.test";
 
     @BeforeEach
     void seedAdminWithOldEmail() {
@@ -31,13 +26,11 @@ class AdminBootstrapPasswordResetEmailIT extends AdminBootstrapPasswordResetMvcI
     @Test
     void resetUpdatesAdminEmail() throws Exception {
         runBootstrap();
-        assertEquals(
-                "new-admin@voy.test",
-                AdminBootstrapPasswordResetItSupport.adminEmail(jdbcTemplate));
+        assertEquals(NEW_EMAIL, AdminBootstrapPasswordResetItSupport.adminEmail(jdbcTemplate));
         assertEquals(
                 200,
                 login(
-                        "new-admin@voy.test",
+                        NEW_EMAIL,
                         AdminBootstrapPasswordResetItSupport.ENV_PASSWORD,
                         "203.0.113.13"));
         assertEquals(
@@ -46,5 +39,22 @@ class AdminBootstrapPasswordResetEmailIT extends AdminBootstrapPasswordResetMvcI
                         OLD_EMAIL,
                         AdminBootstrapPasswordResetItSupport.ENV_PASSWORD,
                         "203.0.113.13"));
+    }
+
+    @Test
+    void resetClearsOldAndNewEmailLocks() throws Exception {
+        AdminBootstrapPasswordResetItSupport.lockEmail(jdbcTemplate, OLD_EMAIL);
+        AdminBootstrapPasswordResetItSupport.lockEmail(jdbcTemplate, NEW_EMAIL);
+        runBootstrap();
+        assertEquals(
+                0, AdminBootstrapPasswordResetItSupport.emailLockCount(jdbcTemplate, OLD_EMAIL));
+        assertEquals(
+                0, AdminBootstrapPasswordResetItSupport.emailLockCount(jdbcTemplate, NEW_EMAIL));
+        assertEquals(
+                200,
+                login(
+                        NEW_EMAIL,
+                        AdminBootstrapPasswordResetItSupport.ENV_PASSWORD,
+                        "203.0.113.16"));
     }
 }

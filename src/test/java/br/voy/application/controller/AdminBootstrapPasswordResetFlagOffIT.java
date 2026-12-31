@@ -1,25 +1,12 @@
 package br.voy.application.controller;
 
-// C1 flag off
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
-@TestPropertySource(
-        properties = {
-            "voy.security.admin.email=admin-reset@voy.test",
-            "voy.security.admin.initial-password=Admin1!pass",
-            "voy.security.admin.password-reset=false"
-        })
-class AdminBootstrapPasswordResetFlagOffIT extends AdminBootstrapPasswordResetMvcItBase {
-
-    @BeforeEach
-    void seedDivergentAdmin() {
-        seedDefaultAdmin();
-    }
+@TestPropertySource(locations = "classpath:admin-reset/flag-off.properties")
+class AdminBootstrapPasswordResetFlagOffIT extends AdminBootstrapPasswordResetSeededMvcItBase {
 
     @Test
     void flagOffDoesNotRewriteExistingAdminHash() throws Exception {

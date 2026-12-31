@@ -1,27 +1,14 @@
 package br.voy.application.controller;
 
-// C2 reset
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
-@TestPropertySource(
-        properties = {
-            "voy.security.admin.email=admin-reset@voy.test",
-            "voy.security.admin.initial-password=Admin1!pass",
-            "voy.security.admin.password-reset=true"
-        })
-class AdminBootstrapPasswordResetIT extends AdminBootstrapPasswordResetMvcItBase {
-
-    @BeforeEach
-    void seedDivergentAdmin() {
-        seedDefaultAdmin();
-    }
+@TestPropertySource(locations = "classpath:admin-reset/reset.properties")
+class AdminBootstrapPasswordResetIT extends AdminBootstrapPasswordResetSeededMvcItBase {
 
     @Test
     void flagOnRewritesHashAndAdminLoginReturns200() throws Exception {
@@ -64,18 +51,13 @@ class AdminBootstrapPasswordResetIT extends AdminBootstrapPasswordResetMvcItBase
     @Test
     void idempotentResetLeavesLoginAttemptUntouched() throws Exception {
         runBootstrap();
-        jdbcTemplate.update(
-                "INSERT INTO registration.login_attempt "
-                        + "(scope, attempt_key, failure_count, window_started_at, locked_until) "
-                        + "VALUES ('EMAIL', ?, 5, NOW(), NOW() + INTERVAL '15 minutes')",
-                AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL);
+        AdminBootstrapPasswordResetItSupport.lockEmail(
+                jdbcTemplate, AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL);
         runBootstrap();
-        Integer remaining =
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.login_attempt WHERE scope = 'EMAIL' AND attempt_key = ?",
-                        Integer.class,
-                        AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL);
-        assertEquals(1, remaining);
+        assertEquals(
+                1,
+                AdminBootstrapPasswordResetItSupport.emailLockCount(
+                        jdbcTemplate, AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL));
     }
 
     @Test

@@ -32,14 +32,14 @@ With the flag off, bootstrap stays create-only. With the flag on, login with the
 ## Validation
 
 ```bash
-IT_DATASOURCE_URL=jdbc:postgresql://localhost:5432/voy_nearby_v2_it \
+IT_DATASOURCE_URL=jdbc:postgresql://localhost:5432/voy_login_it \
 IT_DATASOURCE_NO_ADMIN_URL=jdbc:postgresql://localhost:5432/voy_login_noadmin \
 IT_DATASOURCE_USERNAME=postgres \
 IT_DATASOURCE_PASSWORD=password \
 ./mvnw clean verify
 ```
 
-BUILD SUCCESS. Surefire 579 tests, 0 failures, 0 errors, 0 skipped. Failsafe 74 tests, 0 failures, 0 errors, 2 skipped.
+BUILD SUCCESS. Surefire 579 tests, 0 failures, 0 errors, 0 skipped. Failsafe 75 tests, 0 failures, 0 errors, 2 skipped.
 
 ## References
 

@@ -1,26 +1,13 @@
 package br.voy.application.controller;
 
-// C5 missing env
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
-@TestPropertySource(
-        properties = {
-            "voy.security.admin.email=",
-            "voy.security.admin.initial-password=",
-            "voy.security.admin.password-reset=true"
-        })
-class AdminBootstrapPasswordResetMissingEnvIT extends AdminBootstrapPasswordResetItBase {
-
-    @BeforeEach
-    void seedAdmin() {
-        seedDefaultAdmin();
-    }
+@TestPropertySource(locations = "classpath:admin-reset/missing-env.properties")
+class AdminBootstrapPasswordResetMissingEnvIT extends AdminBootstrapPasswordResetSeededItBase {
 
     @Test
     void missingEnvDoesNotResetOrCreate() throws Exception {

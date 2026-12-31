@@ -1,19 +1,12 @@
 package br.voy.application.controller;
 
-// C7 rate limit
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
-@TestPropertySource(
-        properties = {
-            "voy.security.admin.email=admin-reset@voy.test",
-            "voy.security.admin.initial-password=Admin1!pass",
-            "voy.security.admin.password-reset=true"
-        })
+@TestPropertySource(locations = "classpath:admin-reset/rate-limit.properties")
 class AdminBootstrapPasswordResetRateLimitIT extends AdminBootstrapPasswordResetMvcItBase {
 
     private static final String CLIENT_IP = "203.0.113.15";
@@ -21,11 +14,8 @@ class AdminBootstrapPasswordResetRateLimitIT extends AdminBootstrapPasswordReset
     @BeforeEach
     void seedLockedAdmin() {
         seedDefaultAdmin();
-        jdbcTemplate.update(
-                "INSERT INTO registration.login_attempt "
-                        + "(scope, attempt_key, failure_count, window_started_at, locked_until) "
-                        + "VALUES ('EMAIL', ?, 5, NOW(), NOW() + INTERVAL '15 minutes')",
-                AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL);
+        AdminBootstrapPasswordResetItSupport.lockEmail(
+                jdbcTemplate, AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL);
         jdbcTemplate.update(
                 "INSERT INTO registration.login_attempt "
                         + "(scope, attempt_key, failure_count, window_started_at, locked_until) "
@@ -41,19 +31,23 @@ class AdminBootstrapPasswordResetRateLimitIT extends AdminBootstrapPasswordReset
                         AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL,
                         AdminBootstrapPasswordResetItSupport.STORED_PASSWORD,
                         CLIENT_IP));
-        runBootstrap();
-        Integer emailLocks =
+        Integer ipFailuresBefore =
                 jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.login_attempt WHERE scope = 'EMAIL' AND attempt_key = ?",
-                        Integer.class,
-                        AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL);
-        Integer ipRows =
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.login_attempt WHERE scope = 'IP' AND attempt_key = ?",
+                        "SELECT failure_count FROM registration.login_attempt WHERE scope = 'IP' AND attempt_key = ?",
                         Integer.class,
                         CLIENT_IP);
-        assertEquals(0, emailLocks);
-        assertEquals(1, ipRows);
+        runBootstrap();
+        assertEquals(
+                0,
+                AdminBootstrapPasswordResetItSupport.emailLockCount(
+                        jdbcTemplate, AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL));
+        Integer ipFailuresAfter =
+                jdbcTemplate.queryForObject(
+                        "SELECT failure_count FROM registration.login_attempt WHERE scope = 'IP' AND attempt_key = ?",
+                        Integer.class,
+                        CLIENT_IP);
+        assertEquals(ipFailuresBefore, ipFailuresAfter);
+        assertEquals(3, ipFailuresAfter);
         assertEquals(
                 200,
                 login(

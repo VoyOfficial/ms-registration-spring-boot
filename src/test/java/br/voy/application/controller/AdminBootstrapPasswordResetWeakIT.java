@@ -1,27 +1,14 @@
 package br.voy.application.controller;
 
-// C3 weak reset
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
-@TestPropertySource(
-        properties = {
-            "voy.security.admin.email=admin-reset@voy.test",
-            "voy.security.admin.initial-password=weak-admin",
-            "voy.security.admin.password-reset=true"
-        })
-class AdminBootstrapPasswordResetWeakIT extends AdminBootstrapPasswordResetMvcItBase {
-
-    @BeforeEach
-    void seedAdmin() {
-        seedDefaultAdmin();
-    }
+@TestPropertySource(locations = "classpath:admin-reset/weak.properties")
+class AdminBootstrapPasswordResetWeakIT extends AdminBootstrapPasswordResetSeededMvcItBase {
 
     @Test
     void weakResetPasswordLeavesStoredCredentials() throws Exception {

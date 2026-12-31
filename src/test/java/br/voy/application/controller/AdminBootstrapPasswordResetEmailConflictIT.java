@@ -1,7 +1,5 @@
 package br.voy.application.controller;
 
-// C4 email conflict
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,12 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
-@TestPropertySource(
-        properties = {
-            "voy.security.admin.email=taken@voy.test",
-            "voy.security.admin.initial-password=Admin1!pass",
-            "voy.security.admin.password-reset=true"
-        })
+@TestPropertySource(locations = "classpath:admin-reset/email-conflict.properties")
 class AdminBootstrapPasswordResetEmailConflictIT extends AdminBootstrapPasswordResetMvcItBase {
 
     private static final String OLD_EMAIL = "old-admin@voy.test";
