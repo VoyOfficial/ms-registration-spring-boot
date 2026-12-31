@@ -3,7 +3,7 @@
 > Formato: `/speckit.lean-plan` (Problem · Flow · Impact · Relations · Surface · Landing · Criteria).
 > Base: issue #88 (QA 31/12/2026 contra produção no Render, `develop` @ `6fcf079`) + decisões L3/L4/L6/L9/L13 da #72 + L10/#73 (API token e JWT em cabeçalhos separados) + #75 (422 de senha fraca só depois do login).
 > Branch: `fix/88-auth-before-validation`. Slug: `specs/88-auth-before-validation/plan.md`.
-> Feedforward: Work Item `ISSUE-88` não existe. Sessão da Issue #88 não existe. Parent: nenhum (`has_parent` falso). Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`. Grafo `.graphify/GRAPH_REPORT.md` ausente.
+> Feedforward: Work Item `ISSUE-88` existe em `docs/obsidian/Work Items/Bugs/ISSUE-88.md`. Sessão de lean-plan: `docs/obsidian/Sessions/2026-12-31-issue-88-lean-plan.md`. Parent: nenhum (`has_parent` falso). Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`. Grafo `.graphify/GRAPH_REPORT.md` ausente.
 > Irmãs #80–#99 correm em paralelo. A #89 (dedup 400 vs 422) edita `ExceptionHandlerAdvice.UNPROCESSABLE_VALIDATION_PATHS`. Este plano **não** edita esse arquivo. Schema: última migration `V46`; esta issue **não** cria `V47`.
 
 ## Problem
@@ -24,7 +24,7 @@ Verdade desejada: nas rotas que já exigem usuário autenticado, falta ou invali
 
 1. Cliente chama uma rota protegida sob `/api/registration`. Com `REQUIRE_API_TOKEN=true`, `ApiAccessTokenFilter` (ordem `HIGHEST_PRECEDENCE + 20`) exige `Authorization: Bearer <API_ACCESS_TOKEN>`. Token de API ausente ou errado continua **401** `error.security.api.access.unauthorized`, sem olhar o JWT do usuário e sem validar o corpo.
 2. `JwtUserAuthenticationFilter` (ordem `+ 30`) lê `X-User-Token`, valida HMAC-SHA256, `exp`, `iss` e `aud`, e só então grava `userId` no `SecurityContext`. Token ruim continua **sem** autenticar; o filtro **não** passa a rejeitar rotas públicas (nearby, search, recommendations usam o usuário só quando o token existe).
-3. Filtro novo `RequireUserAuthenticationFilter` (ordem `+ 40`), só nos paths da decisão B, casa o path **dentro** do context-path `/api/registration` (mesmo `ServletRequestPathUtils` de `ApiAccessTokenFilter`). Sem `userId` autenticado: escreve **401** `StandardError` com `error.auth.unauthenticated` (`Missing or invalid user token`) e **encerra**. Não chama a cadeia. Bean Validation, parse JSON e o controller não rodam.
+3. Filtro novo `RequireUserAuthenticationFilter` (ordem `+ 40`), só nos paths da decisão B, casa o path **dentro** do context-path `/api/registration` (mesmo `ServletRequestPathUtils` de `ApiAccessTokenFilter`, inclusive path percent-encoded). Padrões: `POST /v1/admin/curators`, `POST|GET /v1/curators/places`, `PUT /v1/curators/places/*/tripadvisor-mapping`, `POST /v1/admin/places/dedup/*/resolve`. Sem `userId` autenticado (`CurrentUserPort.getCurrentUserId()` nulo: header ausente, em branco, JWT ruim): escreve **401** `StandardError` com `error.auth.unauthenticated` (`Missing or invalid user token`) e **encerra**. Não chama a cadeia. Bean Validation, parse JSON e o controller não rodam. O 401 usa `MessageSource`, `errors` vazio, `path` = `request.getRequestURI()`, sem `WWW-Authenticate`.
 4. Com `userId` presente, a cadeia segue. `@Valid` no `@RequestBody` devolve o status de validação atual da rota (422 nas três rotas da issue; 400 no dedup até a #89). Corpo válido entra no use case.
 5. O serviço lê o papel no banco (L6): admin em criar curador e no dedup; CURATOR + linha ativa em `registration.curator` na curadoria e no mapping. Sem papel → **403**. Sem `userId` no serviço continua `UnauthenticatedException` (rede de segurança se o filtro não cobrir um caller interno).
 6. Rotas públicas (`POST /v1/auth/login`, `POST /v1/users`, `GET /v1/users/{id}`, places) **não** entram no filtro novo. Login e signup com corpo inválido seguem **422**.
@@ -68,7 +68,7 @@ Erro e status:
 | --- | --- |
 | `JwtUserAuthenticationFilter` | **Reuso** — continua só autenticando; não vira gate global |
 | `ApiAccessTokenFilter` | **Reuso de padrão** — `OncePerRequestFilter`, `StandardError`, `pathWithinApplication`, ordem de filtro |
-| `CurrentUserHelper` / `CurrentUserPort` | **Reuso** — o gate lê o mesmo `userId` do `SecurityContext` |
+| `CurrentUserPort` | **Reuso** — o gate lê o mesmo `userId` do `SecurityContext`. O filtro em `infrastructure` depende da porta de `domain`, não de `CurrentUserHelper` (`application`) |
 | `UnauthenticatedException` + handler 401 | **Reuso** — chave `error.auth.unauthenticated`; o filtro escreve o mesmo contrato |
 | `CreateCuratorService`, `CurationService`, `ListCuratedPlacesService`, `TripadvisorMappingService`, `PlaceDedupResolveService` | **Intocados** — 401/403 de papel permanecem |
 | `AdminCuratorController`, `CuratorPlaceController`, `PlaceDedupAdminController` | **Intocados** — `@Valid` permanece |
@@ -114,7 +114,7 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **infrastructure**
 
-- `config/security/RequireUserAuthenticationFilter.java` — **criar**. Gate só nos paths da decisão B. 401 + `StandardError` + `MessageSource`. Casa path com context-path.
+- `config/security/RequireUserAuthenticationFilter.java` — **criar**. Gate só nos padrões da decisão B. 401 + `StandardError` + `MessageSource`. Casa path com `ServletRequestPathUtils.pathWithinApplication()`. Lê `userId` via `CurrentUserPort`.
 - `config/security/JwtUserAuthenticationConfig.java` — **editar**. Registrar o filtro novo na ordem `Ordered.HIGHEST_PRECEDENCE + 40`, URL `/*`, depois do JWT.
 
 **application / domain**
@@ -127,11 +127,11 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **testes** (Postgres real + Flyway, `PostgresItSupport` / `IT_DATASOURCE_*`; H2, repositório em memória e Mockito sozinhos **não** fecham os critérios)
 
-- `AuthBeforeValidationIT` — **criar**. Flyway até V46. Sem `X-User-Token`, `Authorization` de API quando o perfil exigir, corpo `{}`: 401 nas três rotas da issue, no GET da lista, no mapping e no dedup. Corpo do 401 igual ao 401 com corpo válido e sem login (canonical, sem `timestamp`). JWT expirado / assinatura ruim / `iss` errado + `{}` → 401. JWT válido de admin + `{}` em criar curador → 422. JWT válido de curador + `{}` em curadoria e mapping → 422. JWT válido de admin + `{}` no dedup → 400 (contrato atual; a #89 pode mudar para 422 depois). Login e signup `{}` sem JWT → 422. Com `REQUIRE_API_TOKEN=true`, API token ausente + `{}` numa rota protegida → 401 da API (`Missing or invalid API access token`), não o 401 de usuário.
-- `AuthAcceptance` — **editar**. A linha que espera 422 em `POST /v1/admin/curators` sem token passa a esperar 401. Acrescentar o cenário das três rotas da issue com `{}` sem login → 401, coberto por `LoginAuthIT` e `LoginAuthApiTokenIT`.
+- `AuthBeforeValidationIT` — **criar**. `@SpringBootTest` + `PostgresItSupport` (Postgres real, Flyway até V46, `ddl-auto=none`). Perfil com `voy.security.require-api-token=true` e token de API de teste, como o QA da issue. Sem `X-User-Token`, com `Authorization: Bearer` da API, corpo `{}`: 401 nas três rotas da issue, no GET da lista e no dedup (`unauthenticatedInvalidBodiesReturn401`, `listAndDedupWithoutJwtReturn401`). Corpo do 401 igual ao 401 com corpo válido e sem login (canonical, sem `timestamp`) (`unauthenticated401BodyMatchesValidPayload401`). JWT expirado, assinatura inválida, sem `exp`, `iss` errado, `aud` errado, malformado ou header em branco + `{}` → 401 (`invalidJwtWithInvalidBodyReturns401`). JWT válido de admin + `{}` em criar curador → 422. JWT válido de curador + `{}` em curadoria e mapping → 422. JWT válido de admin + `{}` no dedup → 400 (contrato atual; a #89 pode mudar para 422 depois) (`authenticatedInvalidBodiesKeepValidationStatus`). Login e signup `{}` sem JWT → 422 (`publicLoginAndSignupInvalidBodiesStay422`). API token ausente + `{}` numa rota protegida → 401 da API (`Missing or invalid API access token`), não o 401 de usuário (`missingApiTokenBeatsUserAuthAndValidation`). Papel insuficiente + `{}` continua 422/400; papel insuficiente + corpo válido continua 403 (`wrongRoleInvalidBodyKeepsValidationStatus`). Nearby/search/recommendations sem `X-User-Token` não viram 401 (`publicPlaceReadsStayOpenWithoutUserJwt`).
+- `AuthAcceptance` e `AuthFlowBase` — **editar**. A linha que espera 422 em `POST /v1/admin/curators` sem token passa a esperar 401. Acrescentar `unauthenticatedInvalidProtectedBodiesReturn401`: as três rotas da issue com `{}` sem login → 401, com `@Test` em `AuthFlowBase` para `LoginAuthIT` e `LoginAuthApiTokenIT`.
 - `AdminCuratorControllerTest`, `CuratorPlaceControllerTest`, `PlaceDedupAdminControllerTest` — **editar**. Chamadas que esperam 201/200/403/422 enviam `X-User-Token` de teste (o segredo já está em `src/test/resources/application.yaml`). Chamada sem token, inclusive com corpo inválido, espera 401. `missingTokenReturns401` continua 401.
 - `CuratorPlaceJwtAuthenticationTest`, `TripadvisorMappingIT`, `NearbyV2AdminHttpPostgresTest` — já mandam JWT nos fluxos felizes; o caso sem token já espera 401. Ajustar só se algum 422/403 estiver sem token.
-- `RequireUserAuthenticationFilterTest` — unidade do matcher de path (context-path, paths públicos ignorados, path protegido sem autenticação escreve 401). Não substitui o IT.
+- `RequireUserAuthenticationFilterTest` — unidade do matcher de path (context-path, path percent-encoded, paths públicos ignorados, path protegido sem autenticação escreve 401). Não substitui o IT.
 - `LoginAuthIT`, `LoginAuthApiTokenIT`, `LoginMainConfigIT` continuam verdes.
 - `ArchitectureFitnessTest` continua verde.
 - `./mvnw clean verify` verde com `IT_DATASOURCE_*`.
@@ -150,16 +150,16 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 ## Criteria
 
 1. Sem `X-User-Token`, com corpo `{}`, `POST /v1/admin/curators`, `POST /v1/curators/places` e `PUT /v1/curators/places/{id}/tripadvisor-mapping` respondem **401**, não 422. Com `REQUIRE_API_TOKEN=true`, o `Authorization: Bearer` da API vai junto.
-2. O mesmo 401 vale para JWT expirado, assinatura inválida, sem `exp`, `iss`/`aud` errado ou valor malformado, mesmo com corpo inválido.
+2. O mesmo 401 vale para JWT expirado, assinatura inválida, sem `exp`, `iss`/`aud` errado, valor malformado ou `X-User-Token` em branco, mesmo com corpo inválido.
 3. O 401 sem login e corpo inválido tem status, `message` `Missing or invalid user token` e corpo canônico iguais ao 401 sem login e corpo válido. Sem mapa `errors` de validação.
 4. `GET /v1/curators/places` e `POST /v1/admin/places/dedup/{id}/resolve` sem JWT também respondem **401** antes da validação (dedup com `{}` deixa de ser 400 nesse caso).
-5. Com JWT válido, corpo inválido continua **422** nas três rotas da issue (e no mapping). Dedup com admin e `{}` continua **400** nesta issue.
-6. Com JWT válido e corpo válido, 201/200/403/409 seguem a #72 (admin cria curador; curador ativo cura; usuário comum e curador inativo recebem 403).
+5. Com JWT válido, corpo inválido continua **422** em `POST /v1/admin/curators`, `POST /v1/curators/places` e `PUT /v1/curators/places/{id}/tripadvisor-mapping`. Dedup com admin e `{}` continua **400** nesta issue.
+6. Com JWT válido e corpo válido, 201/200/403/409 seguem a #72 (admin cria curador; curador ativo cura; usuário comum e curador inativo recebem 403). Mapping com curador ativo e corpo válido continua **200**.
 7. `POST /v1/auth/login` e `POST /v1/users` com corpo inválido e sem `X-User-Token` continuam **422**.
 8. Com `REQUIRE_API_TOKEN=true`, API token ausente numa rota protegida continua **401** da API, mesmo com corpo inválido, e a mensagem permanece `Missing or invalid API access token`.
 9. Papel insuficiente com JWT válido e corpo **inválido** continua o status de validação (422/400), não 403. Papel insuficiente com corpo válido continua **403**.
 10. `JwtUserAuthenticationFilter` segue opcional nas rotas públicas. Nearby/search/recommendations sem `X-User-Token` não passam a 401.
-11. ITs desta issue rodam contra Postgres real migrado pelo Flyway (V46). Mockito ou H2 sozinhos não fecham o critério. `./mvnw clean verify` verde com `IT_DATASOURCE_*`.
+11. ITs desta issue (`AuthBeforeValidationIT`) rodam contra Postgres real migrado pelo Flyway (V46) via `PostgresItSupport`. Mockito ou H2 sozinhos não fecham o critério. `./mvnw clean verify` verde com `IT_DATASOURCE_*`.
 12. Nenhuma migration V1–V46 é editada. Esta issue não adiciona `V47`. `ExceptionHandlerAdvice` não é editado.
 13. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas.
 14. Testes `@SpringBootTest` das rotas protegidas que exercitam 201/200/403/422 enviam JWT. `LoginAuthIT`, `LoginAuthApiTokenIT` e `LoginMainConfigIT` continuam verdes.
@@ -242,4 +242,4 @@ Marlon pediu execução autônoma. Cada item lista opções, a recomendação ad
 
 ## Próximo passo
 
-Revisão humana do plano. `/speckit.lean-checks` numa janela nova deriva de novo os checks se o plano mudar. `checks.md` desta sessão já lista C1–C14 para `/speckit.verify` depois da implementação, numa sessão que não escreveu o código.
+Implementar o Landing numa sessão nova. Depois, `/speckit.verify` numa sessão que não escreveu o código. Sem pull request neste passo.
