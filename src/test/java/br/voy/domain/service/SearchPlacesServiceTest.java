@@ -82,10 +82,19 @@ class SearchPlacesServiceTest {
         snapshots.clear();
         retryDelays.clear();
         nextId.set(1);
-        when(placeRepository.findPlaceByGooglePlaceId(anyString()))
+        when(placeRepository.findPlacesByGooglePlaceIds(anyList()))
                 .thenAnswer(
-                        invocation ->
-                                Optional.ofNullable(byGoogleId.get(invocation.getArgument(0))));
+                        invocation -> {
+                            List<String> ids = invocation.getArgument(0);
+                            List<Place> found = new ArrayList<>();
+                            for (String id : ids) {
+                                Place place = byGoogleId.get(id);
+                                if (place != null) {
+                                    found.add(place);
+                                }
+                            }
+                            return found;
+                        });
         when(placeRepository.findPlacesByIds(anyList()))
                 .thenAnswer(
                         invocation -> {
@@ -376,9 +385,20 @@ class SearchPlacesServiceTest {
     }
 
     @Test
-    @DisplayName("Must skip Google when local page fills")
-    void mustNotCallGoogleWhenLocalPageFills() {
-        mustSkipGoogleWhenDbFillsPage();
+    @DisplayName(
+            "Must resolve Google hits in one batch and never load a full gallery per candidate")
+    void mustResolveGoogleHitsInOneBatchWithoutPerCandidateLookup() {
+        stubDb("batch", List.of(place("db1", "Batch DB", "restaurant", 4.0f, 10, -29.37, -50.88)));
+        Place googleHit = place("g1", "Batch Google", "restaurant", 4.1f, 11, -29.371, -50.881);
+        doReturn(new NearbyPlaces(List.of(googleHit), null))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("batch"), any(), anyInt(), isNull(), isNull());
+
+        var result = service.searchPlaces("batch", USER, null, null, null);
+
+        assertEquals(2, result.getPlaces().size());
+        verify(placeRepository, times(1)).findPlacesByGooglePlaceIds(anyList());
+        verify(placeRepository, never()).findPlaceByGooglePlaceId(anyString());
     }
 
     @Test

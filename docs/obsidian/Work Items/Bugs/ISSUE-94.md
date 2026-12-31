@@ -24,6 +24,7 @@ tags: [bug, place, search, pagination]
 - [[2026-12-31-issue-94-search-pagination-order-lean-plan]]
 - [[2026-12-31-issue-94-search-pagination-order-lean-checks]]
 - [[2026-12-31-issue-94-search-pagination-order-implement]]
+- [[2026-12-31-issue-94-search-pagination-order-fix-r1]]
 
 ## Relacionado
 

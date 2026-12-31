@@ -13,6 +13,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.voy.MsRegistrationSpringBootApplication;
@@ -58,6 +59,8 @@ class SearchPlacesPaginationIT {
 
     private static final double LATITUDE = -29.366054;
     private static final double LONGITUDE = -50.877113;
+    private static final String INVALID_TOKEN_MESSAGE =
+            "The pagination token is invalid or expired. Start again without nextPageToken.";
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
@@ -153,7 +156,8 @@ class SearchPlacesPaginationIT {
                                 .param("nextPageToken", "invalido")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_TOKEN_MESSAGE));
         verify(googlePlacesPort, never())
                 .textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any());
     }
@@ -167,12 +171,15 @@ class SearchPlacesPaginationIT {
         String token = first.path("nextPageToken").asText();
         jdbcTemplate.update(
                 "UPDATE registration.search_snapshot SET expires_at = NOW() - INTERVAL '1 minute'");
-        mockMvc.perform(continuation("Snap", token)).andExpect(status().isBadRequest());
+        mockMvc.perform(continuation("Snap", token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_TOKEN_MESSAGE));
 
         JsonNode again = search("Snap", null);
         jdbcTemplate.update("DELETE FROM registration.search_snapshot");
         mockMvc.perform(continuation("Snap", again.path("nextPageToken").asText()))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_TOKEN_MESSAGE));
         verify(googlePlacesPort, never())
                 .textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any());
     }
@@ -183,8 +190,30 @@ class SearchPlacesPaginationIT {
         saveLocal("Bind B", "bind-b", -29.3663, -50.8774);
         saveLocal("Bind C", "bind-c", -29.3665, -50.8776);
         JsonNode first = search("Bind", null);
-        mockMvc.perform(continuation("Other", first.path("nextPageToken").asText()))
-                .andExpect(status().isBadRequest());
+        String token = first.path("nextPageToken").asText();
+        mockMvc.perform(continuation("Other", token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_TOKEN_MESSAGE));
+        mockMvc.perform(continuation("Bind", token, LATITUDE + 0.01, LONGITUDE, "{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_TOKEN_MESSAGE));
+        mockMvc.perform(continuation("Bind", token, LATITUDE, LONGITUDE + 0.01, "{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_TOKEN_MESSAGE));
+        mockMvc.perform(
+                        continuation(
+                                "Bind", token, LATITUDE, LONGITUDE, "{\"types\":[\"Cafeteiras\"]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_TOKEN_MESSAGE));
+        mockMvc.perform(
+                        continuation(
+                                "Bind",
+                                token,
+                                LATITUDE,
+                                LONGITUDE,
+                                "{\"ordination\":\"Mais avaliados\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_TOKEN_MESSAGE));
     }
 
     @Test
@@ -268,13 +297,18 @@ class SearchPlacesPaginationIT {
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder continuation(
             String place, String token) {
+        return continuation(place, token, LATITUDE, LONGITUDE, "{}");
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder continuation(
+            String place, String token, double latitude, double longitude, String body) {
         return post("/v1/places/search")
                 .param("place", place)
-                .param("latitude", String.valueOf(LATITUDE))
-                .param("longitude", String.valueOf(LONGITUDE))
+                .param("latitude", String.valueOf(latitude))
+                .param("longitude", String.valueOf(longitude))
                 .param("nextPageToken", token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{}");
+                .content(body);
     }
 
     private void saveLocal(String name, String googlePlaceId, double latitude, double longitude) {

@@ -104,18 +104,18 @@ public class SearchPlacesService implements SearchPlacesUseCase {
                         placeRepository.findPlacesByNameContaining(placeName),
                         coordinates,
                         googleTypesFilter);
-        List<Place> combined = new ArrayList<>(localPlaces);
-        if (localPlaces.size() < pageSize) {
-            combined.addAll(
-                    collectGooglePlaces(placeName, coordinates, googleTypesFilter, localPlaces));
-        }
-
         List<Place> ranked = new ArrayList<>();
-        for (Place place : combined) {
-            Place resolved = resolvePersisted(place, coordinates);
-            if (resolved.getId() != null) {
-                ranked.add(resolved);
+        for (Place place : localPlaces) {
+            if (place.getId() != null) {
+                ranked.add(normalizePlace(place));
             }
+        }
+        if (localPlaces.size() < pageSize) {
+            ranked.addAll(
+                    resolveGoogleHits(
+                            collectGooglePlaces(
+                                    placeName, coordinates, googleTypesFilter, localPlaces),
+                            coordinates));
         }
         ranked.sort(ordinationComparator);
 
@@ -275,16 +275,31 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         throw new IllegalStateException("Google text search page retry ended without a result");
     }
 
-    private Place resolvePersisted(Place place, Coordinates coordinates) {
-        Place resolved = place;
-        if (place.getGooglePlaceId() != null && !place.getGooglePlaceId().isBlank()) {
-            Optional<Place> stored =
-                    placeRepository.findPlaceByGooglePlaceId(place.getGooglePlaceId());
-            if (stored.isPresent()) {
-                resolved = stored.get();
+    private List<Place> resolveGoogleHits(List<Place> googleHits, Coordinates coordinates) {
+        List<String> googlePlaceIds = new ArrayList<>();
+        for (Place place : googleHits) {
+            if (place.getGooglePlaceId() != null && !place.getGooglePlaceId().isBlank()) {
+                googlePlaceIds.add(place.getGooglePlaceId());
             }
         }
-        return normalizePlace(withDistance(resolved, coordinates));
+        if (googlePlaceIds.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Place> storedByGoogleId = new HashMap<>();
+        for (Place stored : placeRepository.findPlacesByGooglePlaceIds(googlePlaceIds)) {
+            if (stored.getGooglePlaceId() != null && stored.getId() != null) {
+                storedByGoogleId.putIfAbsent(stored.getGooglePlaceId(), stored);
+            }
+        }
+        List<Place> resolved = new ArrayList<>();
+        for (Place hit : googleHits) {
+            Place stored = storedByGoogleId.get(hit.getGooglePlaceId());
+            if (stored == null) {
+                continue;
+            }
+            resolved.add(normalizePlace(withDistance(stored, coordinates)));
+        }
+        return resolved;
     }
 
     private List<Place> slice(List<Place> ranked, int offset) {
