@@ -3,8 +3,9 @@
 > Formato: `/speckit.lean-plan` (Problem · Flow · Impact · Relations · Surface · Landing · Criteria).
 > Base: issue #99 (QA 31/12/2026 contra produção, `develop` @`6fcf079`) + issue fechada #72 e comentários de decisão L3/L4/L13 + decisão da rota de login em 20/12 + README/OpenAPI + código em `AuthController` linha 67.
 > Branch: `fix/99-login-token-contract`. Slug: `specs/99-login-token-contract/`.
-> Feedforward: Work Item `ISSUE-99` não existe. Sessão da #99 não existe. Parent: `ISSUE-72` (login mergeado; Work Item e sessões `2026-12-17-issue-72-login-auth` / `2026-12-20-issue-72-lean-checks`). `.graphify/GRAPH_REPORT.md` ausente. Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`.
+> Feedforward: Work Item `ISSUE-99`. Sessão de lean-plan `2026-12-31-issue-99-login-token-contract-lean-plan`. Parent: `ISSUE-72` (login mergeado; Work Item e sessões `2026-12-17-issue-72-login-auth` / `2026-12-20-issue-72-lean-checks`). `.graphify/GRAPH_REPORT.md` ausente. Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`.
 > Overlap: a #83 (login do admin 401) e a #88 (401 vs 422 nas rotas autenticadas) tocam auth em paralelo. Este plano não implementa #83 nem #88.
+> Lean-checks independentes em 31/12/2026 fecharam a prova pública `GET /v1/users/{id}`, as afirmações que faltavam em C2/C4/C5/C6 e o overlap de arquivos com a #83 e a #88.
 > Marlon pediu execução autônoma: cada decisão aberta lista opções, adota a recomendação e registra em **Decisões acordadas**.
 
 ## Problem
@@ -30,7 +31,7 @@ Verdade desejada: o login continua devolvendo o JWT de 1 hora no corpo `{ "token
 2. Corpo inválido continua **422**. Credencial inválida continua **401** genérico (`error.auth.invalid.credentials`). Estouro do teto da #73 continua **429** + `Retry-After`. Nenhuma dessas respostas emite JWT.
 3. Credencial válida: `LoginService` autentica, zera o contador daquele email e `AccessTokenIssuer` emite o JWT de 1 hora (`userId`, `exp`, `iat`, `iss=voy-ms-registration`, `aud=voy-app`).
 4. `AuthController` responde **200** com `LoginResponse`: `{ "token": "<jwt>" }`. Sem cabeçalho de resposta `X-User-Token`. Sem JWT em `Authorization`.
-5. Nas chamadas seguintes, o cliente envia `X-User-Token: <jwt>` (o filtro também aceita o prefixo `Bearer `). `JwtUserAuthenticationFilter` lê **só** esse cabeçalho de pedido, valida assinatura, `exp`, `iss` e `aud`, e recusa token inválido com **401**.
+5. Nas chamadas seguintes, o cliente envia `X-User-Token: <jwt>` (o filtro também aceita o prefixo `Bearer `). `JwtUserAuthenticationFilter` lê **só** esse cabeçalho de pedido, valida assinatura, `exp`, `iss` e `aud`. Token inválido não autentica; a rota protegida responde **401**. `GET /v1/users/{id}` é público e **não** prova que o filtro aceitou o JWT.
 6. `Authorization: Bearer` continua exclusivo do `API_ACCESS_TOKEN`. Um JWT nesse cabeçalho não autentica o usuário.
 
 ## Impact
@@ -39,7 +40,7 @@ Verdade desejada: o login continua devolvendo o JWT de 1 hora no corpo `{ "token
 
 - README, OpenAPI e `docs/remote-deploy.md` passam a dizer, sem atalho: login **devolve** `{ "token" }`; o JWT **é enviado** depois em `X-User-Token`.
 - OpenAPI do 200 do login descreve o corpo `LoginResponse.token` e deixa explícito que a resposta não traz `X-User-Token`.
-- Testes de aceite em Postgres real travam o contrato: 200 com `token` no corpo; ausência de `X-User-Token` na resposta do login; o valor do corpo, reenviado em `X-User-Token`, autentica.
+- Testes de aceite em Postgres real travam o contrato: 200 com `token` no corpo; ausência de `X-User-Token` na resposta do login; o valor do corpo, reenviado em `X-User-Token`, autentica `POST /v1/curators/places`.
 - `docs/changes/` registra a decisão de contrato (auth / HTTP).
 
 **Não muda**
@@ -53,8 +54,8 @@ Verdade desejada: o login continua devolvendo o JWT de 1 hora no corpo `{ "token
 
 **Overlap com irmãs #80–#99**
 
-- #83: mesmo `POST /v1/auth/login`. Os ITs desta issue usam o admin de bootstrap de teste (`admin@voy.test` / senha de fixture), não as variáveis de produção. Não editar `AdminBootstrap`. Depois que a #83 entrar em `develop`, mergear `develop` nesta branch antes de qualquer PR futuro.
-- #88: rotas autenticadas sem `X-User-Token`. Este plano não muda filtro nem ordem de validação.
+- #83: mesmo `POST /v1/auth/login`. Os ITs desta issue usam o admin de bootstrap de teste (`admin@voy.test` / senha de fixture), não as variáveis de produção. Não editar `AdminBootstrap`, `LoginAttemptPort` nem o reset de senha. A #83 também edita `README.md` e `docs/remote-deploy.md` para o reset; esta issue só acrescenta o contrato em dois passos e não desfaz `ADMIN_PASSWORD_RESET`. A #83 deixa `AuthController` / `LoginResponse` e o 200 do login para a #99. Depois que a #83 entrar em `develop`, mergear `develop` nesta branch antes de qualquer PR futuro.
+- #88: rotas autenticadas sem `X-User-Token`. Este plano não muda filtro, `RequireUserAuthenticationFilter`, `JwtUserAuthenticationConfig` nem a ordem 401/422. A #88 edita `AuthAcceptance` / `AuthFlowBase` (hoje `invalidLoginAndSignupBodiesReturn422` espera 422 em `POST /v1/admin/curators` sem token). Esta issue pode editar esses arquivos só para travar o 200 do login (corpo `token`, ausência de `X-User-Token` na resposta) e não reabre a ordem 401/422.
 - Demais #80–#82 e #84–#98: lugares, jobs, dados. Sem overlap de contrato de login.
 
 ## Relations
@@ -64,7 +65,8 @@ Verdade desejada: o login continua devolvendo o JWT de 1 hora no corpo `{ "token
 | `AuthController` / `LoginResponse` / `LoginUseCase` / `LoginService` / `AccessTokenIssuer` | **Reuso**. Emissão no corpo permanece. OpenAPI do 200 pode ganhar descrição mais clara. |
 | `JwtUserAuthenticationFilter` (`HEADER = X-User-Token`) | **Reuso**. Continua lendo só o cabeçalho de pedido. |
 | `ApiAccessTokenFilter` | **Reuso**. Bearer continua só o token da API. |
-| `AuthAcceptance` / `LoginAuthIT` / `LoginAuthApiTokenIT` / `LoginMainConfigIT` / `AuthControllerTest` | **Editar** — afirmar corpo `token` e ausência de `X-User-Token` na resposta do login; o token do corpo segue válido no pedido seguinte. |
+| `AuthAcceptance` / `LoginAuthIT` / `LoginAuthApiTokenIT` / `LoginRateLimitIT` / `AuthControllerTest` | **Editar** — afirmar corpo `token` e ausência de `X-User-Token` na resposta do login; o token do corpo autentica a curadoria. `AuthAcceptance` é compartilhado com a #88: só o contrato do 200. |
+| `LoginMainConfigIT` | **Reuso** — continua lendo `token` do corpo. Não prova rota autenticada. |
 | `OpenApiDocsSmokeTest` / `OpenApiConfig` | **Editar** — 200 do login com schema `LoginResponse`; descrição distingue emissão (corpo) e uso (cabeçalho de pedido). |
 | `README.md` / `docs/remote-deploy.md` | **Editar** — contrato em dois passos para QA e app. |
 | Flyway | **Nenhuma** migration. |
@@ -85,7 +87,7 @@ Contexto: `/api/registration`.
 | 422 | Corpo inválido | `StandardError` de validação. Sem JWT. |
 | 429 | Email ou IP bloqueado (#73) | `StandardError` + `Retry-After`. Sem JWT. |
 
-**Chamadas autenticadas seguintes** (ex.: `POST /v1/curators/places`, `POST /v1/admin/curators`, `GET /v1/users/{id}`)
+**Chamadas autenticadas seguintes** (ex.: `POST /v1/curators/places`, `POST /v1/admin/curators`, `GET /v1/curators/places`). `GET /v1/users/{id}` continua público e não entra nesta prova.
 
 | Cabeçalho de pedido | Valor |
 | --- | --- |
@@ -119,18 +121,20 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **testes** (Postgres real + Flyway, `PostgresItSupport` / `IT_DATASOURCE_*`; H2, repositório em memória e Mockito sozinhos não fecham o critério de aceite)
 
-- `AuthAcceptance` / `LoginAuthIT` — login 200: JSON `token` não vazio, claims da L4; resposta **sem** cabeçalho `X-User-Token`; o valor de `token` reenviado em `X-User-Token` autentica `GET /v1/users/{id}` ou o fluxo de curadoria já coberto.
-- `LoginAuthApiTokenIT` — o mesmo contrato com `REQUIRE_API_TOKEN=true`: Bearer da API + corpo `token`; pedido seguinte com os dois cabeçalhos.
-- `LoginMainConfigIT` — continua lendo `token` do corpo.
-- `AuthControllerTest` — 200 com `jsonPath("$.token")`; `header().doesNotExist("X-User-Token")`. 401/422/429 sem esse cabeçalho.
-- `OpenApiDocsSmokeTest` — `/v1/auth/login` 200 referencia `LoginResponse`; scheme `userJwt` permanece header de pedido `X-User-Token`; o 200 do login **não** declara cabeçalho de resposta `X-User-Token`.
+- `AuthAcceptance` / `LoginAuthIT` — login 200: JSON `token` não vazio, claims da L4; resposta **sem** cabeçalho `X-User-Token` e **sem** JWT em `Authorization`; o valor de `token` reenviado em `X-User-Token` autentica `POST /v1/curators/places` (201 curador ativo, 403 usuário comum, 401 sem token). 401/422 do login sem campo `token` e sem `X-User-Token` na resposta.
+- `LoginAuthApiTokenIT` — o mesmo contrato com `REQUIRE_API_TOKEN=true`: Bearer da API + corpo `token`; login sem Bearer continua 401 da API; pedido seguinte com os dois cabeçalhos no fluxo de curadoria.
+- `LoginMainConfigIT` — continua lendo `token` do corpo. O GET `/v1/users/{id}` dessa IT **não** fecha o critério 3.
+- `LoginRateLimitIT` — 429 do login sem campo `token` e sem `X-User-Token` na resposta.
+- `AuthControllerTest` — 200 com `jsonPath("$.token")`; `header().doesNotExist("X-User-Token")`; resposta sem JWT em `Authorization`. 401/422/429 sem campo `token` e sem esse cabeçalho. Mockito/H2 sozinhos não fecham o aceite.
+- `OpenApiDocsSmokeTest` — `/v1/auth/login` 200 referencia `LoginResponse` com propriedade `token`; scheme `userJwt` permanece header de pedido `X-User-Token`; o 200 do login **não** declara cabeçalho de resposta `X-User-Token`.
 - ITs já existentes da #72/#73/#75 continuam verdes.
 - `./mvnw clean verify` verde.
 
 **fora do Landing**
 
 - Mudar `AuthController` para emitir o JWT só no cabeçalho de resposta, ou emitir corpo e cabeçalho ao mesmo tempo.
-- Qualquer arquivo da #83 (`AdminBootstrap`, reset de senha) ou da #88 (ordem 401/422).
+- `AdminBootstrap`, reset de senha e demais arquivos exclusivos da #83.
+- `RequireUserAuthenticationFilter`, `JwtUserAuthenticationConfig` e a ordem 401/422 da #88. `AuthAcceptance` / `AuthFlowBase` só mudam para o contrato do 200 do login.
 - Repositório `voy-app-react-native`.
 - Edição de V1–V46; `V47`.
 - Comentário ou javadoc que explique comportamento.
@@ -141,14 +145,14 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 1. `POST /v1/auth/login` com credencial válida responde **200** e o JSON traz `token` com JWT HMAC-SHA256, claims `userId`, `exp`, `iat`, `iss=voy-ms-registration`, `aud=voy-app` e validade de 1 hora.
 2. A resposta 200 do login **não** inclui cabeçalho `X-User-Token` e **não** coloca o JWT em `Authorization`.
-3. O valor de `token` do corpo, enviado no cabeçalho de **pedido** `X-User-Token`, é aceito pelo filtro; chamada autenticada de usuário segue 200/201 conforme a rota.
+3. O valor de `token` do corpo, enviado no cabeçalho de **pedido** `X-User-Token`, é aceito pelo filtro numa rota que exige usuário: `POST /v1/curators/places` segue 201 para curador ativo, 403 para usuário comum e 401 sem token. `GET /v1/users/{id}` não fecha este critério.
 4. Com `REQUIRE_API_TOKEN=true`, o login exige `Authorization: Bearer <API_ACCESS_TOKEN>` e continua devolvendo o JWT só no corpo `token`. O pedido seguinte usa os dois cabeçalhos.
 5. 401, 422 e 429 do login não emitem JWT no corpo nem em `X-User-Token`. 401 de credencial permanece genérico.
 6. OpenAPI do login declara 200 com `LoginResponse.token`. O scheme `userJwt` continua cabeçalho de pedido `X-User-Token`. O 200 do login não declara cabeçalho de resposta `X-User-Token`.
 7. README e `docs/remote-deploy.md` descrevem os dois passos: ler `token` do corpo; enviar `X-User-Token` nas chamadas seguintes. Bearer permanece o token da API.
 8. Nenhuma migration nova. V1–V46 intactas. Schema inalterado.
 9. ITs de aceite contra Postgres real migrado pelo Flyway. `./mvnw clean verify` verde.
-10. Nenhum arquivo da #83 ou da #88 entra neste Landing. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas.
+10. Nenhum arquivo exclusivo da #83 (`AdminBootstrap`, reset) ou da #88 (`RequireUserAuthenticationFilter`, ordem 401/422) entra neste Landing. Arquivos compartilhados (`README.md`, `docs/remote-deploy.md`, `AuthAcceptance`, `AuthFlowBase`) só mudam para o contrato do token. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas.
 
 ## Decisões acordadas
 
@@ -205,4 +209,4 @@ Opções:
 
 ## Próximo passo
 
-`checks.md` desta pasta alimenta `/speckit.verify` depois da implementação. A implementação começa numa sessão que não escreveu este plano. Sem PR neste passo.
+`checks.md` desta pasta alimenta a implementação e, depois, `/speckit.verify`. A implementação começa numa sessão que não escreveu este plano. Sem PR neste passo.
