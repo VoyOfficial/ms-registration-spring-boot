@@ -18,6 +18,7 @@ tags: [bug, place, pagination]
 
 - [[2026-12-31-issue-86-invalid-page-token-lean-plan]]
 - [[2026-12-31-issue-86-invalid-page-token-lean-checks]]
+- [[2026-12-31-issue-86-invalid-page-token-implement]]
 
 ## Modulos
 
