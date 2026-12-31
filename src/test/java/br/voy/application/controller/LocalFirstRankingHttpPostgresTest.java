@@ -72,6 +72,18 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 "cafe",
                 false,
                 "Gramado");
+        insertTyped(
+                "Cadastur Far Cafe",
+                -29.391,
+                -50.891,
+                "CADASTUR",
+                false,
+                false,
+                null,
+                "cafe",
+                "cafe",
+                false,
+                "Gramado");
         long linkedId =
                 insertTyped(
                         "Linked Far Cafe",
@@ -186,6 +198,7 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         assertTrue(indexOf(places, "Curator Far Cafe") < indexOf(places, "Osm Far Cafe"));
         assertTrue(indexOf(places, "Osm Far Cafe") < indexOf(places, "Independent Far Cafe"));
         assertTrue(indexOf(places, "Fsq Far Cafe") < indexOf(places, "Independent Far Cafe"));
+        assertTrue(indexOf(places, "Cadastur Far Cafe") < indexOf(places, "Independent Far Cafe"));
         assertTrue(indexOf(places, "Linked Far Cafe") < indexOf(places, "Independent Far Cafe"));
         assertTrue(indexOf(places, "Independent Far Cafe") < indexOf(places, "McDonald's"));
         assertTrue(indexOf(places, "McDonald's") < indexOf(places, "Fonte do Amor"));
@@ -196,6 +209,8 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         assertFalse(contains(places, "Untyped Row"));
         assertTrue(place(places, "Curator Far Cafe").get("isLocal").asBoolean());
         assertFalse(place(places, "Osm Far Cafe").get("isLocal").asBoolean());
+        assertFalse(place(places, "Fsq Far Cafe").get("isLocal").asBoolean());
+        assertFalse(place(places, "Cadastur Far Cafe").get("isLocal").asBoolean());
         assertFalse(place(places, "Linked Far Cafe").get("isLocal").asBoolean());
         assertTrue(place(places, "Fonte do Amor").get("inObservation").asBoolean());
         assertEquals(

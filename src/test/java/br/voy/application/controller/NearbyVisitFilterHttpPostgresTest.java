@@ -32,6 +32,13 @@ class NearbyVisitFilterHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     void nearbyDropsNonVisitAndKeepsDistanceOrder() throws Exception {
         insertTyped("Near Cafe", -29.3781, -50.8751, "cafe", "cafe", "Gramado");
         insertTyped("Far Cafe", -29.385, -50.882, "cafe", "cafe", "Gramado");
+        insertTyped(
+                "Fsq Nearby Chicken",
+                -29.3783,
+                -50.8753,
+                "Dining and Drinking > Restaurant > Fried Chicken Joint",
+                null,
+                "Gramado");
         insertTyped("Hotel Nearby", -29.3780, -50.8750, "lodging", "lodging", "Gramado");
         insertTyped("Gramado", -29.3782, -50.8752, "locality", "locality", "Gramado");
         insertTyped("Sao Paulo Centro", -29.37815, -50.87515, "cafe", "cafe", "Sao Paulo Centro");
@@ -49,6 +56,7 @@ class NearbyVisitFilterHttpPostgresTest extends NearbyV2HttpPostgresFixture {
 
         assertTrue(body.contains("Near Cafe"));
         assertTrue(body.contains("Far Cafe"));
+        assertTrue(body.contains("Fsq Nearby Chicken"));
         assertTrue(body.indexOf("Near Cafe") < body.indexOf("Far Cafe"));
         assertFalse(body.contains("Hotel Nearby"));
         assertFalse(body.contains("\"name\":\"Gramado\""));
@@ -75,6 +83,7 @@ class NearbyVisitFilterHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         assertTrue(typedBody.contains("Near Cafe"));
         assertFalse(typedBody.contains("Hotel Nearby"));
         assertFalse(typedBody.contains("Untyped Nearby"));
+        assertFalse(typedBody.contains("Fsq Nearby Chicken"));
     }
 
     private void insertTyped(

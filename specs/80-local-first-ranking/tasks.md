@@ -18,7 +18,7 @@
 
 ## Phase 2: Foundational
 
-- [x] T003 Create `src/main/java/br/voy/domain/service/VisitPlacePolicy.java` (non-visit types, untyped rows, city by `place.city` / types; destination name optional)
+- [x] T003 Create `src/main/java/br/voy/domain/service/VisitPlacePolicy.java` (non-visit types, untyped rows, city by `place.city` / types; destination name optional; FSQ breadcrumb counts visit on any segment, lodging wins)
 - [x] T004 [P] Create `src/main/java/br/voy/domain/service/ChainPlaceDetector.java` (`PlaceNameNormalizer`, whole-word `bk`, compact `mcdonalds` / `dominos` / `bobs`)
 - [x] T005 [P] Create `src/main/java/br/voy/domain/service/OwnBaseProvenance.java` (origin or `place_source_link` OSM/FSQ_OS/CADASTUR/CURATOR; request view only)
 - [x] T006 Add request-only `ownBase` on `src/main/java/br/voy/domain/entity/Place.java` if the comparator needs a ranking flag that is not persisted
@@ -29,7 +29,7 @@
 
 **Independent Test**: `VisitPlacePolicyTest`, `LocalFirstRankingHttpPostgresTest`, `NearbyVisitFilterHttpPostgresTest`
 
-- [x] T007 [P] [US1] Write `src/test/java/br/voy/domain/service/VisitPlacePolicyTest.java`
+- [x] T007 [P] [US1] Write `src/test/java/br/voy/domain/service/VisitPlacePolicyTest.java` including FSQ breadcrumbs such as `Dining and Drinking > Restaurant > Fried Chicken Joint`
 - [x] T008 [US1] Apply `VisitPlacePolicy` in `DiscoverPlacesService`, `GoogleFallbackService`, and `GetNearbyPlacesService` before `normalizePlace`
 
 ## Phase 4: US2 Chain name detection (P1)
@@ -69,7 +69,7 @@
 **Independent Test**: `NearbyVisitFilterHttpPostgresTest`, `NearbyV2V1HttpPostgresTest`
 
 - [x] T018 [US5] Keep the distance comparator in `GetNearbyPlacesService`; only add `VisitPlacePolicy`
-- [x] T019 [US5] Write `src/test/java/br/voy/application/controller/NearbyVisitFilterHttpPostgresTest.java`
+- [x] T019 [US5] Write `src/test/java/br/voy/application/controller/NearbyVisitFilterHttpPostgresTest.java` and keep an FSQ breadcrumb restaurant on the default nearby list
 
 ## Phase 8: US6 Fixtures, docs, verify (P2)
 

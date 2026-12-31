@@ -26,6 +26,9 @@ class VisitPlacePolicyTest {
         assertTrue(policy.isExcluded(place("Hotel Osm", "hotel", null, null)));
         assertFalse(policy.isExcluded(place("Cafe", "cafe", null, null)));
         assertFalse(policy.isExcluded(place("Bar", null, "bar", null)));
+        assertFalse(policy.isExcluded(place("Museu", "museum", "museum", null)));
+        assertFalse(policy.isExcluded(place("Mirante", "viewpoint", "viewpoint", null)));
+        assertFalse(policy.isExcluded(place("Parque", "theme_park", "theme_park", null)));
         assertFalse(policy.isExcluded(place("Misto", "lodging", "restaurant,lodging", null)));
         assertFalse(policy.isExcluded(place("Lanche", "fast_food", null, null)));
         assertFalse(policy.isExcluded(place("Pub", "pub", null, null)));

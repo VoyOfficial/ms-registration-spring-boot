@@ -85,5 +85,23 @@ class LocalPlaceSignalsTest {
 
         assertTrue(signals.inObservation(attraction, List.of()));
         assertFalse(signals.inObservation(attraction.toBuilder().local(true).build(), List.of()));
+        assertTrue(
+                signals.inObservation(
+                        attraction.toBuilder().category("museum").googleTypes("museum").build(),
+                        List.of()));
+        assertTrue(
+                signals.inObservation(
+                        attraction.toBuilder()
+                                .category("viewpoint")
+                                .googleTypes("viewpoint")
+                                .build(),
+                        List.of()));
+        assertTrue(
+                signals.inObservation(
+                        attraction.toBuilder()
+                                .category("theme_park")
+                                .googleTypes("theme_park")
+                                .build(),
+                        List.of()));
     }
 }
