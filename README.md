@@ -102,8 +102,9 @@ docker-compose up -d
 | VOY_SIGNUP_RATE_LIMIT_IP_MAX_ATTEMPTS | Tentativas de cadastro por IP (201 e 409) na janela. Default `10`. 422 não conta. |
 | VOY_SIGNUP_RATE_LIMIT_WINDOW | Janela das tentativas de cadastro. Default `15m`. |
 | VOY_SIGNUP_RATE_LIMIT_LOCKOUT | Duração do bloqueio de cadastro. Default `15m`. Estouro responde 429 com `Retry-After`. |
-| ADMIN_EMAIL          | Email do admin criado no bootstrap da subida. Sem esta variável e `ADMIN_INITIAL_PASSWORD`, o bootstrap não cria admin. |
-| ADMIN_INITIAL_PASSWORD | Senha inicial do admin do bootstrap. Gravada só como hash bcrypt. Sem ela e `ADMIN_EMAIL`, nada é criado. Precisa atender à política de senha forte; se falhar, o admin não é criado e um aviso é registrado sem o valor. |
+| ADMIN_EMAIL          | Email do admin criado no bootstrap da subida. Sem esta variável ou sem `ADMIN_INITIAL_PASSWORD`, o bootstrap não cria admin e o reset não altera nada. |
+| ADMIN_INITIAL_PASSWORD | Senha inicial do admin do bootstrap. Gravada só como hash bcrypt. Sem ela ou sem `ADMIN_EMAIL`, nada é criado. Precisa atender à política de senha forte; se falhar, o admin não é criado e um aviso é registrado sem o valor. Com o admin já existente, esta variável sozinha não reescreve o hash. |
+| ADMIN_PASSWORD_RESET | Default `false`. `true` autoriza o reset da credencial do admin já existente na subida, usando `ADMIN_EMAIL` e `ADMIN_INITIAL_PASSWORD`. Depois do login 200, volte para `false` e reinicie. |
 | VOY_JOBS_ENABLED     | Liga o agendamento Spring `@Scheduled` dos 8 jobs em lote. Default `false`. Ligar só em produção.        |
 | VOY_JOBS_OPEN_DATA_SYNC_CRON | Cron do `OpenDataSyncJob`. Default `0 0 3 * * *`.                                          |
 | VOY_JOBS_CADASTUR_SYNC_CRON | Cron do `CadasturSyncJob`. Default `0 30 3 * * *`.                                           |
@@ -131,6 +132,15 @@ O IP do cliente vem de `CF-Connecting-IP` quando o valor é um literal IPv4 ou I
 - pelo menos 1 caractere especial
 
 A API responde 422 e informa qual regra falhou. O login não reaplica a regra, para contas já existentes.
+
+## Trocar a senha do admin em produção
+
+1. Defina `ADMIN_EMAIL` e `ADMIN_INITIAL_PASSWORD` com os valores novos. A senha precisa atender à política acima.
+2. Ligue `ADMIN_PASSWORD_RESET=true` e reinicie o serviço.
+3. Entre com `POST /api/registration/v1/auth/login` usando esse email e essa senha.
+4. Desligue `ADMIN_PASSWORD_RESET` e reinicie de novo.
+
+Sem a flag, o bootstrap só cria o admin na primeira subida e não atualiza hash nem email. O reset não grava senha em migration e não registra email, senha ou hash no log.
 
 ## 📝Fazendo requisições - Insomnia
 

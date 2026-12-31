@@ -2,6 +2,8 @@ package br.voy.infrastructure.repository.relational;
 
 import br.voy.domain.entity.RoleName;
 import br.voy.domain.repository.RoleRepository;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -47,5 +49,20 @@ public class RelationalRoleRepository implements RoleRepository {
                         Long.class,
                         role.name());
         return count == null ? 0L : count;
+    }
+
+    @Override
+    public Optional<Long> findSingleUserId(RoleName role) {
+        List<Long> ids =
+                jdbcTemplate.query(
+                        "SELECT ur.user_id FROM registration.user_role ur "
+                                + "JOIN registration.role r ON r.id = ur.role_id "
+                                + "WHERE r.name = ?",
+                        (rows, index) -> rows.getLong(1),
+                        role.name());
+        if (ids.size() != 1) {
+            return Optional.empty();
+        }
+        return Optional.of(ids.get(0));
     }
 }

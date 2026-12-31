@@ -5,6 +5,8 @@ import br.voy.domain.entity.User;
 import br.voy.domain.ports.PasswordHasher;
 import br.voy.domain.repository.RoleRepository;
 import br.voy.domain.repository.UserRepository;
+import br.voy.domain.usecase.ResetAdminCredentialsResult;
+import br.voy.domain.usecase.ResetAdminCredentialsUseCase;
 import br.voy.domain.utils.EmailNormalizer;
 import br.voy.domain.utils.PasswordPolicy;
 import org.slf4j.Logger;
@@ -27,11 +29,16 @@ public class AdminBootstrap implements ApplicationRunner {
 
     @Autowired private PasswordHasher passwordHasher;
 
+    @Autowired private ResetAdminCredentialsUseCase resetAdminCredentialsUseCase;
+
     @Value("${voy.security.admin.email:}")
     private String email;
 
     @Value("${voy.security.admin.initial-password:}")
     private String initialPassword;
+
+    @Value("${voy.security.admin.password-reset:false}")
+    private boolean passwordReset;
 
     @Override
     @Transactional
@@ -41,6 +48,14 @@ public class AdminBootstrap implements ApplicationRunner {
                 || initialPassword == null
                 || initialPassword.isBlank()) {
             return;
+        }
+        if (passwordReset) {
+            ResetAdminCredentialsResult result =
+                    resetAdminCredentialsUseCase.reset(email, initialPassword);
+            logReset(result);
+            if (result != ResetAdminCredentialsResult.NO_ADMIN) {
+                return;
+            }
         }
         String normalized = EmailNormalizer.normalize(email);
         if (userRepository.findByEmail(normalized).isPresent()) {
@@ -62,5 +77,20 @@ public class AdminBootstrap implements ApplicationRunner {
                                 .passwordHash(passwordHasher.hash(initialPassword))
                                 .build());
         roleRepository.assign(saved.getId(), RoleName.ADMIN);
+    }
+
+    private void logReset(ResetAdminCredentialsResult result) {
+        if (result == ResetAdminCredentialsResult.WEAK_PASSWORD) {
+            logger.warn(
+                    "ADMIN BOOTSTRAP - RESET SKIPPED - ADMIN_INITIAL_PASSWORD does not meet the password policy");
+            return;
+        }
+        if (result == ResetAdminCredentialsResult.EMAIL_CONFLICT) {
+            logger.warn("ADMIN BOOTSTRAP - RESET SKIPPED - email already registered");
+            return;
+        }
+        if (result == ResetAdminCredentialsResult.RESET) {
+            logger.info("ADMIN BOOTSTRAP - RESET");
+        }
     }
 }

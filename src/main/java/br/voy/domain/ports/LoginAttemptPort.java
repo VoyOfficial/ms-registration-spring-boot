@@ -9,4 +9,6 @@ public interface LoginAttemptPort {
     void recordLoginFailure(String email, String clientIp);
 
     void resetEmail(String email);
+
+    void clearEmailLock(String email);
 }

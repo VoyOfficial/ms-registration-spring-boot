@@ -153,6 +153,7 @@ voy:
     admin:
       email: ${ADMIN_EMAIL:}
       initial-password: ${ADMIN_INITIAL_PASSWORD:}
+      password-reset: ${ADMIN_PASSWORD_RESET:false}
     login-rate-limit:
       enabled: ${VOY_LOGIN_RATE_LIMIT_ENABLED:true}
       email-max-failures: ${VOY_LOGIN_RATE_LIMIT_EMAIL_MAX_FAILURES:5}

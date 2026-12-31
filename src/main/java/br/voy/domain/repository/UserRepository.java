@@ -12,4 +12,8 @@ public interface UserRepository {
     Optional<User> findByCpf(String cpf);
 
     Optional<User> findByEmail(String email);
+
+    void updateEmail(Long userId, String email);
+
+    void updatePasswordHash(Long userId, String passwordHash);
 }
