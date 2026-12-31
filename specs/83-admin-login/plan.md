@@ -3,7 +3,8 @@
 > Formato: `/speckit.lean-plan` (Problem · Flow · Impact · Relations · Surface · Landing · Criteria).
 > Base: issue #83 (QA 31/12/2026 contra produção no Render, `develop` @`6fcf079`) + decisões da #72 (L6, L9, L11, L12, L13, criação do admin) + #73 (A–G) + #75 (política de senha no bootstrap).
 > Branch: `fix/83-admin-login`. Slug: `specs/83-admin-login/plan.md`.
-> Feedforward: Work Item `ISSUE-83` **não existe**. Sessão Obsidian da #83 **não existe**. Parent: `ISSUE-72` (login mergeado). Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`.
+> Feedforward: Work Item `ISSUE-83` e a sessão de lean-plan existem. Parent: `ISSUE-72` (login mergeado). Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`.
+> Lean-checks independentes em 31/12/2026 fecharam gaps de lockout (#73), isolamento das ITs e Criteria.
 > Irmãs #80–#99 da mesma QA correm em paralelo. Esta branch fica no escopo da #83. Overlap principal: **#99** (contrato do token no login). Também tocam login/admin: #88 (422 antes de 401 nas rotas protegidas) e #89 (dedup). Esta issue **não** altera o contrato HTTP do login nem a ordem 401/422.
 > Constituição / rejeições anteriores: sem coluna `is_admin`, sem tabela `admin`, sem curador por signup público ou seed, sem CPF/OTP/login social.
 
@@ -27,8 +28,8 @@ Verdade desejada: o operador consegue realinhar a credencial do único admin com
    - Se `ADMIN_INITIAL_PASSWORD` falha em `PasswordPolicy`: **não** altera hash nem email; loga aviso sem o valor; o hash antigo permanece.
    - Se `ADMIN_EMAIL` normalizado já pertence a **outro** usuário: **não** altera hash nem email; loga aviso sem email e sem senha.
    - Caso contrário, numa transação: grava o email normalizado no admin (cobre troca de `ADMIN_EMAIL`) e grava o novo hash bcrypt de `ADMIN_INITIAL_PASSWORD`. Se o hash atual já confere com a senha configurada **e** o email já é o configurado, não regrava (reset idempotente; spin-down do Render com a flag ainda ligada não troca o salt a cada cold start).
-   - Zera o contador de login **só do email** antigo e do email novo (`LoginAttemptPort.resetEmail`), para o 401 da QA não deixar o admin em 429. O contador de IP da #73 **não** zera (decisão E da #73).
-   - Log de sucesso sem email, sem senha e sem hash.
+   - Depois de gravar a credencial, apaga o lockout e o contador **EMAIL** do email antigo e do email novo. `LoginAttemptPort.resetEmail` **não** serve: o SQL atual só apaga linha com `locked_until` nulo ou já vencido, e `LoginRateLimitIT#resetEmailDoesNotClearActiveLock` exige que um lock vigente permaneça. O reset do admin usa um método novo na mesma porta, que apaga a linha EMAIL mesmo com lock ativo, para o 401 da QA não deixar o admin em 429. O contador de IP da #73 **não** zera (decisão E da #73). Reset idempotente (email e senha já conferem) **não** mexe em `login_attempt`.
+   - Log de sucesso, conflito e senha fraca no logger de `AdminBootstrap`, padrão `ADMIN BOOTSTRAP - ...`, sem email, sem senha e sem hash. O use case devolve o resultado; o runner registra. Assim o IT reusa `AdminBootstrapItSupport.captureBootstrapLogs`.
 6. Operador desliga `ADMIN_PASSWORD_RESET` e reinicia de novo, para o próximo boot voltar ao modo só-criação.
 7. Cliente chama `POST /api/registration/v1/auth/login` com o email e a senha agora alinhados. Abaixo do teto da #73, credencial válida → **200** com o corpo que o login já devolve hoje. Credencial ainda divergente → **401** genérico (L9). Esta issue **não** decide se o JWT sai no corpo ou em `X-User-Token` (**#99**).
 
@@ -39,7 +40,7 @@ Erro e status do login permanecem os da #72/#73: 401 genérico, 422 de corpo inv
 **Muda**
 
 - Existe um reset explícito da credencial do admin já existente, disparado por `ADMIN_PASSWORD_RESET=true` na subida.
-- O reset pode atualizar email e hash do único ADMIN, aplica `PasswordPolicy`, e limpa o lockout de email da #73 daquele admin.
+- O reset pode atualizar email e hash do único ADMIN, aplica `PasswordPolicy`, e apaga o lockout EMAIL vigente daquele admin (método novo; `resetEmail` da #73 permanece intacto).
 - README e `docs/remote-deploy.md` passam a dizer como trocar a senha (e o email) do admin em produção.
 - `render.yaml` declara `JWT_HMAC_SECRET`, `ADMIN_EMAIL`, `ADMIN_INITIAL_PASSWORD` e `ADMIN_PASSWORD_RESET` com `sync: false` (nomes só; nenhum valor).
 
@@ -47,6 +48,7 @@ Erro e status do login permanecem os da #72/#73: 401 genérico, 422 de corpo inv
 
 - Criação inicial do admin, idempotência sem a flag, skip sem variáveis, recusa de senha fraca quando ainda não há admin (#72/#75).
 - `POST /v1/auth/login`: 200/401/422/429, bcrypt 12, dummy hash, 401 genérico, papéis lidos do banco, JWT 1 h. O formato da resposta 200 fica como está; a #99 é dona desse contrato.
+- Semântica de `LoginAttemptPort.resetEmail` e o teste `resetEmailDoesNotClearActiveLock`. Login bem-sucedido continua chamando só `resetEmail`.
 - `POST /v1/users`, `POST /v1/admin/curators`, tetos da #73, política de senha da #75 no login (login continua aceitando hash legado).
 - Schema: nenhuma migration. V1–V46 intactas. Sem `is_admin`, sem tabela `admin`.
 - Refresh, logout, invalidação de JWT já emitido (L5: token de 1 h; um JWT antigo vale até expirar).
@@ -69,14 +71,15 @@ Erro e status do login permanecem os da #72/#73: 401 genérico, 422 de corpo inv
 | `EmailNormalizer` | **Reuso** |
 | `UserRepository` / `RelationalUserRepository` | **Editar** — atualizar email e `password_hash` do admin já persistido. `saveUser` hoje monta `UserModel` e serve para insert; um update parcial apagaria colunas. Não reusar `saveUser` para o reset |
 | `RoleRepository` / `RelationalRoleRepository` | **Editar** — localizar o `user_id` do único ADMIN |
-| `LoginAttemptPort.resetEmail` | **Reuso** — limpar lockout de email após reset bem-sucedido |
+| `LoginAttemptPort.resetEmail` | **Intocado** — login bem-sucedido; **não** apaga lock EMAIL vigente |
+| `LoginAttemptPort` + `JdbcLoginAttemptAdapter` | **Editar** — método novo que apaga a linha EMAIL do admin (antigo e novo), inclusive com `locked_until` no futuro. Sem migration: a tabela V46 já existe |
 | `LoginService` / `AuthController` / `LoginResponse` | **Intocado** — contrato do login é da #99 |
-| `ResetAdminCredentialsUseCase` + `ResetAdminCredentialsService` | **Criar** no domain — regra de reset (política, conflito de email, hash, limpeza do contador). O bootstrap só orquestra env e chama o use case |
+| `ResetAdminCredentialsUseCase` + `ResetAdminCredentialsService` | **Criar** no domain — regra de reset (política, conflito de email, hash, limpeza do lock EMAIL). Devolve o resultado; não loga email, senha nem hash. O bootstrap orquestra env, chama o use case e registra `ADMIN BOOTSTRAP - ...` |
 | `AdminBootstrap` lendo `@Value` | **Reuso de padrão** — mesmo estilo das propriedades atuais |
 | Flyway | **Nenhuma** migration. V1–V46 intactas |
 | Endpoint HTTP de reset, CLI, `is_admin`, tabela `admin` | **Não criar** |
 
-Busca de reuso: não há `updatePassword`, `password-reset` nem leitura de `ADMIN_PASSWORD_RESET`. O único escritor de hash do admin é o bootstrap na criação. `LoginAttemptPort.resetEmail` já existe e zera só o email.
+Busca de reuso: não há `updatePassword`, `password-reset` nem leitura de `ADMIN_PASSWORD_RESET`. O único escritor de hash do admin é o bootstrap na criação. `LoginAttemptPort.resetEmail` já existe, zera só o email e **não** remove lock vigente (`JdbcLoginAttemptAdapter` + `LoginRateLimitIT#resetEmailDoesNotClearActiveLock`).
 
 ## Surface
 
@@ -97,7 +100,7 @@ Reset (só env, na subida):
 
 | Variável | Efeito |
 | --- | --- |
-| `ADMIN_EMAIL` | Email alvo do admin. Sem ela e sem a senha, bootstrap não cria e reset não altera. |
+| `ADMIN_EMAIL` | Email alvo do admin. Sem email **ou** sem senha, bootstrap não cria e reset não altera. |
 | `ADMIN_INITIAL_PASSWORD` | Senha que o reset grava como hash. Precisa atender à política da #75. |
 | `ADMIN_PASSWORD_RESET` | Default `false`. `true` autoriza o reset do ADMIN já existente. |
 
@@ -122,8 +125,8 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **domain**
 
-- `usecase/ResetAdminCredentialsUseCase.java` — `reset(String email, String rawPassword)`
-- `service/ResetAdminCredentialsService.java` — localiza o ADMIN, aplica `PasswordPolicy`, recusa conflito de email, atualiza credencial, chama `resetEmail`
+- `usecase/ResetAdminCredentialsUseCase.java` — `reset(String email, String rawPassword)` devolve o resultado (fraca, conflito, reset, idempotente)
+- `service/ResetAdminCredentialsService.java` — localiza o ADMIN, aplica `PasswordPolicy`, recusa conflito de email, atualiza credencial, apaga o lock EMAIL antigo e novo só quando a credencial muda
 - `repository/UserRepository.java` — `updateEmail` e `updatePasswordHash` (nomes fecham na implementação; o contrato não devolve senha)
 - `repository/RoleRepository.java` — localizar o usuário ADMIN
 
@@ -133,9 +136,12 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **infrastructure**
 
-- `config/security/AdminBootstrap.java` — lê a flag; criação inalterada quando a flag está desligada; com a flag, chama o use case
+- `config/security/AdminBootstrap.java` — lê a flag; criação inalterada quando a flag está desligada; com a flag, chama o use case e loga o resultado sem email, senha ou hash
 - `repository/relational/RelationalUserRepository.java` — updates pontuais de email e hash
 - `repository/relational/RelationalRoleRepository.java` — `user_id` do ADMIN
+- `repository/jpa/UserJpaRepository.java` — só se o update pontual passar por JPA
+- `ports/LoginAttemptPort.java` — método novo de limpeza do lock EMAIL; `resetEmail` intacto
+- `repository/relational/JdbcLoginAttemptAdapter.java` — DELETE da linha EMAIL mesmo com lock vigente
 - `resources/application.yaml` — `voy.security.admin.password-reset`
 
 **docs / deploy**
@@ -147,19 +153,28 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **testes** (Postgres real + Flyway, `PostgresItSupport` / `IT_DATASOURCE_*`; H2, repositório em memória e Mockito sozinhos **não** fecham a issue)
 
-- `AdminBootstrapPasswordResetIT` — admin já existe com hash de outra senha; flag desligada → login com `ADMIN_INITIAL_PASSWORD` continua 401 e o hash não muda; flag ligada → hash novo bcrypt 12, login 200; segundo `run` com a flag ainda ligada não troca o hash se a senha já confere; logs sem a senha e sem o email
-- `AdminBootstrapPasswordResetWeakIT` — flag ligada e senha fraca: hash antigo permanece, aviso sem o valor, login com a senha antiga ainda 200
-- `AdminBootstrapPasswordResetEmailIT` — `ADMIN_EMAIL` novo, flag ligada: o ADMIN passa a autenticar no email novo; email antigo deixa de autenticar; se o email novo já é de outro usuário, nada muda
-- `AdminBootstrapPasswordResetRateLimitIT` — email do admin bloqueado (contador EMAIL da #73); reset bem-sucedido zera esse email; login em seguida não leva 429 por esse email. Contador de IP intacto
+Isolamento obrigatório: `LoginAuthIT`, `LoginAuthApiTokenIT`, `AdminBootstrapIT` e `LoginRateLimitIT` compartilham `mainUrl()` e o admin `admin@voy.test` com a senha já usada por essas ITs. IT que reescreve hash ou email do admin **não** usa `mainUrl()`. Usa `noAdminUrl()`, semeia o admin, e no `@AfterEach` apaga usuário, papéis e `login_attempt` que criou. `AdminBootstrapMissingEnvIT` e `AdminBootstrapWeakPasswordIT` exigem zero usuário nesse banco. Cada classe `@SpringBootTest` fixa `voy.security.admin.password-reset` (`true` ou `false`), `ADMIN_EMAIL` e `ADMIN_INITIAL_PASSWORD`; esses valores não mudam no meio da classe. ITs de login usam `@AutoConfigureMockMvc`.
+
+- `AdminBootstrapPasswordResetFlagOffIT` — `noAdminUrl`, flag `false`, admin semeado com hash de outra senha: `run` não altera o hash; login com a senha da env → 401; login com a senha antiga → 200
+- `AdminBootstrapPasswordResetIT` — `noAdminUrl`, flag `true`: hash novo bcrypt 12, login 200, senha antiga 401; segundo `run` com a flag ainda ligada não troca o hash se a senha já confere e não mexe em `login_attempt`; logs de `AdminBootstrap` sem senha, hash ou email; continua um único ADMIN
+- `AdminBootstrapPasswordResetWeakIT` — `noAdminUrl`, flag ligada e senha fraca: hash e email antigos permanecem, aviso sem o valor, login com a senha antiga ainda 200
+- `AdminBootstrapPasswordResetEmailIT` — `noAdminUrl`, flag ligada, `ADMIN_EMAIL` novo: o ADMIN autentica no email novo; email antigo → 401
+- `AdminBootstrapPasswordResetEmailConflictIT` — `noAdminUrl`, flag ligada, `ADMIN_EMAIL` já pertencente a outro usuário: hash e emails ficam como estavam; log de conflito sem email
+- `AdminBootstrapPasswordResetCreateIT` — `noAdminUrl`, flag ligada, sem ADMIN, senha forte: cria um admin e o segundo `run` não duplica
+- `AdminBootstrapPasswordResetCreateWeakIT` — `noAdminUrl`, flag ligada, sem ADMIN, senha fraca: não cria
+- `AdminBootstrapPasswordResetMissingEnvIT` — `noAdminUrl`, flag ligada, email ou senha em branco: não cria e não altera
+- `AdminBootstrapPasswordResetRateLimitIT` — `noAdminUrl`, flag ligada, admin com lock EMAIL vigente (5 falhas): reset bem-sucedido apaga essa linha; login em seguida não leva 429 por esse email. Lock de IP ainda vigente continua 429. Contador de IP abaixo do teto permanece
 - `AdminBootstrapIT`, `AdminBootstrapMissingEnvIT`, `AdminBootstrapWeakPasswordIT`, `AdminBootstrapExistingAdminWeakPasswordIT` — continuam verdes com a flag default `false`
-- `ResetAdminCredentialsServiceTest` — unidade com repositórios e portas mockados: senha fraca não chama update; conflito de email não chama update; sucesso atualiza e reseta o email. Não substitui o IT
+- `ResetAdminCredentialsServiceTest` — unidade com repositórios e portas mockados: senha fraca não chama update; conflito de email não chama update; sucesso atualiza e chama o método novo de limpeza do lock EMAIL (não `resetEmail`). Não substitui o IT
+- `LoginRateLimitIT#resetEmailDoesNotClearActiveLock` continua verde
 - `LoginAuthIT` / `LoginAuthApiTokenIT` / `LoginMainConfigIT` — continuam verdes; o 200 do login permanece o de `develop`
 - `ArchitectureFitnessTest` continua verde
-- `./mvnw clean verify` verde
+- `./mvnw clean verify` verde com `IT_DATASOURCE_*`
 
 **fora do Landing**
 
 - `AuthController`, `LoginResponse`, OpenAPI do login, README/docs que a #99 for dona do contrato do token
+- Semântica de `LoginAttemptPort.resetEmail` (continua sem apagar lock EMAIL vigente)
 - Ordem 401/422 das rotas de admin (#88) e o 400 do dedup (#89)
 - Qualquer migration V1–V46 e qualquer `V47` (esta issue não precisa de schema)
 - Endpoint HTTP de reset, CLI, refresh, logout, revogação de JWT
@@ -172,17 +187,17 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 ## Criteria
 
 1. Com admin já existente e `ADMIN_PASSWORD_RESET` ausente ou `false`, mudar `ADMIN_INITIAL_PASSWORD` e reiniciar **não** altera o hash. Login com a senha nova continua **401** genérico; login com a senha antiga continua **200**.
-2. Com admin já existente, hash divergente, senha nova forte e `ADMIN_PASSWORD_RESET=true`, a subida grava bcrypt custo 12. `POST /v1/auth/login` com `ADMIN_EMAIL` + `ADMIN_INITIAL_PASSWORD` passa a **200**. A senha antiga passa a **401**.
+2. Com admin já existente, hash divergente, senha nova forte e `ADMIN_PASSWORD_RESET=true`, a subida grava bcrypt custo 12. `POST /v1/auth/login` com `ADMIN_EMAIL` + `ADMIN_INITIAL_PASSWORD` passa a **200**. A senha antiga passa a **401**. Segundo `run` com a flag ainda ligada e credencial já alinhada **não** regrava o hash.
 3. Reset com `ADMIN_INITIAL_PASSWORD` fraca **não** altera hash nem email, loga aviso sem o valor, e o login com a senha antiga permanece **200**.
 4. Reset com `ADMIN_EMAIL` diferente atualiza o email do único ADMIN. Login no email novo com a senha configurada → **200**. Login no email antigo → **401**. Se o email novo já pertence a outro usuário, hash e emails ficam como estavam.
-5. Sem ADMIN ainda, flag ligada cai na criação da #72/#75 (não duplica; senha fraca não cria). Sem `ADMIN_EMAIL` ou sem `ADMIN_INITIAL_PASSWORD`, reset não altera nada.
-6. Logs de skip, conflito, senha fraca e sucesso do reset não contêm senha, hash nem email.
-7. Reset bem-sucedido chama `resetEmail` no email antigo e no novo. Admin que estava em lockout de email consegue login após o reset, salvo lockout de IP ainda vigente.
+5. Sem ADMIN ainda, flag ligada cai na criação da #72/#75 (não duplica; senha fraca não cria). Sem `ADMIN_EMAIL` **ou** sem `ADMIN_INITIAL_PASSWORD`, reset não altera nada. As provas desta regra ligam a flag; os ITs atuais com flag default `false` não fecham este critério.
+6. Logs de conflito, senha fraca e sucesso do reset, no logger de `AdminBootstrap`, não contêm senha, hash nem email.
+7. Reset que grava credencial apaga a linha EMAIL do email antigo e do novo, inclusive lock vigente. Admin que estava em lockout de email consegue login após o reset, salvo lockout de IP ainda vigente. `resetEmail` da #73 continua sem apagar lock ativo. Reset idempotente não mexe em `login_attempt`.
 8. Default da flag é `false`. `AdminBootstrapIT`, `AdminBootstrapMissingEnvIT`, `AdminBootstrapWeakPasswordIT` e `AdminBootstrapExistingAdminWeakPasswordIT` continuam verdes.
 9. README e `docs/remote-deploy.md` documentam o reset em produção. A tabela de env do README permanece contínua e inclui `ADMIN_PASSWORD_RESET`. `render.yaml` lista as env de admin/JWT/reset com `sync: false` e sem valor.
 10. Nenhuma migration V1–V46 é editada. Esta issue não adiciona migration. Código, yaml e docs não trazem senha nem hash reais.
 11. `AuthController`, `LoginResponse` e o contrato 200 do login **não** mudam nesta branch (overlap #99).
-12. ITs da issue contra Postgres real + Flyway. Mockito ou H2 sozinhos não fecham o critério. `./mvnw clean verify` verde.
+12. ITs da issue contra Postgres real + Flyway. Mockito ou H2 sozinhos não fecham o critério. ITs que alteram o admin usam `noAdminUrl` e limpam o que criaram; o admin compartilhado de `mainUrl` permanece o das ITs de login. `./mvnw clean verify` verde.
 13. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas.
 14. Continua um único ADMIN, papel em `registration.role` / `registration.user_role`. Sem `is_admin`, sem tabela `admin`.
 
@@ -224,11 +239,12 @@ Marlon pediu execução autônoma. Cada item lista opções, a recomendação e 
 
 ### E. Lockout da #73 depois do reset
 
-1. Reset bem-sucedido zera só o contador de email do admin (antigo e novo). IP permanece.
+1. Reset que grava credencial apaga a linha EMAIL do admin (antigo e novo), inclusive lock vigente. IP permanece. `resetEmail` da #73 fica como está.
 2. Não mexer em `login_attempt`. O operador espera o lockout de 15 minutos.
 3. Zerar email e IP.
+4. Reusar `LoginAttemptPort.resetEmail`.
 
-**Recomendação: 1.** A QA já tomou 401; cinco falhas no email do admin viram 429 e escondem o fix. A decisão E da #73 proíbe zerar IP no sucesso de login; o reset segue a mesma regra.
+**Recomendação: 1.** A QA já tomou 401; cinco falhas no email do admin viram 429 e escondem o fix. `resetEmail` não apaga lock vigente (`RESET_EMAIL` exige `locked_until` nulo ou vencido; `LoginRateLimitIT#resetEmailDoesNotClearActiveLock`). A decisão E da #73 proíbe zerar IP no sucesso de login; o reset segue a mesma regra.
 
 ### F. Schema
 
@@ -272,7 +288,7 @@ Marlon pediu execução autônoma. Cada item lista opções, a recomendação e 
 
 ## Decisões acordadas
 
-Adotadas em 31/12/2026 para execução autônoma. Criteria 1–14 assumem estes valores.
+Adotadas em 31/12/2026 para execução autônoma. Criteria 1–14 assumem estes valores. Lean-checks no mesmo dia corrigiu E: `resetEmail` não destrava lock vigente.
 
 ### A. Mecanismo de reset
 
@@ -292,7 +308,7 @@ Com a flag ligada, o reset atualiza o email do ADMIN para `ADMIN_EMAIL` normaliz
 
 ### E. Lockout da #73 depois do reset
 
-Reset bem-sucedido zera só o contador EMAIL do admin (email antigo e novo). Contador de IP permanece.
+Reset que grava credencial apaga a linha EMAIL do admin (email antigo e novo), inclusive lock vigente, por método novo em `LoginAttemptPort`. `resetEmail` permanece o da #73. Contador de IP permanece. Reset idempotente não mexe em `login_attempt`.
 
 ### F. Schema
 
@@ -325,4 +341,4 @@ Declarar `JWT_HMAC_SECRET`, `ADMIN_EMAIL`, `ADMIN_INITIAL_PASSWORD` e `ADMIN_PAS
 
 ## Próximo passo
 
-Revisão humana do plano. `specs/83-admin-login/checks.md` já deriva C1–C14 para `/speckit.verify`. Implementação numa sessão seguinte, em janela nova. Sem PR nesta sessão.
+Implementar o Landing numa sessão nova. `specs/83-admin-login/checks.md` deriva C1–C14. Sem PR nesta sessão.
