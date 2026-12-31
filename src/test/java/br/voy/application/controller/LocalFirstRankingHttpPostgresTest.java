@@ -37,6 +37,18 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     void discoverRanksOwnBaseAndFiltersVisitTypes() throws Exception {
         jdbcTemplate.update("DELETE FROM registration.tourist_hotspot");
         insertTyped(
+                "Curator Far Cafe",
+                -29.388,
+                -50.888,
+                "CURATOR",
+                true,
+                false,
+                null,
+                "cafe",
+                "cafe",
+                false,
+                "Gramado");
+        insertTyped(
                 "Osm Far Cafe",
                 -29.390,
                 -50.890,
@@ -49,13 +61,41 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 false,
                 "Gramado");
         insertTyped(
-                "Google Near Cafe",
-                -29.3781,
-                -50.8751,
+                "Fsq Far Cafe",
+                -29.389,
+                -50.889,
+                "FSQ_OS",
+                false,
+                false,
+                null,
+                "cafe",
+                "cafe",
+                false,
+                "Gramado");
+        long linkedId =
+                insertTyped(
+                        "Linked Far Cafe",
+                        -29.387,
+                        -50.887,
+                        "GOOGLE",
+                        false,
+                        false,
+                        null,
+                        "cafe",
+                        "cafe",
+                        false,
+                        "Gramado");
+        jdbcTemplate.update(
+                "INSERT INTO registration.place_source_link (place_id, source, external_id) VALUES (?, 'OSM', 'osm-linked-far')",
+                linkedId);
+        insertTyped(
+                "Independent Far Cafe",
+                -29.382,
+                -50.879,
                 "GOOGLE",
                 false,
                 false,
-                0.8,
+                null,
                 "cafe",
                 "cafe",
                 false,
@@ -70,6 +110,18 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 null,
                 "restaurant",
                 "restaurant",
+                false,
+                "Gramado");
+        insertTyped(
+                "Fonte do Amor",
+                -29.37805,
+                -50.87505,
+                "GOOGLE",
+                false,
+                false,
+                null,
+                "tourist_attraction",
+                "tourist_attraction",
                 false,
                 "Gramado");
         insertTyped(
@@ -97,15 +149,27 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 false,
                 "Gramado");
         insertTyped(
-                "Fonte do Amor",
-                -29.3785,
-                -50.8755,
+                "Sao Paulo Centro",
+                -29.37835,
+                -50.87535,
                 "GOOGLE",
                 false,
                 false,
                 null,
-                "tourist_attraction",
-                "tourist_attraction",
+                "cafe",
+                "cafe",
+                false,
+                "Sao Paulo Centro");
+        insertTyped(
+                "Untyped Row",
+                -29.37836,
+                -50.87536,
+                "GOOGLE",
+                false,
+                false,
+                null,
+                null,
+                null,
                 false,
                 "Gramado");
 
@@ -118,14 +182,21 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         .andExpect(status().isOk())
                         .andReturn();
         JsonNode places = mapper.readTree(result.getResponse().getContentAsString()).get("places");
-        String body = result.getResponse().getContentAsString();
 
-        assertTrue(indexOf(places, "Osm Far Cafe") < indexOf(places, "Google Near Cafe"));
-        assertTrue(indexOf(places, "Google Near Cafe") < indexOf(places, "McDonald's"));
+        assertTrue(indexOf(places, "Curator Far Cafe") < indexOf(places, "Osm Far Cafe"));
+        assertTrue(indexOf(places, "Osm Far Cafe") < indexOf(places, "Independent Far Cafe"));
+        assertTrue(indexOf(places, "Fsq Far Cafe") < indexOf(places, "Independent Far Cafe"));
+        assertTrue(indexOf(places, "Linked Far Cafe") < indexOf(places, "Independent Far Cafe"));
+        assertTrue(indexOf(places, "Independent Far Cafe") < indexOf(places, "McDonald's"));
         assertTrue(indexOf(places, "McDonald's") < indexOf(places, "Fonte do Amor"));
-        assertFalse(body.contains("Hotel Centro"));
-        assertFalse(body.contains("\"name\":\"Gramado\""));
+        assertTrue(indexOf(places, "Independent Far Cafe") < indexOf(places, "Fonte do Amor"));
+        assertFalse(contains(places, "Hotel Centro"));
+        assertFalse(contains(places, "Gramado"));
+        assertFalse(contains(places, "Sao Paulo Centro"));
+        assertFalse(contains(places, "Untyped Row"));
+        assertTrue(place(places, "Curator Far Cafe").get("isLocal").asBoolean());
         assertFalse(place(places, "Osm Far Cafe").get("isLocal").asBoolean());
+        assertFalse(place(places, "Linked Far Cafe").get("isLocal").asBoolean());
         assertTrue(place(places, "Fonte do Amor").get("inObservation").asBoolean());
         assertEquals(
                 Boolean.FALSE,
@@ -135,13 +206,18 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         assertEquals(
                 "GOOGLE",
                 jdbcTemplate.queryForObject(
-                        "SELECT origin FROM registration.place WHERE name = 'Google Near Cafe'",
+                        "SELECT origin FROM registration.place WHERE name = 'Linked Far Cafe'",
                         String.class));
         localScoreRecomputeJob.run();
         assertEquals(
                 null,
                 jdbcTemplate.queryForObject(
-                        "SELECT local_score FROM registration.place WHERE name = 'Google Near Cafe'",
+                        "SELECT local_score FROM registration.place WHERE name = 'Independent Far Cafe'",
+                        Double.class));
+        assertEquals(
+                null,
+                jdbcTemplate.queryForObject(
+                        "SELECT local_score FROM registration.place WHERE name = 'McDonald''s'",
                         Double.class));
     }
 
@@ -236,6 +312,10 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
             }
         }
         return Integer.MAX_VALUE;
+    }
+
+    private static boolean contains(JsonNode places, String name) {
+        return indexOf(places, name) != Integer.MAX_VALUE;
     }
 
     private static JsonNode place(JsonNode places, String name) {
