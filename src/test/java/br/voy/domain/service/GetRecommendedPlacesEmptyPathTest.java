@@ -51,12 +51,7 @@ class GetRecommendedPlacesEmptyPathTest {
         when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
                 .thenReturn(List.of());
 
-        assertThrows(
-                RecommendedPlacesNotFoundException.class,
-                () -> service.getRecommendedPlaces(-23.5614, -46.6559, null));
-
-        verify(placeRepository, times(1))
-                .findActiveRecommendedPlacesWithinBoundingBox(any(), any());
+        assertSaoPauloEmptyPathReadsOnce();
     }
 
     @Test
@@ -75,12 +70,7 @@ class GetRecommendedPlacesEmptyPathTest {
         when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
                 .thenReturn(List.of(hidden));
 
-        assertThrows(
-                RecommendedPlacesNotFoundException.class,
-                () -> service.getRecommendedPlaces(-23.5614, -46.6559, null));
-
-        verify(placeRepository, times(1))
-                .findActiveRecommendedPlacesWithinBoundingBox(any(), any());
+        assertSaoPauloEmptyPathReadsOnce();
     }
 
     @Test
@@ -99,10 +89,13 @@ class GetRecommendedPlacesEmptyPathTest {
         when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
                 .thenReturn(List.of(far));
 
+        assertSaoPauloEmptyPathReadsOnce();
+    }
+
+    private void assertSaoPauloEmptyPathReadsOnce() {
         assertThrows(
                 RecommendedPlacesNotFoundException.class,
                 () -> service.getRecommendedPlaces(-23.5614, -46.6559, null));
-
         verify(placeRepository, times(1))
                 .findActiveRecommendedPlacesWithinBoundingBox(any(), any());
     }

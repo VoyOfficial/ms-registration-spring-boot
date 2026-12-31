@@ -80,22 +80,7 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName("O método GetRecommendedPlaces deve remover lugares para além do raio de busca")
     void testFilterByHaversineShouldRemovePlacesLocatedFarFromRadius() {
 
-        List<Place> placeList = new ArrayList<>();
-        placeList.add(generateFarPlace());
-        for (int i = 0; i < 5; i++) {
-            placeList.add(generatePlaceList().get(i));
-        }
-
-        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
-                .thenReturn(placeList);
-
-        var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
-
-        assertNotNull(response, "esperado que a response não seja null");
-        assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
-        assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
-        assertNotEquals(
-                "Far Place", response.get(0).getName(), "esperado que esse lugar seja removido");
+        assertKeepsFiveAndDrops(generateFarPlace(), "Far Place");
     }
 
     @Test
@@ -103,24 +88,8 @@ public class GetRecommendedPlacesServiceTest {
             "O método GetRecommendedPlaces deve lançar uma exceção quando o repositório retornar uma lista vazio")
     void testGetRecommendedPlacesShouldRemovePlacesWithoutEndRecommendationDate() {
 
-        List<Place> placeList = new ArrayList<>();
-        placeList.add(generateNonEndRecommendationPlace());
-        for (int i = 0; i < 5; i++) {
-            placeList.add(generatePlaceList().get(i));
-        }
-
-        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
-                .thenReturn(placeList);
-
-        var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
-
-        assertNotNull(response, "esperado que a response não seja null");
-        assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
-        assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
-        assertNotEquals(
-                "generateNonEndRecommendationPlace",
-                response.get(0).getName(),
-                "esperado que esse lugar seja removido");
+        assertKeepsFiveAndDrops(
+                generateNonEndRecommendationPlace(), "generateNonEndRecommendationPlace");
     }
 
     @Test
@@ -128,8 +97,14 @@ public class GetRecommendedPlacesServiceTest {
             "O método GetRecommendedPlaces deve remover o place quando o end date for antes de hoje")
     void testGetRecommendedPlacesShouldRemovePlacesEndRecommendationDateBeforeToday() {
 
+        assertKeepsFiveAndDrops(
+                generateEndRecommendationBeforeTodayPlace(),
+                "generateEndRecommendationBeforeTodayPlace");
+    }
+
+    private void assertKeepsFiveAndDrops(Place dropped, String droppedName) {
         List<Place> placeList = new ArrayList<>();
-        placeList.add(generateEndRecommendationBeforeTodayPlace());
+        placeList.add(dropped);
         for (int i = 0; i < 5; i++) {
             placeList.add(generatePlaceList().get(i));
         }
@@ -143,9 +118,7 @@ public class GetRecommendedPlacesServiceTest {
         assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
         assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
         assertNotEquals(
-                "generateEndRecommendationBeforeTodayPlace",
-                response.get(0).getName(),
-                "esperado que esse lugar seja removido");
+                droppedName, response.get(0).getName(), "esperado que esse lugar seja removido");
     }
 
     @Test
