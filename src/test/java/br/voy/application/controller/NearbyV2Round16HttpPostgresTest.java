@@ -33,7 +33,7 @@ class NearbyV2Round16HttpPostgresTest extends NearbyV2HttpPostgresFixture {
     }
 
     @Test
-    @DisplayName("Open and closed Google fallback hits clip name and address before matching")
+    @DisplayName("Open and closed Google fallback hits keep full name and address when matching")
     void fallbackClipsNameAndAddressForOpenAndClosedHits() throws Exception {
         String longName = "Pousada Recanto das Hortensias no Vale Encantado Gramado Extra";
         String clippedName = longName.substring(0, 50);
@@ -52,11 +52,15 @@ class NearbyV2Round16HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         String.class,
                         openOsm));
         assertEquals(
-                clippedAddress,
+                longAddress,
                 jdbcTemplate.queryForObject(
                         "SELECT address FROM registration.place WHERE id = ?",
                         String.class,
                         openOsm));
+        assertEquals(
+                longName,
+                jdbcTemplate.queryForObject(
+                        "SELECT name FROM registration.place WHERE id = ?", String.class, openOsm));
 
         insertPlace("Closed Clip Neighbor", -29.231, -50.731, true, false, 0.8);
         Long closedOsm = insertClippedOsm(clippedName, clippedAddress, -29.231, -50.731);
@@ -77,7 +81,7 @@ class NearbyV2Round16HttpPostgresTest extends NearbyV2HttpPostgresFixture {
     }
 
     @Test
-    @DisplayName("A new open Google fallback row stores the clipped name and address")
+    @DisplayName("A new open Google fallback row stores the full name and address")
     void newOpenFallbackRowStoresClippedNameAndAddress() throws Exception {
         String longName = "Cafe Colonial das Hortensias Gramado Serra Gaucha Extra Long";
         String longAddress =
@@ -87,12 +91,12 @@ class NearbyV2Round16HttpPostgresTest extends NearbyV2HttpPostgresFixture {
         stubGoogleHit(longName, longAddress, "ChIJ-new-clip", -29.241, -50.741, false);
         discover(-29.241, -50.741);
         assertEquals(
-                longName.substring(0, 50),
+                longName,
                 jdbcTemplate.queryForObject(
                         "SELECT name FROM registration.place WHERE google_place_id = 'ChIJ-new-clip'",
                         String.class));
         assertEquals(
-                longAddress.substring(0, 100),
+                longAddress,
                 jdbcTemplate.queryForObject(
                         "SELECT address FROM registration.place WHERE google_place_id = 'ChIJ-new-clip'",
                         String.class));

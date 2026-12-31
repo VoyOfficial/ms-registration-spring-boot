@@ -65,7 +65,7 @@ public class OwnBasePlaceMatcher {
             if (linkedToDifferentGoogle(candidate, incoming.getGooglePlaceId(), linksByPlace)) {
                 continue;
             }
-            if (!wanted.equals(PlaceNameNormalizer.matchKey(candidate.getName()))) {
+            if (!matchesStoredName(incoming.getName(), candidate.getName(), wanted)) {
                 continue;
             }
             double kilometers =
@@ -89,6 +89,21 @@ public class OwnBasePlaceMatcher {
             }
         }
         return canonicalPublished(closest);
+    }
+
+    static boolean matchesStoredName(String incomingName, String storedName, String wantedKey) {
+        if (wantedKey.equals(PlaceNameNormalizer.matchKey(storedName))) {
+            return true;
+        }
+        if (storedName == null
+                || storedName.length() != PlaceRowDefaults.HISTORICAL_NAME_CLIP
+                || incomingName == null
+                || incomingName.length() <= PlaceRowDefaults.HISTORICAL_NAME_CLIP) {
+            return false;
+        }
+        String historicalClip = incomingName.substring(0, PlaceRowDefaults.HISTORICAL_NAME_CLIP);
+        return PlaceNameNormalizer.matchKey(storedName)
+                .equals(PlaceNameNormalizer.matchKey(historicalClip));
     }
 
     public Optional<Place> canonicalPublished(Place hit) {
