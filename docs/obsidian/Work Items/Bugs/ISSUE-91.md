@@ -18,6 +18,7 @@ tags: [bug, place, flyway]
 
 - [[2026-12-31-issue-91-place-name-length-lean-plan]]
 - [[2026-12-31-issue-91-place-name-length-lean-checks]]
+- [[2026-12-31-issue-91-place-name-length-implement]]
 
 ## Modulos
 

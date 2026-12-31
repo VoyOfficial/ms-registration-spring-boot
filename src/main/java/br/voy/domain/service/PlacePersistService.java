@@ -44,6 +44,7 @@ public class PlacePersistService {
         if (prepared.getAddress() == null) {
             prepared = prepared.toBuilder().address("").build();
         }
+        prepared = clipGoogleText(prepared);
         Place saved = placeRepository.savePlace(assignDestination(prepared));
         writeGoogleLink(saved);
     }
@@ -161,7 +162,9 @@ public class PlacePersistService {
                     current.getOrigin() != null ? current.getOrigin() : incoming.getOrigin();
             Place updated =
                     current.toBuilder()
-                            .name(firstText(incoming.getName(), current.getName()))
+                            .name(
+                                    PlaceRowDefaults.name(
+                                            firstText(incoming.getName(), current.getName())))
                             .latitude(incoming.getLatitude())
                             .longitude(incoming.getLongitude())
                             .rating(
@@ -173,6 +176,12 @@ public class PlacePersistService {
                                             ? incoming.getUserRatingsTotal()
                                             : current.getUserRatingsTotal())
                             .address(storedAddress(incoming.getAddress(), current.getAddress()))
+                            .city(
+                                    PlaceRowDefaults.city(
+                                            firstText(incoming.getCity(), current.getCity())))
+                            .contact(
+                                    PlaceRowDefaults.contact(
+                                            firstText(incoming.getContact(), current.getContact())))
                             .destinationId(
                                     incoming.getDestinationId() != null
                                             ? incoming.getDestinationId()
@@ -215,7 +224,10 @@ public class PlacePersistService {
                                 createdOrigin == PlaceOrigin.GOOGLE
                                         ? incoming.getExpiresAt()
                                         : null)
+                        .name(PlaceRowDefaults.name(incoming.getName()))
                         .address(PlaceRowDefaults.address(incoming.getAddress()))
+                        .city(PlaceRowDefaults.city(incoming.getCity()))
+                        .contact(PlaceRowDefaults.contact(incoming.getContact()))
                         .build();
         Place saved = placeRepository.savePlace(assignDestination(created));
         writeGoogleLink(saved);
@@ -284,6 +296,15 @@ public class PlacePersistService {
             return place;
         }
         return destinationAssignment.assign(place);
+    }
+
+    private static Place clipGoogleText(Place place) {
+        return place.toBuilder()
+                .name(PlaceRowDefaults.name(place.getName()))
+                .address(PlaceRowDefaults.address(place.getAddress()))
+                .city(PlaceRowDefaults.city(place.getCity()))
+                .contact(PlaceRowDefaults.contact(place.getContact()))
+                .build();
     }
 
     private static String storedAddress(String incoming, String current) {

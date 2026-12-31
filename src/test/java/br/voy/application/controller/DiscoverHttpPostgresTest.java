@@ -512,6 +512,10 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 "OSM",
                 jdbcTemplate.queryForObject(
                         "SELECT origin FROM registration.place WHERE id = ?", String.class, osmId));
+        assertEquals(
+                longName,
+                jdbcTemplate.queryForObject(
+                        "SELECT name FROM registration.place WHERE id = ?", String.class, osmId));
     }
 
     @Test

@@ -98,6 +98,17 @@ class CuratorPlaceControllerTest {
     }
 
     @Test
+    @DisplayName("Curator place name longer than 50 returns 422")
+    void curatorNameLongerThan50Still422() throws Exception {
+        mockMvc.perform(
+                        post("/v1/curators/places")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"123456789012345678901234567890123456789012345678901\",\"latitude\":-29.37,\"longitude\":-50.87}"))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
     @DisplayName("GET returns the curator's places")
     void listMine() throws Exception {
         when(listCuratedPlacesUseCase.listMine())

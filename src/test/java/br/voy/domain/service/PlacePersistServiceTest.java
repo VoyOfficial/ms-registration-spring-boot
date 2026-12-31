@@ -69,6 +69,29 @@ class PlacePersistServiceTest {
     }
 
     @Test
+    @DisplayName("saveIfAbsent keeps a Google name longer than 50 and clips only above 255")
+    void saveIfAbsentKeepsQaNameAndClipsAbove255() {
+        String qaName = "Toda Hora Borges de Medeiros: Restaurante, Conveniência e Delivery";
+        Place qaPlace = createTestPlace(qaName, null);
+        when(placeRepository.findPlaceByGooglePlaceId("google123")).thenReturn(Optional.empty());
+        when(placeRepository.savePlace(any(Place.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        persistService.saveIfAbsent(qaPlace);
+
+        ArgumentCaptor<Place> qaCaptor = ArgumentCaptor.forClass(Place.class);
+        verify(placeRepository).savePlace(qaCaptor.capture());
+        assertEquals(qaName, qaCaptor.getValue().getName());
+
+        String longName = "N".repeat(256);
+        Place longPlace = createTestPlace(longName, null);
+        persistService.saveIfAbsent(longPlace);
+        ArgumentCaptor<Place> longCaptor = ArgumentCaptor.forClass(Place.class);
+        verify(placeRepository, org.mockito.Mockito.times(2)).savePlace(longCaptor.capture());
+        assertEquals(longName.substring(0, 255), longCaptor.getValue().getName());
+    }
+
+    @Test
     @DisplayName("Should skip place when it already exists")
     void shouldSkipPlaceWhenAlreadyExists() {
         Place existingPlace = createTestPlace("Existing Place", 1L);

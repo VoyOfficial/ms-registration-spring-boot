@@ -58,7 +58,7 @@ public class PlaceModel extends AbstractModel {
     @Column(name = "principal_photo_url")
     private String principalPhotoUrl;
 
-    @Column(name = "google_types")
+    @Column(name = "google_types", columnDefinition = "TEXT")
     private String googleTypes;
 
     private Boolean status;
