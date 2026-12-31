@@ -22,6 +22,7 @@ tags: [bug, place, search, pagination]
 ## Sessions
 
 - [[2026-12-31-issue-94-search-pagination-order-lean-plan]]
+- [[2026-12-31-issue-94-search-pagination-order-lean-checks]]
 
 ## Relacionado
 
@@ -32,5 +33,5 @@ tags: [bug, place, search, pagination]
 
 ## Overlap
 
-- #86 — token inválido em `SearchPlacesService` (não entra neste plano)
-- #92 — busca rechama Google e fotos (não entra neste plano)
+- #86 — 400 de token inválido na busca entra neste plano; recomendações ficam com a #86
+- #92 — pular Google com página local cheia entra neste plano; união por categoria e fotos ficam com a #92
