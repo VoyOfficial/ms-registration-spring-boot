@@ -122,6 +122,22 @@ class SearchPlacesPaginationIT {
     }
 
     @Test
+    void continuationKeepsSnapshotOrderWhenFindByIdsReturnsPrimaryKeyOrder() throws Exception {
+        saveLocal("Spot Far", "ord-far", -29.385, -50.877);
+        saveLocal("Spot Mid", "ord-mid", -29.376, -50.877);
+        saveLocal("Spot Near", "ord-near", -29.3663, -50.8774);
+        saveLocal("Spot Nearer", "ord-nearer", -29.3661, -50.8772);
+
+        JsonNode first = search("Spot", null);
+        JsonNode second = search("Spot", first.path("nextPageToken").asText());
+
+        assertEquals("Spot Nearer", first.path("places").get(0).path("name").asText());
+        assertEquals("Spot Near", first.path("places").get(1).path("name").asText());
+        assertEquals("Spot Mid", second.path("places").get(0).path("name").asText());
+        assertEquals("Spot Far", second.path("places").get(1).path("name").asText());
+    }
+
+    @Test
     void fullLocalPageDoesNotCallGoogle() throws Exception {
         saveLocal("Full A", "full-a", -29.3661, -50.8772);
         saveLocal("Full B", "full-b", -29.3663, -50.8774);
@@ -263,6 +279,10 @@ class SearchPlacesPaginationIT {
                         "SELECT COUNT(*) FROM registration.search_snapshot WHERE id = 'expired'",
                         Integer.class);
         assertEquals(0, expired);
+        String oldestId =
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM registration.search_snapshot ORDER BY expires_at ASC, id ASC LIMIT 1",
+                        String.class);
 
         saveLocal("Cap2 A", "cap2-a", -29.3661, -50.8772);
         saveLocal("Cap2 B", "cap2-b", -29.3663, -50.8774);
@@ -275,9 +295,15 @@ class SearchPlacesPaginationIT {
         Integer count =
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.search_snapshot", Integer.class);
+        Integer oldestStillPresent =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.search_snapshot WHERE id = ?",
+                        Integer.class,
+                        oldestId);
         assertNotNull(count);
         assertTrue(count <= 2);
         assertFalse(count < 1);
+        assertEquals(0, oldestStillPresent);
     }
 
     private JsonNode search(String place, String token) throws Exception {
@@ -291,8 +317,15 @@ class SearchPlacesPaginationIT {
         if (token != null) {
             request.param("nextPageToken", token);
         }
-        MvcResult result = mockMvc.perform(request).andExpect(status().isOk()).andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsString());
+        MvcResult result = mockMvc.perform(request).andReturn();
+        int status = result.getResponse().getStatus();
+        if (status == 200) {
+            return objectMapper.readTree(result.getResponse().getContentAsString());
+        }
+        if (status == 204) {
+            return objectMapper.readTree("{\"places\":[],\"nextPageToken\":null}");
+        }
+        throw new AssertionError("unexpected status " + status);
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder continuation(

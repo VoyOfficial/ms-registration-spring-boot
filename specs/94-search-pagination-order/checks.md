@@ -8,10 +8,10 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustKeepClosestOrderAcrossPagesWhenGoogleLaterPageHasNearerHit && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=SearchPlacesPaginationIT#pageTwoDoesNotRestartCloserDistances`
 
 - [ ] C2: A concatenação das páginas é exatamente o ranking global da `ordination` pedida sobre o conjunto coletado na primeira página (local dentro de 5 km; mais Google dentro de 5 km só quando a página local não encheu), deduplicado por `googlePlaceId`.
-  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustEmitPagesAsSlicesOfTheCombinedSortedSet,SearchPlacesServiceTest#mustEmitPagesAsSlicesOfTheLocalSortedSetWhenGoogleIsSkipped`
+  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustEmitPagesAsSlicesOfTheCombinedSortedSet,SearchPlacesServiceTest#mustEmitPagesAsSlicesOfTheLocalSortedSetWhenGoogleIsSkipped,SearchPlacesServiceTest#mustKeepSnapshotOrderWhenFindPlacesByIdsDoesNotPreserveOrder && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=SearchPlacesPaginationIT#continuationKeepsSnapshotOrderWhenFindByIdsReturnsPrimaryKeyOrder`
 
 - [ ] C3: `Mais avaliados` e `Mais comentados` também preservam a ordem global entre páginas (rating ou `userRatingsTotal` da página 2 não supera o último item da página 1, com o desempate da decisão G).
-  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustKeepMostRatedOrderAcrossPages,SearchPlacesServiceTest#mustKeepMostCommentedOrderAcrossPages`
+  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustKeepMostRatedOrderAcrossPages,SearchPlacesServiceTest#mustKeepMostCommentedOrderAcrossPages,SearchPlacesServiceTest#mustKeepMostRatedOrderWhenGoogleLaterPageHasHigherRating,SearchPlacesServiceTest#mustKeepMostCommentedOrderWhenGoogleLaterPageHasMoreComments`
 
 - [ ] C4: Página local com pelo menos 20 lugares elegíveis **não** chama Google na primeira página; o ranking congelado é o conjunto local coletado. Página local incompleta ainda consulta o Google, e um hit Google mais perto pode entrar na página 1.
   - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustSkipGoogleWhenDbFillsPage,SearchPlacesServiceTest#mustPlaceNearerGoogleHitOnFirstPageWhenLocalPageIsShort && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=SearchPlacesPaginationIT#fullLocalPageDoesNotCallGoogle`
@@ -20,7 +20,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustNotCallGoogleOnValidContinuation && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=SearchPlacesPaginationIT#continuationDoesNotCallGoogle`
 
 - [ ] C6: Quando a página local não enche, a primeira página esgota o Text Search até 3 páginas ou até o Google não devolver token. Retry de token ainda não aceito: primeira tentativa imediata, depois `2 s` + `2 s`. No máximo 3 Text Search por busca nova; continuações somam 0.
-  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustWalkGoogleTextSearchPagesUntilExhaustedOrCap,SearchPlacesServiceTest#mustRetryGoogleTextSearchWhenPageTokenIsNotReady,SearchPlacesServiceTest#mustNotCallGoogleWhenLocalPageFills`
+  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustWalkGoogleTextSearchPagesUntilExhaustedOrCap,SearchPlacesServiceTest#mustRetryGoogleTextSearchWhenPageTokenIsNotReady,SearchPlacesServiceTest#mustSkipGoogleWhenDbFillsPage`
 
 - [ ] C7: Places a mais de 5 km continuam fora, inclusive hits do Google. Filtro `types` e persistência `saveIfAbsent` permanecem.
   - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustIgnoreHigherRatedPlacesOutsideSearchRadius,SearchPlacesServiceTest#mustFilterByPortugueseTypeLabels,SearchPlacesServiceTest#mustSupplementFromGoogleTextSearchWithoutDuplicates,SearchPlacesRadiusIntegrationTest`
@@ -32,7 +32,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=SearchPlacesPaginationIT#orderSurvivesNewSpringContextOnSamePostgres,SearchPlacesPaginationIT#expiredOrMissingSnapshotReturns400,SearchPlacesPaginationIT#invalidTokenReturns400WithoutGoogle`
 
 - [ ] C10: Token de continuação fica amarrado a `place`, coordenadas (4 casas), `types` e `ordination`. Token de outra busca responde **400**, não continua o ranking anterior e não vira primeira página.
-  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustRejectContinuationWhenSearchBindingChanges && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=SearchPlacesPaginationIT#bindingMismatchReturns400`
+  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustRejectContinuationWhenSearchBindingChanges && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=SearchPlacesPaginationIT#bindingMismatchReturns400` — o teste de unidade e o IT recusam mudança de `place`, coordenadas, `types` e `ordination`
 
 - [ ] C11: ITs da issue contra Postgres real + Flyway. `./mvnw clean verify` verde. Mockito sozinho não fecha C1/C5/C9.
   - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=SearchPlacesPaginationIT && ./mvnw clean verify`

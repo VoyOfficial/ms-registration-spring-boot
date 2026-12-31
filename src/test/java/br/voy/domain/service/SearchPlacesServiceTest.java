@@ -106,6 +106,7 @@ class SearchPlacesServiceTest {
                                     found.add(place);
                                 }
                             }
+                            java.util.Collections.reverse(found);
                             return found;
                         });
         when(searchSnapshotPort.put(anyList(), anyLong()))
@@ -533,6 +534,7 @@ class SearchPlacesServiceTest {
 
         assertEquals(List.of("GNear", "GMid"), namesOf(first));
         assertEquals(List.of("DbFar"), namesOf(second));
+        assertEquals(List.of("GNear", "GMid", "DbFar"), concat(first, second));
     }
 
     @Test
@@ -553,6 +555,25 @@ class SearchPlacesServiceTest {
         assertEquals(List.of("C"), namesOf(second));
         verify(googlePlacesPort, never())
                 .textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void mustKeepSnapshotOrderWhenFindPlacesByIdsDoesNotPreserveOrder() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb(
+                "reorder",
+                List.of(
+                        place("d", "Far", "restaurant", 4.0f, 10, -29.385, -50.877),
+                        place("c", "Mid", "restaurant", 4.0f, 10, -29.376, -50.877),
+                        place("b", "Near", "restaurant", 4.0f, 10, -29.3663, -50.8774),
+                        place("a", "Nearer", "restaurant", 4.0f, 10, -29.3661, -50.8772)));
+
+        var first = service.searchPlaces("reorder", USER, null, null, null);
+        var second = service.searchPlaces("reorder", USER, null, null, first.getNextTokenPage());
+
+        assertEquals(List.of("Nearer", "Near"), namesOf(first));
+        assertEquals(List.of("Mid", "Far"), namesOf(second));
+        assertEquals(List.of("Nearer", "Near", "Mid", "Far"), concat(first, second));
     }
 
     @Test
@@ -581,6 +602,37 @@ class SearchPlacesServiceTest {
     }
 
     @Test
+    void mustKeepMostRatedOrderWhenGoogleLaterPageHasHigherRating() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb("rated-google", List.of());
+        Place low = place("g-low", "Low", "restaurant", 3.1f, 10, -29.37, -50.88);
+        Place mid = place("g-mid", "Mid", "restaurant", 3.8f, 10, -29.38, -50.89);
+        Place high = place("g-high", "High", "restaurant", 4.9f, 10, -29.39, -50.90);
+        doReturn(new NearbyPlaces(List.of(low, mid), "google-2"))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("rated-google"), any(), anyInt(), isNull(), isNull());
+        doReturn(new NearbyPlaces(List.of(high), null))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(
+                        eq("rated-google"), any(), anyInt(), isNull(), eq("google-2"));
+
+        var first =
+                service.searchPlaces(
+                        "rated-google", USER, null, PlaceSearchOrdination.MOST_RATED, null);
+        var second =
+                service.searchPlaces(
+                        "rated-google",
+                        USER,
+                        null,
+                        PlaceSearchOrdination.MOST_RATED,
+                        first.getNextTokenPage());
+
+        assertEquals(List.of("High", "Mid"), namesOf(first));
+        assertEquals(List.of("Low"), namesOf(second));
+        assertTrue(first.getPlaces().get(1).getRating() >= second.getPlaces().get(0).getRating());
+    }
+
+    @Test
     void mustKeepMostCommentedOrderAcrossPages() {
         ReflectionTestUtils.setField(service, "pageSize", 2);
         stubDb(
@@ -596,6 +648,40 @@ class SearchPlacesServiceTest {
         var second =
                 service.searchPlaces(
                         "commented",
+                        USER,
+                        null,
+                        PlaceSearchOrdination.MOST_COMMENTED,
+                        first.getNextTokenPage());
+
+        assertEquals(List.of("Many", "Some"), namesOf(first));
+        assertEquals(List.of("Few"), namesOf(second));
+        assertTrue(
+                first.getPlaces().get(1).getUserRatingsTotal()
+                        >= second.getPlaces().get(0).getUserRatingsTotal());
+    }
+
+    @Test
+    void mustKeepMostCommentedOrderWhenGoogleLaterPageHasMoreComments() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb("commented-google", List.of());
+        Place few = place("g-few", "Few", "restaurant", 4.0f, 5, -29.37, -50.88);
+        Place some = place("g-some", "Some", "restaurant", 4.0f, 40, -29.38, -50.89);
+        Place many = place("g-many", "Many", "restaurant", 4.0f, 400, -29.39, -50.90);
+        doReturn(new NearbyPlaces(List.of(few, some), "google-2"))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(
+                        eq("commented-google"), any(), anyInt(), isNull(), isNull());
+        doReturn(new NearbyPlaces(List.of(many), null))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(
+                        eq("commented-google"), any(), anyInt(), isNull(), eq("google-2"));
+
+        var first =
+                service.searchPlaces(
+                        "commented-google", USER, null, PlaceSearchOrdination.MOST_COMMENTED, null);
+        var second =
+                service.searchPlaces(
+                        "commented-google",
                         USER,
                         null,
                         PlaceSearchOrdination.MOST_COMMENTED,
@@ -708,6 +794,33 @@ class SearchPlacesServiceTest {
         assertThrows(
                 InvalidPaginationTokenException.class,
                 () -> service.searchPlaces("other", USER, null, null, first.getNextTokenPage()));
+        assertThrows(
+                InvalidPaginationTokenException.class,
+                () ->
+                        service.searchPlaces(
+                                "bind",
+                                new Coordinates(LATITUDE + 0.01, LONGITUDE),
+                                null,
+                                null,
+                                first.getNextTokenPage()));
+        assertThrows(
+                InvalidPaginationTokenException.class,
+                () ->
+                        service.searchPlaces(
+                                "bind",
+                                USER,
+                                List.of("Restaurantes"),
+                                null,
+                                first.getNextTokenPage()));
+        assertThrows(
+                InvalidPaginationTokenException.class,
+                () ->
+                        service.searchPlaces(
+                                "bind",
+                                USER,
+                                null,
+                                PlaceSearchOrdination.MOST_RATED,
+                                first.getNextTokenPage()));
     }
 
     private void stubOrderedSpots() {
@@ -743,6 +856,12 @@ class SearchPlacesServiceTest {
 
     private static List<String> namesOf(NearbyPlaces result) {
         return result.getPlaces().stream().map(Place::getName).collect(Collectors.toList());
+    }
+
+    private static List<String> concat(NearbyPlaces first, NearbyPlaces second) {
+        List<String> names = new ArrayList<>(namesOf(first));
+        names.addAll(namesOf(second));
+        return names;
     }
 
     private static double distance(Place place) {
