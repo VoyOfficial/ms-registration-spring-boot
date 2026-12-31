@@ -17,9 +17,11 @@ class ChainPlaceDetectorTest {
         assertTrue(detector.isChain("McDonald's"));
         assertTrue(detector.isChain("Domino's"));
         assertTrue(detector.isChain("Bob's"));
+        assertTrue(detector.isChain("Bob's Burgers"));
         assertTrue(detector.isChain("Hard Rock Cafe"));
         assertFalse(detector.isChain("Café Colonial"));
         assertFalse(detector.isChain("Bank"));
         assertFalse(detector.isChain("Bank of Brazil"));
+        assertFalse(detector.isChain("bobsled"));
     }
 }

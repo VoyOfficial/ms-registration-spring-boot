@@ -18,6 +18,10 @@ public class VisitPlacePolicy {
                     "meal_takeaway",
                     "meal_delivery",
                     "night_club",
+                    "nightclub",
+                    "fast_food",
+                    "pub",
+                    "gallery",
                     "tourist_attraction",
                     "attraction",
                     "museum",
@@ -30,6 +34,7 @@ public class VisitPlacePolicy {
                     "viewpoint",
                     "lookout",
                     "campground",
+                    "camp_site",
                     "spa",
                     "stadium",
                     "movie_theater",
@@ -107,7 +112,7 @@ public class VisitPlacePolicy {
         if (hasVisitType(tokens)) {
             return false;
         }
-        return hasNonVisitType(tokens) || !hasVisitType(tokens);
+        return true;
     }
 
     public boolean isAttraction(Place place) {
@@ -185,7 +190,12 @@ public class VisitPlacePolicy {
         if (raw == null || raw.isBlank()) {
             return;
         }
-        for (String part : raw.split("[,;/|]")) {
+        String source = raw;
+        int arrow = source.lastIndexOf('>');
+        if (arrow >= 0 && arrow < source.length() - 1) {
+            source = source.substring(arrow + 1);
+        }
+        for (String part : source.split("[,;/|]")) {
             String token = part.trim().toLowerCase(Locale.ROOT).replace(' ', '_');
             if (!token.isEmpty()) {
                 tokens.add(token);

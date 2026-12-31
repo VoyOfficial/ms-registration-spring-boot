@@ -43,32 +43,50 @@ public class LocalFirstRanker {
         return !visitPlacePolicy.isExcluded(place, destinationName);
     }
 
-    public List<Place> rankable(List<Place> places, String destinationName, Long destinationId) {
-        List<Place> kept = new ArrayList<>();
-        if (places == null) {
-            return kept;
+    public List<Place> views(List<Place> places, String destinationName, Long destinationId) {
+        List<Place> ranked = new ArrayList<>();
+        if (places == null || places.isEmpty()) {
+            return ranked;
         }
         Map<Long, List<PlaceSourceLink>> links = linksByPlace(places);
         List<TouristHotspot> hotspots = hotspots(destinationId);
         for (Place place : places) {
-            if (!isVisit(place, destinationName)) {
-                continue;
+            ranked.add(
+                    view(
+                            place,
+                            destinationName,
+                            links.getOrDefault(place.getId(), List.of()),
+                            hotspots));
+        }
+        return ranked;
+    }
+
+    public List<Place> rankable(List<Place> places, String destinationName, Long destinationId) {
+        List<Place> kept = new ArrayList<>();
+        for (Place place : views(places, destinationName, destinationId)) {
+            if (isVisit(place, destinationName)) {
+                kept.add(place);
             }
-            kept.add(view(place, links.get(place.getId()), hotspots));
         }
         return kept;
     }
 
     public Place view(Place place, String destinationName, Long destinationId) {
+        if (place == null) {
+            return null;
+        }
+        List<Place> ranked = views(List.of(place), destinationName, destinationId);
+        return ranked.isEmpty() ? place : ranked.get(0);
+    }
+
+    public Place view(
+            Place place,
+            String destinationName,
+            List<PlaceSourceLink> links,
+            List<TouristHotspot> hotspots) {
         if (place == null || !isVisit(place, destinationName)) {
             return place;
         }
-        List<PlaceSourceLink> links =
-                place.getId() == null ? List.of() : linkRepository.findByPlaceId(place.getId());
-        return view(place, links, hotspots(destinationId));
-    }
-
-    private Place view(Place place, List<PlaceSourceLink> links, List<TouristHotspot> hotspots) {
         boolean ownBase = ownBaseProvenance.ownBase(place, links);
         boolean chain = localPlaceSignals.chain(place);
         boolean observation = localPlaceSignals.inObservation(place, hotspots);

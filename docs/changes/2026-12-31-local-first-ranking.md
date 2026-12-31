@@ -28,7 +28,7 @@ IT_DATASOURCE_PASSWORD=password \
 ./mvnw clean verify
 ```
 
-Result: BUILD SUCCESS. Surefire 586 tests, 0 failures. Failsafe 60 tests, 0 failures, 2 skipped.
+Result after fix round 1: BUILD SUCCESS. Surefire 590 tests, 0 failures. Failsafe 60 tests, 0 failures, 2 skipped.
 
 ## References
 

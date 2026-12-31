@@ -23,6 +23,10 @@ public class LocalRelevanceComparator {
         if (byGroup != 0) {
             return byGroup;
         }
+        int byChain = Boolean.compare(left.isChain(), right.isChain());
+        if (byChain != 0) {
+            return byChain;
+        }
         if (group(left) == 3) {
             int byHotspot =
                     Double.compare(hotspot.applyAsDouble(right), hotspot.applyAsDouble(left));
@@ -30,10 +34,6 @@ public class LocalRelevanceComparator {
                 return byHotspot;
             }
             return Double.compare(distanceKm.applyAsDouble(left), distanceKm.applyAsDouble(right));
-        }
-        int byChain = Boolean.compare(left.isChain(), right.isChain());
-        if (byChain != 0) {
-            return byChain;
         }
         int byScore = compareScore(left.getLocalScore(), right.getLocalScore());
         if (byScore != 0) {

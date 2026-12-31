@@ -271,6 +271,79 @@ class DiscoverPlacesServiceTest {
         assertEquals("Low", page.getPlaces().get(1).getName());
     }
 
+    @Test
+    @DisplayName(
+            "Discover ranks OSM ahead of closer Google, demotes a chain, and drops hotel and city")
+    void ranksOwnBaseDemotesChainAndDropsNonVisit() {
+        Place osm =
+                Place.builder()
+                        .id(1L)
+                        .name("Osm Far Cafe")
+                        .latitude(-29.40)
+                        .longitude(-50.90)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .origin(PlaceOrigin.OSM)
+                        .category("cafe")
+                        .googleTypes("cafe")
+                        .build();
+        Place google =
+                Place.builder()
+                        .id(2L)
+                        .name("Google Near Cafe")
+                        .latitude(-29.371)
+                        .longitude(-50.871)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .origin(PlaceOrigin.GOOGLE)
+                        .category("cafe")
+                        .googleTypes("cafe")
+                        .build();
+        Place chain =
+                Place.builder()
+                        .id(3L)
+                        .name("McDonald's")
+                        .latitude(-29.372)
+                        .longitude(-50.872)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .origin(PlaceOrigin.GOOGLE)
+                        .category("restaurant")
+                        .googleTypes("restaurant")
+                        .build();
+        Place hotel =
+                Place.builder()
+                        .id(4L)
+                        .name("Hotel Centro")
+                        .latitude(-29.371)
+                        .longitude(-50.871)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .origin(PlaceOrigin.GOOGLE)
+                        .category("lodging")
+                        .googleTypes("lodging")
+                        .city("Gramado")
+                        .build();
+        Place city =
+                Place.builder()
+                        .id(5L)
+                        .name("Gramado")
+                        .latitude(-29.371)
+                        .longitude(-50.871)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .origin(PlaceOrigin.GOOGLE)
+                        .category("locality")
+                        .googleTypes("locality")
+                        .city("Gramado")
+                        .build();
+        when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(List.of(google, chain, hotel, city, osm));
+        when(destinationRepository.findAll()).thenReturn(List.of());
+        when(googleFallbackService.supplement(any(), any(), anyInt(), any())).thenReturn(List.of());
+
+        var page = service.discover(new Coordinates(-29.37, -50.87), 10000, null, null);
+
+        assertEquals(
+                List.of("Osm Far Cafe", "Google Near Cafe", "McDonald's"),
+                page.getPlaces().stream().map(Place::getName).toList());
+    }
+
     private static List<Place> places(int count) {
         List<Place> places = new ArrayList<>();
         for (int index = 0; index < count; index++) {

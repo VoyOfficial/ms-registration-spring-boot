@@ -44,8 +44,15 @@ public class GoogleFallbackService {
     private final HardExclusionPolicy hardExclusionPolicy;
     private final DestinationQuotaCalculator quotaCalculator;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     private VisitPlacePolicy visitPlacePolicy = new VisitPlacePolicy();
+
+    @Autowired(required = false)
+    void setVisitPlacePolicy(VisitPlacePolicy visitPlacePolicy) {
+        if (visitPlacePolicy != null) {
+            this.visitPlacePolicy = visitPlacePolicy;
+        }
+    }
 
     private final long timeoutMs;
     private final int ttlDays;
@@ -73,7 +80,6 @@ public class GoogleFallbackService {
         this.placeRepository = placeRepository;
         this.hardExclusionPolicy = hardExclusionPolicy;
         this.quotaCalculator = quotaCalculator;
-        this.visitPlacePolicy = new VisitPlacePolicy();
         this.timeoutMs = timeoutMs;
         this.ttlDays = ttlDays;
         this.googleExecutor = daemonPool(8, "google-fallback");

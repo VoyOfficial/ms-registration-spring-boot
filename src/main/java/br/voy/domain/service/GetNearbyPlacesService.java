@@ -237,7 +237,7 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
                 unresolvedPending.add(googlePlaceId);
                 continue;
             }
-            if (isHardExcluded(place, placeType)) {
+            if (isHardExcluded(place)) {
                 continue;
             }
             pendingById.putIfAbsent(googlePlaceId, place);
@@ -295,7 +295,7 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
                 || place.getGooglePlaceId().isBlank()) {
             return;
         }
-        if (isHardExcluded(place, placeType)) {
+        if (isHardExcluded(place)) {
             return;
         }
         if (snapshotGoogleIds.contains(place.getGooglePlaceId())) {
@@ -323,7 +323,7 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
             if (!matchesPlaceType(place, placeType)) {
                 continue;
             }
-            if (isHardExcluded(place, placeType)) {
+            if (isHardExcluded(place)) {
                 continue;
             }
             snapshot.add(place);
@@ -465,22 +465,10 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
     }
 
     private boolean isHardExcluded(Place place) {
-        return isHardExcluded(place, null);
-    }
-
-    private boolean isHardExcluded(Place place, String placeType) {
         if (hardExclusionPolicy != null && hardExclusionPolicy.isExcluded(place)) {
             return true;
         }
-        if (visitPlacePolicy == null) {
-            return false;
-        }
-        if (placeType != null && !placeType.isBlank()) {
-            return visitPlacePolicy.isExcluded(place)
-                    && (place.getGoogleTypes() != null && !place.getGoogleTypes().isBlank()
-                            || place.getCategory() != null && !place.getCategory().isBlank());
-        }
-        return visitPlacePolicy.isExcluded(place);
+        return visitPlacePolicy != null && visitPlacePolicy.isExcluded(place);
     }
 
     private boolean matchesPlaceType(Place place, String placeType) {

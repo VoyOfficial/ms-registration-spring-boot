@@ -171,10 +171,10 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         if (fromDatabase == null) {
             fromDatabase = List.of();
         }
-        List<Place> eligible = new ArrayList<>();
         Destination destination = resolveDestination(coordinates);
         String destinationName = destination == null ? null : destination.getName();
         Long destinationId = destination == null ? null : destination.getId();
+        List<Place> candidates = new ArrayList<>();
         for (Place place : fromDatabase) {
             if (hardExclusionPolicy.isExcluded(place) || !matchesType(place, placeType)) {
                 continue;
@@ -185,8 +185,11 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             if (!localFirstRanker.isVisit(place, destinationName)) {
                 continue;
             }
-            eligible.add(
-                    present(localFirstRanker.view(place, destinationName, destinationId), false));
+            candidates.add(place);
+        }
+        List<Place> eligible = new ArrayList<>();
+        for (Place place : localFirstRanker.views(candidates, destinationName, destinationId)) {
+            eligible.add(present(place, false));
         }
         return eligible;
     }
@@ -215,20 +218,18 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             }
         }
         double radiusKm = radius / 1000d;
+        String destinationName = destination == null ? null : destination.getName();
+        Long destinationId = destination == null ? null : destination.getId();
+        List<Place> pending = new ArrayList<>();
+        List<Boolean> pendingLastResort = new ArrayList<>();
+        List<Integer> replaceAt = new ArrayList<>();
         for (Place place : fallback) {
             boolean lastResort = place.isLastResort();
             if (place.getId() != null && indexById.containsKey(place.getId())) {
-                String destinationName = destination == null ? null : destination.getName();
-                Long destinationId = destination == null ? null : destination.getId();
-                combined.set(
-                        indexById.get(place.getId()),
-                        present(
-                                localFirstRanker.view(place, destinationName, destinationId),
-                                lastResort));
+                pending.add(place);
+                pendingLastResort.add(lastResort);
+                replaceAt.add(indexById.get(place.getId()));
                 continue;
-            }
-            if (place.getId() != null) {
-                indexById.put(place.getId(), combined.size());
             }
             if (hardExclusionPolicy.isExcluded(place) || !matchesType(place, placeType)) {
                 continue;
@@ -236,15 +237,25 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             if (distanceKm(coordinates, place) > radiusKm) {
                 continue;
             }
-            String destinationName = destination == null ? null : destination.getName();
-            Long destinationId = destination == null ? null : destination.getId();
             if (!localFirstRanker.isVisit(place, destinationName)) {
                 continue;
             }
-            combined.add(
-                    present(
-                            localFirstRanker.view(place, destinationName, destinationId),
-                            lastResort));
+            pending.add(place);
+            pendingLastResort.add(lastResort);
+            replaceAt.add(-1);
+        }
+        List<Place> ranked = localFirstRanker.views(pending, destinationName, destinationId);
+        for (int index = 0; index < ranked.size(); index++) {
+            Place viewed = present(ranked.get(index), pendingLastResort.get(index));
+            int slot = replaceAt.get(index);
+            if (slot >= 0) {
+                combined.set(slot, viewed);
+            } else {
+                if (viewed.getId() != null) {
+                    indexById.put(viewed.getId(), combined.size());
+                }
+                combined.add(viewed);
+            }
         }
         return combined;
     }
@@ -309,16 +320,24 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                 byId.put(scored.getId(), scored);
             }
         }
-        List<Place> page = new ArrayList<>();
+        List<Place> loadedPage = new ArrayList<>();
+        List<Boolean> pageLastResortFlags = new ArrayList<>();
+        Long pageDestinationId = null;
         for (Long id : slice) {
             Place place = byId.get(id);
             if (place == null || hardExclusionPolicy.isExcluded(place)) {
                 continue;
             }
-            page.add(
-                    present(
-                            localFirstRanker.view(place, null, place.getDestinationId()),
-                            lastResortIds.contains(id)));
+            loadedPage.add(place);
+            pageLastResortFlags.add(lastResortIds.contains(id));
+            if (pageDestinationId == null) {
+                pageDestinationId = place.getDestinationId();
+            }
+        }
+        List<Place> rankedPage = localFirstRanker.views(loadedPage, null, pageDestinationId);
+        List<Place> page = new ArrayList<>();
+        for (int index = 0; index < rankedPage.size(); index++) {
+            page.add(present(rankedPage.get(index), pageLastResortFlags.get(index)));
         }
         if (overlay != null) {
             List<Place> pageLastResort = new ArrayList<>();

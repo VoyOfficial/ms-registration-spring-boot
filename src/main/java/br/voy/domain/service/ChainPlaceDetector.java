@@ -31,16 +31,15 @@ public class ChainPlaceDetector {
             return false;
         }
         String[] words = normalized.split(" ");
-        String compact = normalized.replace(" ", "");
         for (String token : tokens) {
-            if (matches(words, compact, token)) {
+            if (matches(words, token)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static boolean matches(String[] words, String compact, String token) {
+    private static boolean matches(String[] words, String token) {
         String normalizedToken = PlaceNameNormalizer.normalize(token);
         if (normalizedToken.isEmpty()) {
             return false;
@@ -55,11 +54,23 @@ public class ChainPlaceDetector {
                 return true;
             }
         }
-        String compactToken = word.replace(" ", "");
-        if (compactToken.length() >= 4 && compact.contains(compactToken)) {
-            return true;
+        return apostropheCompact(words, word);
+    }
+
+    private static boolean apostropheCompact(String[] words, String token) {
+        if (token.length() < 4 || words.length < 2) {
+            return false;
         }
-        return compactToken.length() >= 4 && compact.equals(compactToken);
+        for (int start = 0; start < words.length; start++) {
+            String joined = "";
+            for (int end = start; end < words.length; end++) {
+                joined = joined + words[end];
+                if (end > start && joined.equals(token)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean containsSequence(String[] words, String[] tokenWords) {

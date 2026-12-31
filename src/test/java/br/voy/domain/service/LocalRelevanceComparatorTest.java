@@ -56,6 +56,20 @@ class LocalRelevanceComparatorTest {
         assertEquals(List.of(1L, 2L), places.stream().map(Place::getId).toList());
     }
 
+    @Test
+    @DisplayName("Inside observation, a non-chain ranks before a chain")
+    void observationChainRanksAfterIndependent() {
+        Place independent = place(1L, false, false, true, null, 1d, 0.2, PlaceOrigin.GOOGLE);
+        Place chain =
+                place(2L, false, false, true, null, 0.1, 0.9, PlaceOrigin.GOOGLE).toBuilder()
+                        .chain(true)
+                        .build();
+        List<Place> places = new ArrayList<>(List.of(chain, independent));
+        places.sort(comparator.comparator(place -> distance(place), place -> hotspot(place)));
+
+        assertEquals(List.of(1L, 2L), places.stream().map(Place::getId).toList());
+    }
+
     private static Place place(
             long id,
             boolean local,

@@ -281,6 +281,7 @@ public class GetNearbyPlacesServiceTest {
                                                 .rating(p.getRating())
                                                 .latitude(p.getLatitude())
                                                 .longitude(p.getLongitude())
+                                                .googleTypes("cafe")
                                                 .build())
                         .collect(Collectors.toList());
         NearbyPlaces googleResponse = new NearbyPlaces(googlePlaces, null);
@@ -530,6 +531,7 @@ public class GetNearbyPlacesServiceTest {
                         .name("Extra")
                         .latitude(0.01)
                         .longitude(0)
+                        .googleTypes("cafe")
                         .build();
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(List.of(dbPlace));
@@ -698,6 +700,7 @@ public class GetNearbyPlacesServiceTest {
                         .name("Shown")
                         .latitude(0.001)
                         .longitude(0)
+                        .googleTypes("cafe")
                         .build();
         Place outside =
                 Place.builder()
@@ -735,6 +738,7 @@ public class GetNearbyPlacesServiceTest {
                         .name("Shown")
                         .latitude(0.001)
                         .longitude(0)
+                        .googleTypes("cafe")
                         .build();
         Place missing =
                 Place.builder()
@@ -742,6 +746,7 @@ public class GetNearbyPlacesServiceTest {
                         .name("Missing")
                         .latitude(0.02)
                         .longitude(0)
+                        .googleTypes("cafe")
                         .build();
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(List.of());
