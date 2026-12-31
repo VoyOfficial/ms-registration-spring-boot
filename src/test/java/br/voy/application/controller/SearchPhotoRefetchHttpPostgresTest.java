@@ -102,11 +102,12 @@ class SearchPhotoRefetchHttpPostgresTest {
     @Test
     @DisplayName("Incomplete local page uses text search without photos and hydrates stored hits")
     void incompletePageHydratesStoredGoogleHit() throws Exception {
-        Place stored = seedRestaurant("sp92-stored", "Stored House", true);
+        // cenary
+        Place stored = seedRestaurant("sp92-stored", "Catalog House", true);
         Place googleHit =
                 Place.builder()
                         .googlePlaceId("sp92-stored")
-                        .name("Stored House")
+                        .name("Catalog House")
                         .googleTypes("restaurant")
                         .rating(4.2f)
                         .userRatingsTotal(10)
@@ -115,16 +116,19 @@ class SearchPhotoRefetchHttpPostgresTest {
                         .principalPhoto("ref-sp92-stored")
                         .photos(List.of())
                         .build();
-        when(googlePlacesPort.textSearchWithoutPhotos(eq("Stored"), any(), anyInt(), any(), any()))
+        when(googlePlacesPort.textSearchWithoutPhotos(
+                        eq("HydrateHit"), any(), anyInt(), any(), any()))
                 .thenReturn(new NearbyPlaces(List.of(googleHit), null));
 
-        JsonNode body = search("Stored");
+        // action
+        JsonNode body = search("HydrateHit");
 
+        // validation
         assertEquals(1, body.path("places").size());
         assertEquals(stored.getId().longValue(), body.path("places").get(0).path("id").asLong());
         assertEquals(SEED_PHOTO, body.path("places").get(0).path("photo").asText());
         verify(googlePlacesPort)
-                .textSearchWithoutPhotos(eq("Stored"), any(), anyInt(), any(), any());
+                .textSearchWithoutPhotos(eq("HydrateHit"), any(), anyInt(), any(), any());
         verify(googlePlacesPort, never()).textSearch(any(), any(), anyInt(), any(), any());
         verify(googlePlacesPort, never()).fetchListPhoto(anyString());
     }
@@ -132,6 +136,7 @@ class SearchPhotoRefetchHttpPostgresTest {
     @Test
     @DisplayName("Photo download stays on the current page and skips a stored reference")
     void pagePhotoBudgetPersistsOnceAndSkipsOffPageHits() throws Exception {
+        // cenary
         List<Place> googlePlaces = new ArrayList<>();
         for (int index = 0; index < 21; index++) {
             googlePlaces.add(googleHit("sp92-g-" + index, "Google House " + index, index));
@@ -147,7 +152,10 @@ class SearchPhotoRefetchHttpPostgresTest {
                                         .imageBase64(SEED_PHOTO)
                                         .build());
 
+        // action
         JsonNode first = search("GoogleHouse");
+
+        // validation
         assertEquals(20, first.path("places").size());
         assertPhotoPayload(first);
         verify(googlePlacesPort, never()).fetchListPhoto("ref-sp92-g-20");
@@ -157,13 +165,19 @@ class SearchPhotoRefetchHttpPostgresTest {
                         Integer.class);
         assertEquals(20, photoRows);
 
+        org.mockito.Mockito.clearInvocations(googlePlacesPort);
+
+        // action
         JsonNode second = search("GoogleHouse");
+
+        // validation
         assertEquals(20, second.path("places").size());
         Integer photoRowsAfter =
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place_photos photo JOIN registration.place place ON place.id = photo.place_id WHERE place.google_place_id LIKE 'sp92-g-%'",
                         Integer.class);
         assertEquals(20, photoRowsAfter);
+        verify(googlePlacesPort, never()).fetchListPhoto(anyString());
     }
 
     private JsonNode search(String place) throws Exception {
