@@ -110,6 +110,91 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
         }
     }
 
+    @Test
+    @DisplayName("V47 keeps a real survivor that inherited the test Google id")
+    void v47KeepsSurvivorThatInheritedTestGoogleId() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long survivorId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility) "
+                                    + "VALUES ('Real Canela Park', 'Rua Real 10', 'Canela', DATE '2024-01-01', -29.36010, -50.83600, 'OSM', 'PUBLISHED') RETURNING id");
+            MigrationSupport.execute(
+                    connection,
+                    "INSERT INTO registration.place_photos (place_id, photo_reference) VALUES ("
+                            + survivorId
+                            + ", 'survivor-photo-96')");
+            MigrationSupport.execute(
+                    connection,
+                    "INSERT INTO registration.place_source_link (place_id, source, external_id) VALUES ("
+                            + survivorId
+                            + ", 'OSM', 'osm-real-canela-96')");
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET google_place_id = NULL, merged_into_id = "
+                            + survivorId
+                            + " WHERE id = "
+                            + seedId);
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET google_place_id = '"
+                            + TEST_PLACE_ID
+                            + "' WHERE id = "
+                            + survivorId);
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place_source_link SET place_id = "
+                            + survivorId
+                            + " WHERE source = 'GOOGLE' AND external_id = '"
+                            + TEST_PLACE_ID
+                            + "'");
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(0, countById(connection, seedId));
+            assertEquals(1, countById(connection, survivorId));
+            assertEquals("Real Canela Park", text(connection, survivorId, "name"));
+            assertEquals("Rua Real 10", text(connection, survivorId, "address"));
+            assertNull(googlePlaceId(connection, survivorId));
+            assertEquals(0, countPlace(connection, TEST_PLACE_ID));
+            assertEquals(
+                    0,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_source_link WHERE source = 'GOOGLE' AND external_id = '"
+                                    + TEST_PLACE_ID
+                                    + "'"));
+            assertEquals(
+                    1,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_source_link WHERE place_id = "
+                                    + survivorId
+                                    + " AND source = 'OSM' AND external_id = 'osm-real-canela-96'"));
+            assertEquals(
+                    1,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_photos WHERE place_id = "
+                                    + survivorId
+                                    + " AND photo_reference = 'survivor-photo-96'"));
+            for (String keptId : KEPT_V21_IDS) {
+                assertEquals(1, countPlace(connection, keptId));
+            }
+
+            MigrationSupport.apply(connection, "V47__remove_space_adventure_canela_test_place.sql");
+            assertEquals(1, countById(connection, survivorId));
+            assertNull(googlePlaceId(connection, survivorId));
+            assertEquals(0, countById(connection, seedId));
+        }
+    }
+
     private static void insertDependents(Connection connection, long testPlaceId) throws Exception {
         long userId =
                 insertReturning(
@@ -182,6 +267,43 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             try (ResultSet rows = statement.executeQuery()) {
                 rows.next();
                 return rows.getLong(1);
+            }
+        }
+    }
+
+    private static int countById(Connection connection, long placeId) throws Exception {
+        try (PreparedStatement statement =
+                connection.prepareStatement(
+                        "SELECT COUNT(*) FROM registration.place WHERE id = ?")) {
+            statement.setLong(1, placeId);
+            try (ResultSet rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
+    }
+
+    private static String text(Connection connection, long placeId, String column)
+            throws Exception {
+        try (PreparedStatement statement =
+                connection.prepareStatement(
+                        "SELECT " + column + " FROM registration.place WHERE id = ?")) {
+            statement.setLong(1, placeId);
+            try (ResultSet rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getString(1);
+            }
+        }
+    }
+
+    private static String googlePlaceId(Connection connection, long placeId) throws Exception {
+        try (PreparedStatement statement =
+                connection.prepareStatement(
+                        "SELECT google_place_id FROM registration.place WHERE id = ?")) {
+            statement.setLong(1, placeId);
+            try (ResultSet rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getString(1);
             }
         }
     }

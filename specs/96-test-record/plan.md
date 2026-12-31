@@ -94,16 +94,16 @@ Só o que a implementação cria ou edita. Esta sessão de plano **não** edita 
 
 SQL previsto, idempotente, Postgres real (o repositório não pina versão 18; `docker-compose` usa `postgres:alpine`):
 
-1. Resolver `id` de `registration.place` onde `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Sem linha: sair.
-2. `UPDATE registration.place SET merged_into_id = NULL WHERE merged_into_id = <id>`.
-3. Apagar filhos sem cascade: `place_source_link`, `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate` (`place_a_id`, `place_b_id`, `place_low_id`, `place_high_id`).
-4. `DELETE FROM registration.place WHERE id = <id>` (`place_photos` e `user_saved_places` caem por `ON DELETE CASCADE`).
-5. Não inserir substituto. Não atualizar os outros dez seeds. Não editar V21/V22.
-6. O arquivo novo cita o id histórico no `DELETE`/`WHERE`. Isso não é seed.
+1. Identificar só a linha original do seed V21 pelos campos estáveis inseridos pela V21 (`name`, `address`, `city`, `latitude`, `longitude`, `origin = GOOGLE`), e não pelo detentor atual de `google_place_id`. A linha vale se ainda tiver `ChIJSpaceAdvCanelaTest01` ou se foi absorvida (`merged_into_id` preenchido e `google_place_id` vazio).
+2. `UPDATE registration.place SET merged_into_id = NULL WHERE merged_into_id = <seed id>`.
+3. Apagar filhos sem cascade só da linha seed: `place_source_link`, `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate` (`place_a_id`, `place_b_id`, `place_low_id`, `place_high_id`).
+4. `DELETE` só da linha seed (`place_photos` e `user_saved_places` caem por `ON DELETE CASCADE`).
+5. Se um sobrevivente real herdou `ChIJSpaceAdvCanelaTest01` (`EntityResolutionService.merge` / V43–V45), manter o sobrevivente e os dados dele, limpar `google_place_id` e apagar só o vínculo `GOOGLE` desse id de teste.
+6. Não inserir substituto. Não atualizar os outros dez seeds. Não editar V21/V22. Idempotente. O arquivo novo cita o id histórico no `DELETE`/`WHERE`. Isso não é seed.
 
 **testes** (Postgres real + Flyway, `IT_DATASOURCE_*` / `NearbyV2PostgresSupport`; H2 e Mockito sozinhos não fecham). Classes `*Test` desta issue rodam no Surefire, como `PlaceSourceLinkMigrationTest` e `DiscoverHttpPostgresTest`. Failsafe só pega `*IT`.
 
-- `RemoveSpaceAdventureCanelaTestPlaceMigrationTest` — `recreateEmpty` + `migrateTo("46")` (ou a versão imediatamente anterior à migration desta issue). Nesse ponto a V27 já criou `place_source_link` GOOGLE do id sintético. Inserir também `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate`, `place_photos`, `user_saved_places` e um `merged_into_id` apontando para o lugar. Migrar até a versão nova: zero linhas com o id de teste; os dez ids reais da V21 permanecem; filhos e `merged_into_id` limpos; o DELETE não quebra FK. Reexecutar o SQL da migration nova (Flyway não reaplica arquivo já no histórico) e conferir que a segunda passagem não falha e o id continua ausente.
+- `RemoveSpaceAdventureCanelaTestPlaceMigrationTest` — `recreateEmpty` + `migrateTo("46")` (ou a versão imediatamente anterior à migration desta issue). Nesse ponto a V27 já criou `place_source_link` GOOGLE do id sintético. Caso sem merge: inserir também `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate`, `place_photos`, `user_saved_places` e um `merged_into_id` apontando para o lugar. Migrar até a versão nova: zero linhas com o id de teste; os dez ids reais da V21 permanecem; filhos e `merged_into_id` limpos; o DELETE não quebra FK. Caso com merge: seed V21 absorvido por um lugar real sem Google id; o sobrevivente fica com `ChIJSpaceAdvCanelaTest01`. Depois da migration o sobrevivente continua com o próprio nome, endereço, foto e vínculo OSM, sem o id de teste; a linha seed some. Reexecutar o SQL da migration nova (Flyway não reaplica arquivo já no histórico) e conferir que a segunda passagem não falha.
 - `RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest` — `recreateAndMigrate` no Postgres Flyway. `GET /v1/places/recommendations`, `GET /v1/places` e `GET /v1/places/discover` em Gramado (`latitude=-29.3746`, `longitude=-50.8764`) não devolvem `ChIJSpaceAdvCanelaTest01`. Snapshot de discover que ainda cite o id interno não recoloca o lugar (`pageFrozen` ignora id ausente).
 - `FlywayMigrationTestPlaceIdGuardTest` (Surefire) — lê `src/main/resources/db/migration/*.sql` e falha se algum arquivo com versão > 46 **inserir** `google_place_id` contendo `Test`. A migration de limpeza pode citar `ChIJSpaceAdvCanelaTest01` no `DELETE`/`WHERE`. V21 e V22 continuam contendo o id histórico; o guard não exige reescrevê-las.
 - Ajuste pontual se algum teste Flyway passar a contar 11 seeds da V21: esperar 10 e ausência do id de teste. Contagens relativas (`before`/`after`) não mudam.
@@ -134,8 +134,8 @@ SQL previsto, idempotente, Postgres real (o repositório não pina versão 18; `
 
 1. A origem do registro em produção é o seed Flyway `V21` (linha 93), reforçado pela janela da `V22` (linha 24). Não é insert de teste no banco de produção nem insert manual no Render.
 2. V1–V46, inclusive V21 e V22, permanecem byte a byte iguais às de `develop` @ `6fcf079`. A limpeza entra só numa migration nova.
-3. Depois do Flyway até a migration nova, `registration.place` não tem `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Os dez outros ids da V21 continuam presentes.
-4. A migration nova é idempotente e apaga dependentes com FK sem cascade (`place_source_link` da V27, `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate`, `merged_into_id`) antes de apagar o lugar. A prova migra até a versão anterior, insere esses filhos e só então aplica a migration nova; reexecuta o SQL para a segunda passagem.
+3. Depois do Flyway até a migration nova, `registration.place` não tem `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Os dez outros ids da V21 continuam presentes. A linha apagada é só o seed V21, identificado pelos campos estáveis da V21, mesmo que o id de teste tenha sido movido para outro lugar.
+4. A migration nova é idempotente e apaga dependentes com FK sem cascade (`place_source_link` da V27, `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate`, `merged_into_id`) só da linha seed, antes de apagá-la. A prova migra até a versão anterior, insere esses filhos e só então aplica a migration nova; reexecuta o SQL para a segunda passagem.
 5. `GET /v1/places/recommendations` em Gramado (`latitude=-29.3746`, `longitude=-50.8764`) num Postgres migrado até a versão nova não devolve `ChIJSpaceAdvCanelaTest01`. A prova é HTTP nesse banco, não só SQL.
 6. Nearby (`GET /v1/places`) e discover (`GET /v1/places/discover`) no mesmo banco não devolvem esse id. `status = false` sozinho não seria suficiente, porque essas listas não filtram `status`. Snapshot de discover que cite o id interno ignora lugar ausente.
 7. Fixture de teste em `src/test` pode continuar usando o id sintético. Produção não lê `src/test/resources`.
@@ -144,6 +144,7 @@ SQL previsto, idempotente, Postgres real (o repositório não pina versão 18; `
 10. Testes de migration e HTTP desta issue rodam contra Postgres real migrado pelo Flyway (`IT_DATASOURCE_*` / `NearbyV2PostgresSupport`). H2, Mockito ou repositório em memória sozinhos não fecham o critério.
 11. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas.
 12. `./mvnw clean verify` verde com `IT_DATASOURCE_*`.
+13. Se um lugar real sem Google id absorveu o seed e herdou `ChIJSpaceAdvCanelaTest01`, a migration mantém o sobrevivente e os dados dele, zera esse `google_place_id`, remove só o vínculo/filhos do registro de teste e apaga a linha seed. Nunca apaga o sobrevivente real.
 
 ## Decisões acordadas
 

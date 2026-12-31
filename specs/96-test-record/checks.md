@@ -12,10 +12,10 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [x] C2: V1–V46, inclusive V21 e V22, permanecem byte a byte iguais às de `develop` @ `6fcf079`. A limpeza entra só numa migration nova.
   - Prova: `git diff origin/develop...HEAD -- src/main/resources/db/migration` não altera nenhum arquivo V1–V46; `git diff --name-only origin/develop...HEAD -- src/main/resources/db/migration` lista só o arquivo novo (V47 ou a versão renumerada)
 
-- [x] C3: Depois do Flyway até a migration nova, `registration.place` não tem `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Os dez outros ids da V21 continuam presentes.
+- [x] C3: Depois do Flyway até a migration nova, `registration.place` não tem `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Os dez outros ids da V21 continuam presentes. A linha apagada é só o seed V21, identificado pelos campos estáveis da V21, mesmo que o id de teste tenha sido movido para outro lugar.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest`
 
-- [x] C4: A migration nova é idempotente e apaga dependentes com FK sem cascade (`place_source_link` da V27, `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate`, `merged_into_id`) antes de apagar o lugar. A prova migra até a versão anterior, insere esses filhos e só então aplica a migration nova; reexecuta o SQL para a segunda passagem.
+- [x] C4: A migration nova é idempotente e apaga dependentes com FK sem cascade (`place_source_link` da V27, `place_curation`, `place_tripadvisor_mapping`, `place_dedup_candidate`, `merged_into_id`) só da linha seed, antes de apagá-la. A prova migra até a versão anterior, insere esses filhos e só então aplica a migration nova; reexecuta o SQL para a segunda passagem.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest`
 
 - [x] C5: `GET /v1/places/recommendations` em Gramado (`latitude=-29.3746`, `longitude=-50.8764`) num Postgres migrado até a versão nova não devolve `ChIJSpaceAdvCanelaTest01`. A prova é HTTP nesse banco, não só SQL.
@@ -42,12 +42,15 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [x] C12: `./mvnw clean verify` verde com `IT_DATASOURCE_*`.
   - Prova: `./mvnw clean verify`
 
+- [x] C13: Se um lugar real sem Google id absorveu o seed e herdou `ChIJSpaceAdvCanelaTest01`, a migration mantém o sobrevivente e os dados dele, zera esse `google_place_id`, remove só o vínculo/filhos do registro de teste e apaga a linha seed. Nunca apaga o sobrevivente real.
+  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsSurvivorThatInheritedTestGoogleId`
+
 ## Implementação
 
-- `./mvnw test -Dtest=FlywayMigrationTestPlaceIdGuardTest,RemoveSpaceAdventureCanelaTestPlaceMigrationTest,RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest`: 6 tests, 0 failures
-- `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 581/0/0/0, Failsafe 60/0/0/2, BUILD SUCCESS
+- `./mvnw test -Dtest=FlywayMigrationTestPlaceIdGuardTest,RemoveSpaceAdventureCanelaTestPlaceMigrationTest,RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest`: 7 tests, 0 failures
+- `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 582/0/0/0, Failsafe 60/0/0/2, BUILD SUCCESS
 - Postgres migrado: Flyway 47; `ChIJSpaceAdvCanelaTest01` ausente; 10 ids V21 restantes
-- `AuthAcceptance` atualizado: última versão Flyway 47
+- Caso de merge: sobrevivente real permanece sem o id de teste; linha seed some
 
 ## Handoff
 
