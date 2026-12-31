@@ -65,6 +65,9 @@ public class PlaceController {
 
     @Autowired private DiscoverPlacesUseCase discoverPlacesUseCase;
 
+    private final RecommendedPlacesCoordinateValidator recommendedPlacesCoordinateValidator =
+            new RecommendedPlacesCoordinateValidator();
+
     @Operation(
             summary = "Search places by name",
             description =
@@ -404,8 +407,10 @@ public class PlaceController {
             responseCode = "400",
             description =
                     "DefaultResponse when required latitude/longitude are missing, coordinates have"
-                            + " an invalid format, error.places.recommendation.out.of.range, or"
-                            + " error.places.recommendation.page.size.exceeded",
+                            + " an invalid format, error.places.recommendation.out.of.range,"
+                            + " error.places.recommendation.page.size.exceeded,"
+                            + " error.places.recommendation.latitude.out.of.range, or"
+                            + " error.places.recommendation.longitude.out.of.range",
             content =
                     @Content(
                             mediaType = "application/json",
@@ -448,6 +453,8 @@ public class PlaceController {
                 longitude,
                 pageSize,
                 nextPageToken);
+
+        recommendedPlacesCoordinateValidator.validate(latitude, longitude);
 
         var recommendedPlaces =
                 placeRecommendationUseCase.getRecommendedPlaces(
