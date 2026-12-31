@@ -25,11 +25,11 @@ Verdade desejada: com o ranking V2 ligado (default deste plano), `GET /v1/places
 2. `PlaceController.getNearbyPlaces` continua delegando a `GetNearbyPlacesUseCase`. Não roteia para `DiscoverPlacesUseCase`.
 3. `GetNearbyPlacesService` lê `voy.places.v2.nearby-enabled` (default **true** neste plano). Token inválido, expirado ou de outra busca continua `InvalidPaginationTokenException` → **400**.
 4. Carrega o snapshot do banco no raio (`findNearbyPlacesByCoordinates`), aplica `placeType` e `HardExclusionPolicy` como hoje.
-5. Flag ligada: ordena snapshot e pendentes Google com `LocalRelevanceComparator`, distância em km e hotspot via `LocalScoreSignalsPort.hotspotOf(localScoreSignals)`. Flag desligada: mantém a ordem atual por distância, id e `googlePlaceId`.
-6. A página de 20 é montada nessa ordem. Página incompleta ainda chama o Google Nearby da V1, persiste e reordena o conjunto com o mesmo comparador.
-7. Cada item da resposta passa por um `normalizePlace` que preserva os campos V2. `PlaceController` mapeia com `PlaceResponse.fromDomain`.
-8. Há próxima página quando ainda há snapshot depois do cursor, pendente Google ou token Google. O token HMAC continua amarrado a lat/lng/raio/`placeType` e ao TTL. Com ranking ligado, o cursor identifica o último lugar da ordem local (versão nova do token). Token da versão antiga, com ranking ligado, responde **400**.
-9. Zero resultados na primeira página continua o fluxo atual do controller (lista vazia / 204 conforme o contrato V1 já coberto pelos testes). Parâmetro obrigatório ausente continua **400**.
+5. Flag ligada: ordena snapshot e pendentes Google com `LocalRelevanceComparator`, distância em km e hotspot via `LocalScoreSignalsPort.hotspotOf(localScoreSignals)`. A ordem é a do comparador atual: `is_local` por LocalScore desc; depois os demais por LocalScore (nulo por último); por fim `em_observacao` por hotspot desc e distância. Flag desligada: mantém a ordem atual por distância, id e `googlePlaceId`.
+6. A página de 20 é montada nessa ordem. Página incompleta ainda chama o Google Nearby da V1, persiste e reordena o conjunto com o mesmo comparador. Hit Google com exclusão dura continua fora.
+7. Cada item da resposta passa por um `normalizePlace` que preserva `origin`, `isLocal`, `inObservation`, `lastResort`, `localScore` e `localScoreSignals`. `lastResort` no nearby é o valor que o `Place` de domínio já carrega; esta issue não inventa o overlay de last-resort do discover (`PlaceModel` não grava essa coluna). `PlaceController` mapeia com `PlaceResponse.fromDomain`.
+8. Há próxima página quando ainda há snapshot depois do cursor, pendente Google ou token Google. O token HMAC continua amarrado a lat/lng/raio/`placeType` e ao TTL. Com ranking ligado, o cursor identifica o último lugar **snapshot** da ordem local (`placeId` + `googlePlaceId`); `isAfter` segue essa lista ranqueada, não `distanceCm`. Token da versão só-distância (VERSION 2 atual), com ranking ligado, responde **400**. Com ranking desligado, encode/decode da VERSION 2 e o cursor `(distanceCm, placeId, googlePlaceId)` permanecem.
+9. Lista vazia na primeira página continua **200** com `places: []`, como `PlaceController.getNearbyPlaces` faz hoje. **204** continua o caminho `NearbyPlacesZeroResultsApiClientException`. Parâmetro obrigatório ausente continua **400**.
 
 ## Impact
 
@@ -38,8 +38,9 @@ Verdade desejada: com o ranking V2 ligado (default deste plano), `GET /v1/places
 - `GET /v1/places` passa a ordenar por relevância local quando `voy.places.v2.nearby-enabled=true`.
 - Default da flag em `src/main/resources/application.yaml` passa a `true`, lido de fato pelo serviço. Env opcional `VOY_PLACES_V2_NEARBY_ENABLED`.
 - Itens do nearby passam a expor `origin`, `isLocal`, `inObservation`, `lastResort` quando o domínio os tem.
-- Token de paginação do nearby ganha cursor compatível com a ordem local; versão antiga com ranking ligado → **400**.
-- Testes novos contra Postgres migrado pelo Flyway provam ordem local ≠ ordem só por distância, campos V2 na resposta, página 2 sem pular/repetir, e contrato V1 (5 km, 400).
+- Token de paginação do nearby ganha cursor compatível com a ordem local; versão antiga com ranking ligado → **400**. Com ranking desligado, VERSION 2 continua aceita.
+- Testes novos contra Postgres migrado pelo Flyway provam a ordem completa do comparador (não só “local mais longe”), campos V2 na resposta, página 2 com ordem local ≠ distância, fill Google reordenado, e contrato V1 (5 km, página 20, 400).
+- `README.md` ganha a linha `VOY_PLACES_V2_NEARBY_ENABLED` (kill switch; default `true`).
 
 **Não muda**
 
@@ -88,9 +89,9 @@ Contexto: `/api/registration`.
 | Item | Valor |
 | --- | --- |
 | Query | `latitude`, `longitude` obrigatórios; `radius` default **5000**; `placeType`; `nextPageToken` |
-| 200 | `NearbyPlacesResponse` com até 20 itens. Campos aditivos já existentes em `PlaceResponse`: `origin`, `isLocal`, `lastResort`, `inObservation` |
-| 400 | Token inválido/expirado/versão antiga com ranking ligado (`DefaultResponse`, contrato V1). Params obrigatórios ausentes |
-| 204 | Sem resultados na primeira página, se o contrato V1 atual já devolver 204 |
+| 200 | `NearbyPlacesResponse` com até 20 itens. Lista vazia na primeira página continua 200 com `places: []`. Campos aditivos já existentes em `PlaceResponse`: `origin`, `isLocal`, `lastResort`, `inObservation` |
+| 400 | Token inválido/expirado/versão só-distância com ranking ligado (`DefaultResponse`, contrato V1). Params obrigatórios ausentes |
+| 204 | `NearbyPlacesZeroResultsApiClientException`, como o contrato V1 atual |
 | Auth | `Authorization: Bearer` = `API_ACCESS_TOKEN` quando `REQUIRE_API_TOKEN=true`. Sem mudança |
 
 Ordenação com ranking ligado: `is_local` por LocalScore desc e distância; depois os demais por LocalScore (nulo por último) e distância; por fim `em_observacao` por hotspot desc e distância. Distância continua filtro duro do raio.
@@ -103,7 +104,8 @@ Config:
 
 - `voy.places.v2.nearby-enabled` default **true** em `src/main/resources/application.yaml`
 - override `${VOY_PLACES_V2_NEARBY_ENABLED:true}`
-- `src/test/resources/application.yaml` pode permanecer `false` para os testes V1 de ordem por distância; os ITs de ranking ligam a flag
+- `src/test/resources/application.yaml` permanece `false` para os testes V1 de ordem por distância; os ITs de ranking ligam a flag
+- Campo Java da flag no `GetNearbyPlacesService` nasce `false` quando o Spring não injeta `@Value`, para `GetNearbyPlacesServiceTest` e `HardExclusionListsTest` (`@InjectMocks`) continuarem no caminho V1. Produção lê `@Value("${voy.places.v2.nearby-enabled:true}")`. Os testes de ranking ligam a flag e injetam o `LocalRelevanceComparator` real.
 
 OpenAPI: a descrição de `GET /v1/places` passa a dizer que a ordem é relevância local quando a flag está ligada, com raio 5 km e token V1. Sem endpoint novo.
 
@@ -113,8 +115,8 @@ Só o que a implementação vai criar ou editar. Sem `src/` neste passo de plano
 
 **domain**
 
-- `service/GetNearbyPlacesService.java` — flag, `LocalRelevanceComparator`, `LocalScoreSignalsPort`, cursor, `normalizePlace` com campos V2. Arquivo hoje com 492 linhas; permanecer abaixo de 1000.
-- `utils/NearbyPaginationToken.java` — versão/cursor da ordem local. `bindingOf` intacto para o discover.
+- `service/GetNearbyPlacesService.java` — flag (`@Value`, default Java `false` sem Spring), `LocalRelevanceComparator`, `LocalScoreSignalsPort`, cursor da ordem local, `normalizePlace` com campos V2. Arquivo hoje com 492 linhas; permanecer abaixo de 1000.
+- `utils/NearbyPaginationToken.java` — VERSION nova e cursor da ordem local quando o ranking está ligado; VERSION 2 e cursor de distância quando está desligado. `bindingOf` intacto para o discover.
 
 **application**
 
@@ -128,14 +130,24 @@ Só o que a implementação vai criar ou editar. Sem `src/` neste passo de plano
 **docs** (na implementação, não neste plano)
 
 - `docs/changes/2026-12-31-nearby-local-ranking.md`
+- `README.md` — linha `VOY_PLACES_V2_NEARBY_ENABLED`
 
 **testes** (ITs contra Postgres real + Flyway, `IT_DATASOURCE_*`; H2 e Mockito sozinhos não fecham a issue)
 
-- `GetNearbyPlacesLocalRankingTest` — unidade: com flag ligada, local com score alto vem antes de não local mais perto; com flag desligada, ordem por distância. Não inflar `GetNearbyPlacesServiceTest` (789 linhas).
-- `NearbyPaginationTokenTest` — token novo round-trip; versão antiga rejeitada quando o decoder da ordem local estiver ativo
-- `NearbyLocalRankingHttpPostgresTest` — IT HTTP + Postgres Flyway: dois lugares no raio, o mais longe `is_local=true` com score alto sai primeiro; resposta traz `isLocal=true` e `origin`; página 2 continua a ordem sem repetir id; raio default 5 km exclui lugar a >5 km; token lixo → **400**
-- `NearbyV2V1FlagHttpPostgresTest` — ampliar: com flag ligada o contrato V1 (400, 5 km, paginação) permanece **e** a ordem deixa de ser só distância quando os scores diferem
-- `NearbyV2V1HttpPostgresTest` / `V1NearbyContractTest` — continuam verdes com a flag de teste desligada ou com asserts de contrato, não de ordem local
+- `GetNearbyPlacesLocalRankingTest` — unidade: flag ligada, grupos do comparador (local score alto, local score baixo, não local, em observação); flag desligada, ordem por distância. Não inflar `GetNearbyPlacesServiceTest` (789 linhas).
+- `NearbyPaginationTokenTest` — token da ordem local round-trip; VERSION 2 rejeitada quando o decoder da ordem local estiver ativo; VERSION 2 round-trip quando o ranking estiver desligado
+- `NearbyRankingFlagConfigTest` — lê `src/main/resources/application.yaml` e exige default `true` com placeholder `${VOY_PLACES_V2_NEARBY_ENABLED:true}`; lê `src/test/resources/application.yaml` e exige `nearby-enabled: false`
+- `NearbyLocalRankingHttpPostgresTest` — IT HTTP + Postgres Flyway, flag ligada:
+  - `localGroupsOutrankDistanceOrder`: no mesmo raio, local score alto mais longe, local score baixo, não local mais perto, em observação; a resposta segue essa ordem, não a distância
+  - `fartherLocalOutranksCloserNonLocal`: o mais longe `is_local=true` com score alto sai primeiro
+  - `nearbyResponseKeepsLocalAndOrigin`: item local traz `isLocal=true`, `origin`, `inObservation` e `lastResort` coerentes com o domínio (`lastResort=false` na linha de banco)
+  - `secondPageContinuesLocalOrder`: ≥21 lugares cuja ordem local **difere** da ordem só por distância; página 2 continua a ordem local sem repetir nem pular id
+  - `oldDistanceTokenIs400WhenRankingOn`: token VERSION 2 → **400**
+  - `invalidTokenStays400AndFiveKmDefaultHolds`: token lixo → **400**; default 5 km exclui lugar a >5 km; primeira página cheia tem 20 itens
+  - `googleFillIsReorderedByLocalRelevance`: página incompleta; stub Google devolve um local de score alto e um não local mais perto; a página sai na ordem local; hit fechado/excluído continua fora
+- `NearbyV2V1FlagHttpPostgresTest` — ampliar: com flag ligada o contrato V1 (400, 5 km, página 20, paginação) permanece **e** a ordem deixa de ser só distância quando os scores diferem
+- `NearbyV2V1HttpPostgresTest` / `V1NearbyContractTest` — continuam verdes com a flag de teste desligada; `NearbyV2V1HttpPostgresTest` ainda pagina com token emitido nesse modo
+- `GetNearbyPlacesLocalRankingTest#flagOffKeepsDistanceOrder` e um IT ou o token test com flag off provam VERSION 2 ainda aceita
 - `ArchitectureFitnessTest`, `ApiDocumentationValidatorTest`
 - `./mvnw clean verify` verde
 
@@ -150,19 +162,19 @@ Só o que a implementação vai criar ou editar. Sem `src/` neste passo de plano
 
 ## Criteria
 
-1. Com `voy.places.v2.nearby-enabled=true`, `GET /v1/places` ordena pelo `LocalRelevanceComparator` (locais por LocalScore → demais → em observação por hotspot/distância), não só por distância. Distância permanece filtro do raio.
+1. Com `voy.places.v2.nearby-enabled=true`, `GET /v1/places` ordena pelo `LocalRelevanceComparator` (locais por LocalScore → demais → em observação por hotspot/distância), não só por distância. Distância permanece filtro do raio. A prova HTTP usa os quatro grupos no mesmo raio.
 2. Um lugar `is_local=true` mais longe, com LocalScore maior, sai antes de um não local mais perto, quando ambos estão no raio.
-3. A resposta do nearby inclui `isLocal`, `origin`, `inObservation` e `lastResort` coerentes com a linha de domínio; `normalizePlace` não zera esses campos.
+3. A resposta do nearby inclui `isLocal`, `origin`, `inObservation` e `lastResort` coerentes com o `Place` de domínio; `normalizePlace` não zera esses campos. `lastResort` no nearby não ganha o overlay do discover.
 4. Contrato V1 permanece: raio padrão 5 km, página 20, token inválido **400** + `DefaultResponse`, `GET /v1/places` não passa a usar o raio 10 km nem o token **422** do discover.
-5. Paginação com ranking ligado: a página 2 continua a ordem local, sem repetir nem pular id da página 1. Token da versão só-distância, com ranking ligado, responde **400**.
-6. Flag desligada restaura a ordem por distância, id e `googlePlaceId` e o token V1 atual.
-7. Default de produção da flag é `true` e o serviço lê a propriedade. Env `VOY_PLACES_V2_NEARBY_ENABLED` sobrescreve.
-8. Página incompleta ainda completa com o Google da V1; os hits entram na mesma ordem local e nas exclusões duras já existentes.
+5. Paginação com ranking ligado: a página 2 continua a ordem local, sem repetir nem pular id da página 1. A fixture da página 2 tem ordem local diferente da ordem só por distância. Token da versão só-distância, com ranking ligado, responde **400**.
+6. Flag desligada restaura a ordem por distância, id e `googlePlaceId` e o token V1 atual (VERSION 2, cursor de distância).
+7. Default de produção da flag é `true` e o serviço lê a propriedade. Env `VOY_PLACES_V2_NEARBY_ENABLED` sobrescreve. O yaml de teste permanece `false`.
+8. Página incompleta ainda completa com o Google da V1; os hits entram na mesma ordem local e nas exclusões duras já existentes. A prova é IT HTTP + Postgres com a flag ligada, não Mockito sozinho.
 9. Esta issue não altera LocalScore, `is_local`, `is_chain`, filtro de tipo, discover, ingestão nem jobs (#80, #81).
 10. Nenhuma migration V1–V46 é editada. Esta issue não adiciona V47.
 11. ITs da ordem e dos campos V2 rodam contra Postgres migrado pelo Flyway. Mockito ou H2 sozinhos não fecham o critério.
 12. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas.
-13. `./mvnw clean verify` verde com `IT_DATASOURCE_*`. `ArchitectureFitnessTest` e `ApiDocumentationValidatorTest` verdes.
+13. `./mvnw clean verify` verde com `IT_DATASOURCE_*`. `ArchitectureFitnessTest` e `ApiDocumentationValidatorTest` verdes. Os testes Mockito atuais de nearby (`GetNearbyPlacesServiceTest`, `HardExclusionListsTest`) seguem verdes sem Spring injetar a flag.
 
 ## Fora de escopo
 
@@ -205,7 +217,7 @@ Marlon pediu execução autônoma. Cada ponto aberto lista opções; a recomenda
 - B: Cursor/versão novos alinhados à ordem local; token antigo com ranking ligado → 400.
 - C: Reusar a tabela `discover_snapshot` do discover.
 
-**Adotada: B.** O cursor por distância pula e repete itens quando a ordem não é distância. A tabela de snapshot do discover é superfície da #80/#67 e acoplaria o nearby ao fluxo V2 de 10 km. Tokens V1 expiram em 30 min; 400 na versão antiga é o contrato já usado para token inválido.
+**Adotada: B.** O cursor por distância pula e repete itens quando a ordem não é distância. Com ranking ligado o cursor guarda o último `placeId`/`googlePlaceId` da ordem local. A tabela de snapshot do discover é superfície da #80/#67 e acoplaria o nearby ao fluxo V2 de 10 km. Tokens V1 expiram em 30 min; 400 na versão antiga é o contrato já usado para token inválido. Com ranking desligado a VERSION 2 continua válida.
 
 ### D5 — Fronteira com a #80 e a #81
 
@@ -230,4 +242,4 @@ Marlon pediu execução autônoma. Cada ponto aberto lista opções; a recomenda
 
 ## Próximo passo
 
-Revisão humana deste plano. Implementação em janela nova: `/speckit.lean-checks` não roda nesta conversa de planejamento. Os checks executáveis estão em `specs/82-nearby-ranking/checks.md` para `/speckit.verify`. Sem código de produção neste commit.
+Implementação do Landing numa sessão nova. Esta conferência independente ajustou plano e checks; não escreveu código de produção. Sem pull request.
