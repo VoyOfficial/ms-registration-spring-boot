@@ -84,7 +84,9 @@ public class PlaceController {
             content = @Content)
     @ApiResponse(
             responseCode = "400",
-            description = "Missing required query params place, latitude or longitude",
+            description =
+                    "Missing required query params place, latitude or longitude, or"
+                            + " error.places.pagination.token.invalid",
             content =
                     @Content(
                             mediaType = "application/json",

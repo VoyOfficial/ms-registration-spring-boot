@@ -29,6 +29,15 @@ public interface GooglePlacesPort {
             String placeType,
             String nextPageToken);
 
+    default NearbyPlaces textSearchWithoutPhotos(
+            String query,
+            Coordinates coordinates,
+            Integer radiusMeters,
+            String placeType,
+            String nextPageToken) {
+        return textSearch(query, coordinates, radiusMeters, placeType, nextPageToken);
+    }
+
     default br.voy.domain.entity.PlacePhoto fetchListPhoto(String photoReference) {
         return null;
     }

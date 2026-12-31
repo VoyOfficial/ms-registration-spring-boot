@@ -66,6 +66,8 @@ class SearchPlacesRadiusIntegrationTest {
         placeJpaRepository.deleteAll();
         when(googlePlacesPort.textSearch(any(), any(), any(), any(), any()))
                 .thenReturn(new NearbyPlaces(List.of(), null));
+        when(googlePlacesPort.textSearchWithoutPhotos(any(), any(), any(), any(), any()))
+                .thenReturn(new NearbyPlaces(List.of(), null));
     }
 
     @Test
@@ -93,7 +95,7 @@ class SearchPlacesRadiusIntegrationTest {
         for (int index = 0; index < 20; index++) {
             save("gramado-" + index, "Pizza Gramado " + index, 5.0f, -29.3705632, -50.8786955);
         }
-        when(googlePlacesPort.textSearch(any(), any(), any(), any(), any()))
+        when(googlePlacesPort.textSearchWithoutPhotos(any(), any(), any(), any(), any()))
                 .thenReturn(
                         new NearbyPlaces(
                                 List.of(
@@ -113,7 +115,8 @@ class SearchPlacesRadiusIntegrationTest {
 
         assertOnly(placesFrom(MOUNTAIN_VIEW_LATITUDE, MOUNTAIN_VIEW_LONGITUDE), "Pizza Google");
         verify(googlePlacesPort)
-                .textSearch(eq("Pizza"), any(Coordinates.class), eq(5000), isNull(), isNull());
+                .textSearchWithoutPhotos(
+                        eq("Pizza"), any(Coordinates.class), eq(5000), isNull(), isNull());
         assertThat(placeJpaRepository.findByGooglePlaceId("google-near")).isPresent();
         assertThat(placeJpaRepository.findByGooglePlaceId("google-far")).isEmpty();
     }

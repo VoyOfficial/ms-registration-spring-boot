@@ -3,9 +3,12 @@ package br.voy.domain.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -18,12 +21,20 @@ import static org.mockito.Mockito.when;
 import br.voy.domain.entity.Coordinates;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
+import br.voy.domain.entity.SearchSnapshot;
+import br.voy.domain.exception.InvalidPaginationTokenException;
+import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
 import br.voy.domain.ports.GooglePlacesPort;
+import br.voy.domain.ports.SearchSnapshotPort;
 import br.voy.domain.repository.PlaceRepository;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,9 +43,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class SearchPlacesServiceTest {
 
     private static final double LATITUDE = -29.366054;
@@ -47,12 +61,61 @@ class SearchPlacesServiceTest {
 
     @Mock PlacePersistService placePersistService;
 
+    @Mock SearchSnapshotPort searchSnapshotPort;
+
     @InjectMocks SearchPlacesService service;
+
+    private final Map<Long, Place> byId = new HashMap<>();
+    private final Map<String, Place> byGoogleId = new HashMap<>();
+    private final Map<String, SearchSnapshot> snapshots = new HashMap<>();
+    private final AtomicLong nextId = new AtomicLong(1);
+    private final List<Long> retryDelays = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(service, "pageSize", 20);
         ReflectionTestUtils.setField(service, "earthRadiusKm", 6371.0);
+        ReflectionTestUtils.setField(service, "paginationTtlSeconds", 1800L);
+        service.retryPause = retryDelays::add;
+        byId.clear();
+        byGoogleId.clear();
+        snapshots.clear();
+        retryDelays.clear();
+        nextId.set(1);
+        when(placeRepository.findPlaceByGooglePlaceId(anyString()))
+                .thenAnswer(
+                        invocation ->
+                                Optional.ofNullable(byGoogleId.get(invocation.getArgument(0))));
+        when(placeRepository.findPlacesByIds(anyList()))
+                .thenAnswer(
+                        invocation -> {
+                            List<Long> ids = invocation.getArgument(0);
+                            List<Place> found = new ArrayList<>();
+                            for (Long id : ids) {
+                                Place place = byId.get(id);
+                                if (place != null) {
+                                    found.add(place);
+                                }
+                            }
+                            return found;
+                        });
+        when(searchSnapshotPort.put(anyList(), anyLong()))
+                .thenAnswer(
+                        invocation -> {
+                            String key = "snap-" + snapshots.size();
+                            snapshots.put(
+                                    key,
+                                    SearchSnapshot.builder()
+                                            .id(key)
+                                            .placeIds(new ArrayList<>(invocation.getArgument(0)))
+                                            .expiresAtEpochMillis(invocation.getArgument(1))
+                                            .build());
+                            return Optional.of(key);
+                        });
+        when(searchSnapshotPort.get(anyString(), anyLong()))
+                .thenAnswer(
+                        invocation ->
+                                Optional.ofNullable(snapshots.get(invocation.getArgument(0))));
     }
 
     @Test
@@ -74,7 +137,8 @@ class SearchPlacesServiceTest {
                         .collect(Collectors.toSet())
                         .containsAll(Set.of("Hard Rock Cafe", "HARD Rock Bar")));
         assertNotNull(result.getPlaces().get(0).getDistanceFromUserLocation());
-        verify(googlePlacesPort).textSearch(eq("hard"), any(), anyInt(), isNull(), isNull());
+        verify(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("hard"), any(), anyInt(), isNull(), isNull());
     }
 
     @Test
@@ -170,7 +234,7 @@ class SearchPlacesServiceTest {
                         place("gp3", "Rock Google B", "restaurant", 4.2f, 15, -29.39, -50.90));
         doReturn(new NearbyPlaces(googlePlaces, null))
                 .when(googlePlacesPort)
-                .textSearch(eq("rock"), any(), anyInt(), isNull(), isNull());
+                .textSearchWithoutPhotos(eq("rock"), any(), anyInt(), isNull(), isNull());
 
         var result = service.searchPlaces("rock", USER, null, null, null);
 
@@ -212,12 +276,13 @@ class SearchPlacesServiceTest {
                         .map(Place::getGooglePlaceId)
                         .collect(Collectors.toSet()));
         assertTrue(overlap.isEmpty());
-        verify(googlePlacesPort, never()).textSearch(anyString(), any(), anyInt(), any(), any());
+        verify(googlePlacesPort, never())
+                .textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any());
     }
 
     @Test
-    @DisplayName("Must treat invalid token as first page")
-    void mustTreatInvalidTokenAsFirstPage() {
+    @DisplayName("Must reject invalid token")
+    void mustTreatInvalidTokenAsInvalidPaginationToken() {
         stubDb("x", List.of(place("gp1", "X Place", "restaurant", 4.0f, 10, -29.37, -50.88)));
         stubEmptyGoogle();
         String unsigned =
@@ -225,11 +290,23 @@ class SearchPlacesServiceTest {
                         .withoutPadding()
                         .encodeToString("100".getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
-        var result = service.searchPlaces("x", USER, null, null, unsigned);
+        assertThrows(
+                InvalidPaginationTokenException.class,
+                () -> service.searchPlaces("x", USER, null, null, unsigned));
+        verify(googlePlacesPort, never())
+                .textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Must treat blank token as first page")
+    void mustTreatBlankTokenAsFirstPage() {
+        stubDb("x", List.of(place("gp1", "X Place", "restaurant", 4.0f, 10, -29.37, -50.88)));
+        stubEmptyGoogle();
+
+        var result = service.searchPlaces("x", USER, null, null, "  ");
 
         assertEquals(1, result.getPlaces().size());
         assertEquals("gp1", result.getPlaces().get(0).getGooglePlaceId());
-        verify(googlePlacesPort).textSearch(eq("x"), eq(USER), anyInt(), isNull(), isNull());
     }
 
     @Test
@@ -275,7 +352,8 @@ class SearchPlacesServiceTest {
 
         assertEquals(List.of("Pizza Museum Near", "Pizza Museum Far"), namesOf(result));
         verify(googlePlacesPort)
-                .textSearch(eq("Pizza"), eq(USER), eq(5000), eq("tourist_attraction"), isNull());
+                .textSearchWithoutPhotos(
+                        eq("Pizza"), eq(USER), eq(5000), eq("tourist_attraction"), isNull());
     }
 
     @Test
@@ -293,7 +371,14 @@ class SearchPlacesServiceTest {
 
         assertEquals(2, result.getPlaces().size());
         assertNotNull(result.getNextTokenPage());
-        verify(googlePlacesPort, never()).textSearch(anyString(), any(), anyInt(), any(), any());
+        verify(googlePlacesPort, never())
+                .textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Must skip Google when local page fills")
+    void mustNotCallGoogleWhenLocalPageFills() {
+        mustSkipGoogleWhenDbFillsPage();
     }
 
     @Test
@@ -319,7 +404,8 @@ class SearchPlacesServiceTest {
                                 "Pizza", USER, null, PlaceSearchOrdination.MOST_RATED, null));
 
         assertEquals(List.of("Pizza Guys"), names);
-        verify(googlePlacesPort).textSearch(eq("Pizza"), eq(USER), eq(5000), isNull(), isNull());
+        verify(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("Pizza"), eq(USER), eq(5000), isNull(), isNull());
     }
 
     @Test
@@ -360,7 +446,7 @@ class SearchPlacesServiceTest {
                                                 -50.88)),
                                 null))
                 .when(googlePlacesPort)
-                .textSearch(eq("Pizza"), any(), eq(5000), isNull(), isNull());
+                .textSearchWithoutPhotos(eq("Pizza"), any(), eq(5000), isNull(), isNull());
 
         Coordinates mountainView = new Coordinates(37.421998333333335, -122.084);
         var result =
@@ -370,7 +456,8 @@ class SearchPlacesServiceTest {
         assertEquals(List.of("Pizza Google", "Pizza Guys"), namesOf(result));
         verify(placePersistService, times(1)).saveIfAbsent(any());
         verify(googlePlacesPort)
-                .textSearch(eq("Pizza"), eq(mountainView), eq(5000), isNull(), isNull());
+                .textSearchWithoutPhotos(
+                        eq("Pizza"), eq(mountainView), eq(5000), isNull(), isNull());
     }
 
     @Test
@@ -385,6 +472,224 @@ class SearchPlacesServiceTest {
         assertNull(result.getNextTokenPage());
     }
 
+    @Test
+    void mustKeepClosestOrderAcrossPagesWhenGoogleLaterPageHasNearerHit() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb("restaurante", List.of());
+        Place far = place("g-far", "Far", "restaurant", 4.0f, 10, -29.385, -50.877);
+        Place mid = place("g-mid", "Mid", "restaurant", 4.0f, 10, -29.376, -50.877);
+        Place near = place("g-near", "Near", "restaurant", 4.0f, 10, -29.3662, -50.8772);
+        doReturn(new NearbyPlaces(List.of(far, mid), "google-2"))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("restaurante"), any(), anyInt(), isNull(), isNull());
+        doReturn(new NearbyPlaces(List.of(near), null))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(
+                        eq("restaurante"), any(), anyInt(), isNull(), eq("google-2"));
+
+        var first = service.searchPlaces("restaurante", USER, null, null, null);
+        var second =
+                service.searchPlaces("restaurante", USER, null, null, first.getNextTokenPage());
+
+        assertEquals(List.of("Near", "Mid"), namesOf(first));
+        assertEquals(List.of("Far"), namesOf(second));
+        assertTrue(distance(second.getPlaces().get(0)) >= distance(first.getPlaces().get(1)));
+    }
+
+    @Test
+    void mustEmitPagesAsSlicesOfTheCombinedSortedSet() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb(
+                "slice",
+                List.of(place("db-far", "DbFar", "restaurant", 4.0f, 10, -29.385, -50.877)));
+        Place googleNear = place("g-near", "GNear", "restaurant", 4.0f, 10, -29.3662, -50.8772);
+        Place googleMid = place("g-mid", "GMid", "restaurant", 4.0f, 10, -29.376, -50.877);
+        doReturn(new NearbyPlaces(List.of(googleNear, googleMid), null))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("slice"), any(), anyInt(), isNull(), isNull());
+
+        var first = service.searchPlaces("slice", USER, null, null, null);
+        var second = service.searchPlaces("slice", USER, null, null, first.getNextTokenPage());
+
+        assertEquals(List.of("GNear", "GMid"), namesOf(first));
+        assertEquals(List.of("DbFar"), namesOf(second));
+    }
+
+    @Test
+    void mustEmitPagesAsSlicesOfTheLocalSortedSetWhenGoogleIsSkipped() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb(
+                "local-slice",
+                List.of(
+                        place("a", "A", "restaurant", 4.0f, 10, -29.3661, -50.8772),
+                        place("b", "B", "restaurant", 4.0f, 10, -29.3663, -50.8774),
+                        place("c", "C", "restaurant", 4.0f, 10, -29.3665, -50.8776)));
+
+        var first = service.searchPlaces("local-slice", USER, null, null, null);
+        var second =
+                service.searchPlaces("local-slice", USER, null, null, first.getNextTokenPage());
+
+        assertEquals(List.of("A", "B"), namesOf(first));
+        assertEquals(List.of("C"), namesOf(second));
+        verify(googlePlacesPort, never())
+                .textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void mustKeepMostRatedOrderAcrossPages() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb(
+                "rated",
+                List.of(
+                        place("r1", "High", "restaurant", 4.9f, 10, -29.37, -50.88),
+                        place("r2", "Mid", "restaurant", 4.5f, 10, -29.38, -50.89),
+                        place("r3", "Low", "restaurant", 4.0f, 10, -29.39, -50.90)));
+
+        var first =
+                service.searchPlaces("rated", USER, null, PlaceSearchOrdination.MOST_RATED, null);
+        var second =
+                service.searchPlaces(
+                        "rated",
+                        USER,
+                        null,
+                        PlaceSearchOrdination.MOST_RATED,
+                        first.getNextTokenPage());
+
+        assertEquals(List.of("High", "Mid"), namesOf(first));
+        assertEquals(List.of("Low"), namesOf(second));
+        assertTrue(first.getPlaces().get(1).getRating() >= second.getPlaces().get(0).getRating());
+    }
+
+    @Test
+    void mustKeepMostCommentedOrderAcrossPages() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb(
+                "commented",
+                List.of(
+                        place("c1", "Many", "restaurant", 4.0f, 500, -29.37, -50.88),
+                        place("c2", "Some", "restaurant", 4.0f, 50, -29.38, -50.89),
+                        place("c3", "Few", "restaurant", 4.0f, 5, -29.39, -50.90)));
+
+        var first =
+                service.searchPlaces(
+                        "commented", USER, null, PlaceSearchOrdination.MOST_COMMENTED, null);
+        var second =
+                service.searchPlaces(
+                        "commented",
+                        USER,
+                        null,
+                        PlaceSearchOrdination.MOST_COMMENTED,
+                        first.getNextTokenPage());
+
+        assertEquals(List.of("Many", "Some"), namesOf(first));
+        assertEquals(List.of("Few"), namesOf(second));
+        assertTrue(
+                first.getPlaces().get(1).getUserRatingsTotal()
+                        >= second.getPlaces().get(0).getUserRatingsTotal());
+    }
+
+    @Test
+    void mustPlaceNearerGoogleHitOnFirstPageWhenLocalPageIsShort() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb(
+                "short",
+                List.of(place("db-far", "DbFar", "restaurant", 4.0f, 10, -29.385, -50.877)));
+        Place googleNear = place("g-near", "GNear", "restaurant", 4.0f, 10, -29.3662, -50.8772);
+        doReturn(new NearbyPlaces(List.of(googleNear), null))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("short"), any(), anyInt(), isNull(), isNull());
+
+        var first = service.searchPlaces("short", USER, null, null, null);
+
+        assertEquals("GNear", first.getPlaces().get(0).getName());
+    }
+
+    @Test
+    void mustNotCallGoogleOnValidContinuation() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb(
+                "cont",
+                List.of(
+                        place("a", "A", "restaurant", 4.0f, 10, -29.3661, -50.8772),
+                        place("b", "B", "restaurant", 4.0f, 10, -29.3663, -50.8774),
+                        place("c", "C", "restaurant", 4.0f, 10, -29.3665, -50.8776)));
+        var first = service.searchPlaces("cont", USER, null, null, null);
+        service.searchPlaces("cont", USER, null, null, first.getNextTokenPage());
+        verify(googlePlacesPort, never())
+                .textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any());
+        verify(googlePlacesPort, never()).textSearch(anyString(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void mustWalkGoogleTextSearchPagesUntilExhaustedOrCap() {
+        stubDb("walk", List.of());
+        doReturn(
+                        new NearbyPlaces(
+                                List.of(place("p1", "P1", "restaurant", 4f, 1, -29.37, -50.88)),
+                                "t2"))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("walk"), any(), anyInt(), isNull(), isNull());
+        doReturn(
+                        new NearbyPlaces(
+                                List.of(place("p2", "P2", "restaurant", 4f, 1, -29.371, -50.88)),
+                                "t3"))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("walk"), any(), anyInt(), isNull(), eq("t2"));
+        doReturn(
+                        new NearbyPlaces(
+                                List.of(place("p3", "P3", "restaurant", 4f, 1, -29.372, -50.88)),
+                                "t4"))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("walk"), any(), anyInt(), isNull(), eq("t3"));
+
+        var result = service.searchPlaces("walk", USER, null, null, null);
+
+        assertEquals(3, result.getPlaces().size());
+        verify(googlePlacesPort, times(3))
+                .textSearchWithoutPhotos(eq("walk"), any(), anyInt(), isNull(), any());
+        verify(googlePlacesPort, never())
+                .textSearchWithoutPhotos(eq("walk"), any(), anyInt(), isNull(), eq("t4"));
+    }
+
+    @Test
+    void mustRetryGoogleTextSearchWhenPageTokenIsNotReady() {
+        stubDb("retry", List.of());
+        doReturn(
+                        new NearbyPlaces(
+                                List.of(place("p1", "P1", "restaurant", 4f, 1, -29.37, -50.88)),
+                                "t2"))
+                .when(googlePlacesPort)
+                .textSearchWithoutPhotos(eq("retry"), any(), anyInt(), isNull(), isNull());
+        when(googlePlacesPort.textSearchWithoutPhotos(
+                        eq("retry"), any(), anyInt(), isNull(), eq("t2")))
+                .thenThrow(new NearbyPlaceInvalidRequestApiClientException(new RuntimeException()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(place("p2", "P2", "restaurant", 4f, 1, -29.371, -50.88)),
+                                null));
+
+        var result = service.searchPlaces("retry", USER, null, null, null);
+
+        assertEquals(2, result.getPlaces().size());
+        assertEquals(List.of(2_000L), retryDelays);
+    }
+
+    @Test
+    void mustRejectContinuationWhenSearchBindingChanges() {
+        ReflectionTestUtils.setField(service, "pageSize", 2);
+        stubDb(
+                "bind",
+                List.of(
+                        place("a", "A", "restaurant", 4.0f, 10, -29.3661, -50.8772),
+                        place("b", "B", "restaurant", 4.0f, 10, -29.3663, -50.8774),
+                        place("c", "C", "restaurant", 4.0f, 10, -29.3665, -50.8776)));
+        var first = service.searchPlaces("bind", USER, null, null, null);
+
+        assertThrows(
+                InvalidPaginationTokenException.class,
+                () -> service.searchPlaces("other", USER, null, null, first.getNextTokenPage()));
+    }
+
     private void stubOrderedSpots() {
         stubDb(
                 "spot",
@@ -395,19 +700,36 @@ class SearchPlacesServiceTest {
     }
 
     private void stubDb(String term, List<Place> places) {
+        for (Place place : places) {
+            remember(place);
+        }
         when(placeRepository.findPlacesByNameContaining(term)).thenReturn(places);
     }
 
     private void stubEmptyGoogle() {
-        when(googlePlacesPort.textSearch(anyString(), any(), anyInt(), any(), any()))
+        when(googlePlacesPort.textSearchWithoutPhotos(anyString(), any(), anyInt(), any(), any()))
                 .thenReturn(new NearbyPlaces(List.of(), null));
+    }
+
+    private void remember(Place place) {
+        if (place.getId() == null) {
+            place = place.toBuilder().id(nextId.getAndIncrement()).build();
+        }
+        byId.put(place.getId(), place);
+        if (place.getGooglePlaceId() != null) {
+            byGoogleId.put(place.getGooglePlaceId(), place);
+        }
     }
 
     private static List<String> namesOf(NearbyPlaces result) {
         return result.getPlaces().stream().map(Place::getName).collect(Collectors.toList());
     }
 
-    private static Place place(
+    private static double distance(Place place) {
+        return Double.parseDouble(place.getDistanceFromUserLocation().replace(" km", "").trim());
+    }
+
+    private Place place(
             String googlePlaceId,
             String name,
             String googleTypes,
@@ -415,17 +737,21 @@ class SearchPlacesServiceTest {
             Integer userRatingsTotal,
             double latitude,
             double longitude) {
-        return Place.builder()
-                .googlePlaceId(googlePlaceId)
-                .name(name)
-                .googleTypes(googleTypes)
-                .rating(rating)
-                .userRatingsTotal(userRatingsTotal)
-                .address(name + " address")
-                .city("Gramado")
-                .latitude(latitude)
-                .longitude(longitude)
-                .photos(new ArrayList<>())
-                .build();
+        Place built =
+                Place.builder()
+                        .id(nextId.getAndIncrement())
+                        .googlePlaceId(googlePlaceId)
+                        .name(name)
+                        .googleTypes(googleTypes)
+                        .rating(rating)
+                        .userRatingsTotal(userRatingsTotal)
+                        .address(name + " address")
+                        .city("Gramado")
+                        .latitude(latitude)
+                        .longitude(longitude)
+                        .photos(new ArrayList<>())
+                        .build();
+        remember(built);
+        return built;
     }
 }

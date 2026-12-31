@@ -3,17 +3,26 @@ package br.voy.domain.service;
 import br.voy.domain.entity.Coordinates;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlacePhoto;
+import br.voy.domain.entity.SearchSnapshot;
+import br.voy.domain.exception.InvalidPaginationTokenException;
+import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
 import br.voy.domain.ports.GooglePlacesPort;
+import br.voy.domain.ports.SearchSnapshotPort;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.usecase.SearchPlacesUseCase;
 import br.voy.domain.utils.GeoCalculator;
-import br.voy.domain.utils.PaginationTokenEncoder;
+import br.voy.domain.utils.SearchPaginationToken;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.function.LongConsumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +34,8 @@ public class SearchPlacesService implements SearchPlacesUseCase {
 
     private static final int DEFAULT_TEXT_SEARCH_RADIUS_METERS = 5000;
     private static final double SEARCH_RADIUS_KM = DEFAULT_TEXT_SEARCH_RADIUS_METERS / 1000.0;
+    private static final int MAX_TEXT_SEARCH_PAGES = 3;
+    static final long[] GOOGLE_PAGE_TOKEN_RETRY_DELAYS_MILLIS = {2_000L, 2_000L};
 
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
 
@@ -34,11 +45,18 @@ public class SearchPlacesService implements SearchPlacesUseCase {
     @Value("${voy.services.places.earthRadiusKM:6371.0}")
     private double earthRadiusKm;
 
+    @Value("${voy.security.pagination.ttl-seconds:1800}")
+    private long paginationTtlSeconds = 1800;
+
+    LongConsumer retryPause = this::pauseMillis;
+
     @Autowired GooglePlacesPort googlePlacesPort;
 
     @Autowired PlaceRepository placeRepository;
 
     @Autowired PlacePersistService placePersistService;
+
+    @Autowired SearchSnapshotPort searchSnapshotPort;
 
     @Override
     public NearbyPlaces searchPlaces(
@@ -56,99 +74,249 @@ public class SearchPlacesService implements SearchPlacesUseCase {
                 ordination,
                 nextPageToken);
 
-        PaginationTokenEncoder.PaginationState paginationState = decodePagination(nextPageToken);
-        int offset = paginationState.getOffset();
-        Set<String> shownPlaceIds = new HashSet<>(paginationState.getShownPlaceIds());
-        String googleToken = paginationState.getGoogleNextPageToken();
+        SearchPaginationToken.QueryBinding binding =
+                SearchPaginationToken.bindingOf(
+                        placeName,
+                        coordinates.getLatitude(),
+                        coordinates.getLongitude(),
+                        types,
+                        PlaceSearchOrdination.normalize(ordination));
 
+        if (nextPageToken != null && !nextPageToken.isBlank()) {
+            return continueSearch(
+                    placeName, coordinates, types, ordination, nextPageToken, binding);
+        }
+        return firstPage(placeName, coordinates, types, ordination, binding);
+    }
+
+    private NearbyPlaces firstPage(
+            String placeName,
+            Coordinates coordinates,
+            List<String> types,
+            String ordination,
+            SearchPaginationToken.QueryBinding binding) {
         Set<String> googleTypesFilter = PlaceSearchFilterMapper.toGoogleTypes(types);
         String normalizedOrdination = PlaceSearchOrdination.normalize(ordination);
-
         Comparator<Place> ordinationComparator = comparatorFor(normalizedOrdination);
-        List<Place> matchedDbPlaces =
+
+        List<Place> localPlaces =
                 eligiblePlaces(
                         placeRepository.findPlacesByNameContaining(placeName),
                         coordinates,
                         googleTypesFilter);
-        matchedDbPlaces.sort(ordinationComparator);
-
-        List<Place> resultPlaces = new ArrayList<>();
-        int consumedFromDb = 0;
-
-        for (int i = offset; i < matchedDbPlaces.size() && resultPlaces.size() < pageSize; i++) {
-            Place place = matchedDbPlaces.get(i);
-            consumedFromDb++;
-            if (shownPlaceIds.contains(place.getGooglePlaceId())) {
-                continue;
-            }
-            resultPlaces.add(normalizePlace(place));
-            shownPlaceIds.add(place.getGooglePlaceId());
+        List<Place> combined = new ArrayList<>(localPlaces);
+        if (localPlaces.size() < pageSize) {
+            combined.addAll(
+                    collectGooglePlaces(placeName, coordinates, googleTypesFilter, localPlaces));
         }
 
-        int nextOffset = offset + consumedFromDb;
-        boolean moreUnseenInDb = false;
-        for (int i = nextOffset; i < matchedDbPlaces.size(); i++) {
-            if (!shownPlaceIds.contains(matchedDbPlaces.get(i).getGooglePlaceId())) {
-                moreUnseenInDb = true;
-                break;
+        List<Place> ranked = new ArrayList<>();
+        for (Place place : combined) {
+            Place resolved = resolvePersisted(place, coordinates);
+            if (resolved.getId() != null) {
+                ranked.add(resolved);
             }
         }
+        ranked.sort(ordinationComparator);
 
-        NearbyPlaces googleResponse = null;
-        List<Place> googlePlaces = List.of();
-        if (resultPlaces.size() < pageSize) {
-            String googlePlaceType =
-                    googleTypesFilter.size() == 1 ? googleTypesFilter.iterator().next() : null;
-            googleResponse =
-                    googlePlacesPort.textSearch(
-                            placeName,
-                            coordinates,
-                            DEFAULT_TEXT_SEARCH_RADIUS_METERS,
-                            googlePlaceType,
-                            googleToken);
+        List<Place> page = slice(ranked, 0);
+        attachPagePhotos(page);
 
-            googlePlaces =
-                    eligiblePlaces(googleResponse.getPlaces(), coordinates, googleTypesFilter);
-
-            if (!googlePlaces.isEmpty()) {
-                persistGooglePlaces(googlePlaces);
-            }
-
-            for (Place place : googlePlaces) {
-                if (resultPlaces.size() >= pageSize) {
-                    break;
-                }
-                if (shownPlaceIds.contains(place.getGooglePlaceId())) {
-                    continue;
-                }
-                resultPlaces.add(normalizePlace(place));
-                shownPlaceIds.add(place.getGooglePlaceId());
-            }
-
-            googleToken = googleResponse.getNextTokenPage();
-        }
-
-        resultPlaces.sort(ordinationComparator);
-
-        boolean moreUnseenGoogle =
-                googlePlaces.stream()
-                        .anyMatch(place -> !shownPlaceIds.contains(place.getGooglePlaceId()));
-
-        boolean hasGoogleNext = googleToken != null && !googleToken.isEmpty();
-        boolean fullPage = resultPlaces.size() >= pageSize;
         String nextToken = null;
-        if (fullPage || moreUnseenInDb || moreUnseenGoogle || hasGoogleNext) {
-            nextToken =
-                    PaginationTokenEncoder.encode(
-                            nextOffset, shownPlaceIds, hasGoogleNext ? googleToken : null);
+        if (ranked.size() > pageSize) {
+            List<Long> frozen = new ArrayList<>();
+            for (Place place : ranked) {
+                frozen.add(place.getId());
+            }
+            long expiresAt = System.currentTimeMillis() + paginationTtlSeconds * 1000L;
+            Optional<String> snapshotKey = searchSnapshotPort.put(frozen, expiresAt);
+            if (snapshotKey.isPresent()) {
+                nextToken =
+                        SearchPaginationToken.encode(
+                                new SearchPaginationToken.State(
+                                        binding, page.size(), snapshotKey.get(), expiresAt));
+            }
         }
 
         logger.info(
                 "SEARCH PLACES SERVICE - SEARCH FINISH - results: {}, nextTokenPresent: {}",
-                resultPlaces.size(),
+                page.size(),
                 nextToken != null);
 
-        return new NearbyPlaces(resultPlaces, nextToken);
+        return new NearbyPlaces(page, nextToken);
+    }
+
+    private NearbyPlaces continueSearch(
+            String placeName,
+            Coordinates coordinates,
+            List<String> types,
+            String ordination,
+            String nextPageToken,
+            SearchPaginationToken.QueryBinding binding) {
+        SearchPaginationToken.State state;
+        try {
+            state = SearchPaginationToken.decode(nextPageToken, System.currentTimeMillis());
+        } catch (InvalidPaginationTokenException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw new InvalidPaginationTokenException("malformed");
+        }
+        if (!binding.equals(state.binding())) {
+            throw new InvalidPaginationTokenException("search changed");
+        }
+        SearchSnapshot snapshot =
+                searchSnapshotPort
+                        .get(state.snapshotKey(), System.currentTimeMillis())
+                        .orElseThrow(() -> new InvalidPaginationTokenException("missing snapshot"));
+        List<Long> frozen = snapshot.getPlaceIds() == null ? List.of() : snapshot.getPlaceIds();
+        int offset = state.offset();
+        if (offset > frozen.size()) {
+            offset = frozen.size();
+        }
+        int end = Math.min(offset + pageSize, frozen.size());
+        List<Long> sliceIds = frozen.subList(offset, end);
+        Map<Long, Place> byId = new HashMap<>();
+        if (!sliceIds.isEmpty()) {
+            for (Place place : placeRepository.findPlacesByIds(sliceIds)) {
+                if (place.getId() != null) {
+                    byId.put(place.getId(), place);
+                }
+            }
+        }
+        List<Place> page = new ArrayList<>();
+        for (Long id : sliceIds) {
+            Place place = byId.get(id);
+            if (place == null) {
+                continue;
+            }
+            page.add(normalizePlace(withDistance(place, coordinates)));
+        }
+        attachPagePhotos(page);
+        String nextToken = null;
+        if (end < frozen.size()) {
+            nextToken =
+                    SearchPaginationToken.encode(
+                            new SearchPaginationToken.State(
+                                    binding,
+                                    end,
+                                    snapshot.getId(),
+                                    snapshot.getExpiresAtEpochMillis()));
+        }
+        logger.info(
+                "SEARCH PLACES SERVICE - SEARCH FINISH - results: {}, nextTokenPresent: {}",
+                page.size(),
+                nextToken != null);
+        return new NearbyPlaces(page, nextToken);
+    }
+
+    private List<Place> collectGooglePlaces(
+            String placeName,
+            Coordinates coordinates,
+            Set<String> googleTypesFilter,
+            List<Place> localPlaces) {
+        Set<String> seen = new HashSet<>();
+        for (Place place : localPlaces) {
+            if (place.getGooglePlaceId() != null) {
+                seen.add(place.getGooglePlaceId());
+            }
+        }
+        String googlePlaceType =
+                googleTypesFilter.size() == 1 ? googleTypesFilter.iterator().next() : null;
+        String googleToken = null;
+        List<Place> collected = new ArrayList<>();
+        for (int page = 0; page < MAX_TEXT_SEARCH_PAGES; page++) {
+            NearbyPlaces googleResponse =
+                    fetchGoogle(placeName, coordinates, googlePlaceType, googleToken);
+            List<Place> googlePlaces =
+                    eligiblePlaces(googleResponse.getPlaces(), coordinates, googleTypesFilter);
+            if (!googlePlaces.isEmpty()) {
+                persistGooglePlaces(googlePlaces);
+            }
+            for (Place place : googlePlaces) {
+                if (place.getGooglePlaceId() == null
+                        || place.getGooglePlaceId().isBlank()
+                        || !seen.add(place.getGooglePlaceId())) {
+                    continue;
+                }
+                collected.add(place);
+            }
+            googleToken = blankToNull(googleResponse.getNextTokenPage());
+            if (googleToken == null) {
+                break;
+            }
+        }
+        return collected;
+    }
+
+    private NearbyPlaces fetchGoogle(
+            String placeName, Coordinates coordinates, String googlePlaceType, String googleToken) {
+        String pageToken = blankToNull(googleToken);
+        int attempts = pageToken == null ? 1 : GOOGLE_PAGE_TOKEN_RETRY_DELAYS_MILLIS.length + 1;
+        for (int attempt = 1; attempt <= attempts; attempt++) {
+            try {
+                return googlePlacesPort.textSearchWithoutPhotos(
+                        placeName,
+                        coordinates,
+                        DEFAULT_TEXT_SEARCH_RADIUS_METERS,
+                        googlePlaceType,
+                        pageToken);
+            } catch (NearbyPlaceInvalidRequestApiClientException ex) {
+                if (attempt == attempts) {
+                    throw ex;
+                }
+                long delay = GOOGLE_PAGE_TOKEN_RETRY_DELAYS_MILLIS[attempt - 1];
+                logger.info(
+                        "SEARCH PLACES SERVICE - Google page token not ready, retrying in {} ms (attempt {})",
+                        delay,
+                        attempt);
+                retryPause.accept(delay);
+            }
+        }
+        throw new IllegalStateException("Google text search page retry ended without a result");
+    }
+
+    private Place resolvePersisted(Place place, Coordinates coordinates) {
+        Place resolved = place;
+        if (place.getGooglePlaceId() != null && !place.getGooglePlaceId().isBlank()) {
+            Optional<Place> stored =
+                    placeRepository.findPlaceByGooglePlaceId(place.getGooglePlaceId());
+            if (stored.isPresent()) {
+                resolved = stored.get();
+            }
+        }
+        return normalizePlace(withDistance(resolved, coordinates));
+    }
+
+    private List<Place> slice(List<Place> ranked, int offset) {
+        int end = Math.min(offset + pageSize, ranked.size());
+        if (offset >= ranked.size()) {
+            return new ArrayList<>();
+        }
+        List<Place> page = new ArrayList<>();
+        for (int i = offset; i < end; i++) {
+            page.add(ranked.get(i));
+        }
+        return page;
+    }
+
+    private void attachPagePhotos(List<Place> page) {
+        for (int i = 0; i < page.size(); i++) {
+            page.set(i, withListPhoto(page.get(i)));
+        }
+    }
+
+    private Place withListPhoto(Place place) {
+        if (place.principalPhotoBase64() != null && !place.principalPhotoBase64().isBlank()) {
+            return place;
+        }
+        if (place.getPrincipalPhoto() == null || place.getPrincipalPhoto().isBlank()) {
+            return place;
+        }
+        PlacePhoto photo = googlePlacesPort.fetchListPhoto(place.getPrincipalPhoto());
+        if (photo == null) {
+            return place;
+        }
+        return place.toBuilder().photos(List.of(photo)).build();
     }
 
     private void persistGooglePlaces(List<Place> places) {
@@ -170,11 +338,25 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         if (places == null || places.isEmpty()) {
             return new ArrayList<>();
         }
-        return places.stream()
-                .filter(place -> matchesAnyGoogleType(place, googleTypesFilter))
-                .map(place -> withDistance(place, coordinates))
-                .filter(this::withinSearchRadius)
-                .collect(Collectors.toList());
+        Map<String, Place> unique = new LinkedHashMap<>();
+        List<Place> withoutGoogleId = new ArrayList<>();
+        for (Place place : places) {
+            if (!matchesAnyGoogleType(place, googleTypesFilter)) {
+                continue;
+            }
+            Place withDistance = withDistance(place, coordinates);
+            if (!withinSearchRadius(withDistance)) {
+                continue;
+            }
+            if (place.getGooglePlaceId() == null || place.getGooglePlaceId().isBlank()) {
+                withoutGoogleId.add(withDistance);
+                continue;
+            }
+            unique.putIfAbsent(place.getGooglePlaceId(), withDistance);
+        }
+        List<Place> eligible = new ArrayList<>(unique.values());
+        eligible.addAll(withoutGoogleId);
+        return eligible;
     }
 
     private boolean withinSearchRadius(Place place) {
@@ -194,18 +376,22 @@ public class SearchPlacesService implements SearchPlacesUseCase {
     }
 
     private Comparator<Place> comparatorFor(String ordination) {
+        Comparator<Place> primary;
         if (PlaceSearchOrdination.MOST_RATED.equals(ordination)) {
-            return Comparator.comparing(
-                            Place::getRating, Comparator.nullsLast(Comparator.reverseOrder()))
-                    .thenComparing(this::distanceKmValue);
-        }
-        if (PlaceSearchOrdination.MOST_COMMENTED.equals(ordination)) {
-            return Comparator.comparing(
+            primary =
+                    Comparator.comparing(
+                            Place::getRating, Comparator.nullsLast(Comparator.reverseOrder()));
+        } else if (PlaceSearchOrdination.MOST_COMMENTED.equals(ordination)) {
+            primary =
+                    Comparator.comparing(
                             Place::getUserRatingsTotal,
-                            Comparator.nullsLast(Comparator.reverseOrder()))
-                    .thenComparing(this::distanceKmValue);
+                            Comparator.nullsLast(Comparator.reverseOrder()));
+        } else {
+            primary = Comparator.comparingDouble(this::distanceKmValue);
         }
-        return Comparator.comparingDouble(this::distanceKmValue);
+        return primary.thenComparingDouble(this::distanceKmValue)
+                .thenComparing(Place::getId, Comparator.nullsLast(Long::compareTo))
+                .thenComparing(Place::getGooglePlaceId, Comparator.nullsLast(String::compareTo));
     }
 
     private double distanceKmValue(Place place) {
@@ -238,19 +424,6 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         return false;
     }
 
-    private PaginationTokenEncoder.PaginationState decodePagination(String nextPageToken) {
-        try {
-            return nextPageToken != null && !nextPageToken.isEmpty()
-                    ? PaginationTokenEncoder.decode(nextPageToken)
-                    : new PaginationTokenEncoder.PaginationState(0, new HashSet<>(), null);
-        } catch (IllegalArgumentException e) {
-            logger.warn(
-                    "SEARCH PLACES SERVICE - Invalid token, treating as first page: {}",
-                    e.getMessage());
-            return new PaginationTokenEncoder.PaginationState(0, new HashSet<>(), null);
-        }
-    }
-
     private Place normalizePlace(Place place) {
         return Place.builder()
                 .id(place.getId())
@@ -268,5 +441,18 @@ public class SearchPlacesService implements SearchPlacesUseCase {
                 .distanceFromUserLocation(place.getDistanceFromUserLocation())
                 .photos(place.principalPhotos())
                 .build();
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    private void pauseMillis(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for Google page token", ex);
+        }
     }
 }
