@@ -1,0 +1,462 @@
+package br.voy.application.controller;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import br.voy.domain.entity.NearbyPlaces;
+import br.voy.domain.entity.Place;
+import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixture {
+
+    private static final double LATITUDE = -29.3746;
+    private static final double LONGITUDE = -50.8764;
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        NearbyV2PostgresSupport.register(registry);
+    }
+
+    static {
+        NearbyV2PostgresSupport.recreateAndMigrate();
+    }
+
+    @Autowired private ObjectMapper objectMapper;
+
+    @BeforeEach
+    void cleanPlaces() {
+        jdbcTemplate.execute("TRUNCATE registration.place CASCADE");
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), any(), any()))
+                .thenReturn(new NearbyPlaces(List.of(), null));
+    }
+
+    @Test
+    @DisplayName("Must rank high volume ahead of closer perfect low volume")
+    void mostRatedPrefersHighVolumeOverCloserPerfectLowVolume() throws Exception {
+        insertSearchPlace(
+                "gp-low", "Closer Spot", 5.0f, 2, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        insertSearchPlace(
+                "gp-high",
+                "Farther Spot",
+                4.5f,
+                1316,
+                LATITUDE + 0.01,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+
+        JsonNode places = search("spot", "Mais avaliados", null);
+
+        assertEquals(List.of("Farther Spot", "Closer Spot"), names(places));
+    }
+
+    @Test
+    @DisplayName("Must collapse the same normalized name within fifty meters")
+    void sameNormalizedNameWithinFiftyMetersCollapsesToHighestVolume() throws Exception {
+        insertSearchPlace(
+                "gp-low", "Cafe Banca", 5.0f, 2, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        insertSearchPlace(
+                "gp-high",
+                "Cafe Banca",
+                4.5f,
+                1316,
+                LATITUDE + 0.00004,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+
+        JsonNode places = search("cafe", null, null);
+
+        assertEquals(1, places.size());
+        assertEquals("gp-high", places.get(0).path("googlePlaceId").asText());
+    }
+
+    @Test
+    @DisplayName("Must not return a collapsed Google place id on the next page")
+    void collapsedGooglePlaceIdDoesNotReturnOnNextPage() throws Exception {
+        insertSearchPlace(
+                "gp-low", "Cafe Banca", 5.0f, 2, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        insertSearchPlace(
+                "gp-high",
+                "Cafe Banca",
+                4.5f,
+                1316,
+                LATITUDE + 0.00004,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+        for (int index = 0; index < 20; index++) {
+            insertSearchPlace(
+                    "gp-extra-" + index,
+                    "Cafe Extra " + index,
+                    4.0f,
+                    20,
+                    LATITUDE + 0.001,
+                    LONGITUDE,
+                    "PUBLISHED",
+                    null,
+                    false);
+        }
+
+        MvcResult first =
+                mockMvc.perform(
+                                post("/v1/places/search")
+                                        .param("place", "cafe")
+                                        .param("latitude", String.valueOf(LATITUDE))
+                                        .param("longitude", String.valueOf(LONGITUDE))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        JsonNode firstBody = objectMapper.readTree(first.getResponse().getContentAsString());
+        String token = firstBody.path("nextPageToken").asText();
+        JsonNode second = search("cafe", null, token);
+        List<String> secondIds = ids(second);
+        assertTrue(secondIds.stream().noneMatch("gp-low"::equals));
+        assertTrue(ids(firstBody.path("places")).stream().noneMatch("gp-low"::equals));
+    }
+
+    @Test
+    @DisplayName("Must return only the high volume cafe from the QA pair")
+    void qaCafePairReturnsOnlyHighVolumeSurvivor() throws Exception {
+        insertSearchPlace(
+                "gp-ghost",
+                "Café da banca",
+                5.0f,
+                2,
+                LATITUDE,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+        insertSearchPlace(
+                "gp-real",
+                "Café da Banca",
+                4.5f,
+                1316,
+                LATITUDE + 0.00004,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+
+        JsonNode places = search("Banca", null, null);
+
+        assertEquals(1, places.size());
+        assertEquals("gp-real", places.get(0).path("googlePlaceId").asText());
+        assertEquals(1316, places.get(0).path("userRatingsTotal").asInt());
+    }
+
+    @Test
+    @DisplayName("Must skip insert when Google hit loses to the published survivor")
+    void googleLoserDoesNotInsertSecondRow() throws Exception {
+        insertSearchPlace(
+                "gp-real", "Cafe Banca", 4.5f, 1316, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .googlePlaceId("gp-ghost")
+                                                .name("Cafe Banca")
+                                                .rating(5.0f)
+                                                .userRatingsTotal(2)
+                                                .latitude(LATITUDE + 0.00004)
+                                                .longitude(LONGITUDE)
+                                                .googleTypes("cafe")
+                                                .address("Rua")
+                                                .build()),
+                                null));
+
+        JsonNode places = search("cafe", null, null);
+
+        assertEquals(1, places.size());
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class));
+    }
+
+    @Test
+    @DisplayName("Must insert Google hit when it wins the published group")
+    void googleWinnerInsertsSurvivorRow() throws Exception {
+        insertSearchPlace(
+                "gp-low", "Cafe Banca", 5.0f, 2, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        Place.builder()
+                                                .googlePlaceId("gp-real")
+                                                .name("Cafe Banca")
+                                                .rating(4.5f)
+                                                .userRatingsTotal(1316)
+                                                .latitude(LATITUDE + 0.00004)
+                                                .longitude(LONGITUDE)
+                                                .googleTypes("cafe")
+                                                .address("Rua")
+                                                .build()),
+                                null));
+
+        JsonNode places = search("cafe", null, null);
+
+        assertEquals("gp-real", places.get(0).path("googlePlaceId").asText());
+        assertEquals(
+                2,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class));
+    }
+
+    @Test
+    @DisplayName("Must keep the collapsed duplicate published in Postgres")
+    void collapsedDuplicateRemainsPublishedInPostgres() throws Exception {
+        insertSearchPlace(
+                "gp-low", "Cafe Banca", 5.0f, 2, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        insertSearchPlace(
+                "gp-high",
+                "Cafe Banca",
+                4.5f,
+                1316,
+                LATITUDE + 0.00004,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+
+        search("cafe", null, null);
+
+        assertEquals(
+                2,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class));
+        assertEquals(
+                2,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE visibility = 'PUBLISHED' AND merged_into_id IS NULL",
+                        Integer.class));
+    }
+
+    @Test
+    @DisplayName("Must hide pending, merged, closed and invalid coordinates")
+    void searchHidesPendingMergedClosedAndInvalidCoordinates() throws Exception {
+        insertSearchPlace(
+                "gp-open", "Open Spot", 4.5f, 20, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        insertSearchPlace(
+                "gp-pending",
+                "Pending Spot",
+                4.5f,
+                20,
+                LATITUDE,
+                LONGITUDE,
+                "PENDING_REVIEW",
+                null,
+                false);
+        Long survivorId =
+                insertSearchPlace(
+                        "gp-survivor",
+                        "Survivor Spot",
+                        4.5f,
+                        20,
+                        LATITUDE,
+                        LONGITUDE,
+                        "PUBLISHED",
+                        null,
+                        false);
+        insertSearchPlace(
+                "gp-merged",
+                "Merged Spot",
+                4.5f,
+                20,
+                LATITUDE,
+                LONGITUDE,
+                "PUBLISHED",
+                survivorId,
+                false);
+        insertSearchPlace(
+                "gp-closed", "Closed Spot", 4.5f, 20, LATITUDE, LONGITUDE, "PUBLISHED", null, true);
+        insertSearchPlace(
+                "gp-invalid", "Invalid Spot", 4.5f, 20, 0.0, 0.0, "PUBLISHED", null, false);
+
+        JsonNode places = search("spot", null, null);
+        List<String> found = names(places);
+        assertTrue(found.contains("Open Spot"));
+        assertTrue(found.contains("Survivor Spot"));
+        assertTrue(found.stream().noneMatch(name -> name.contains("Pending")));
+        assertTrue(found.stream().noneMatch(name -> name.contains("Merged")));
+        assertTrue(found.stream().noneMatch(name -> name.contains("Closed")));
+        assertTrue(found.stream().noneMatch(name -> name.contains("Invalid")));
+    }
+
+    @Test
+    @DisplayName("Must keep stored rating and review count in the JSON")
+    void responseKeepsStoredRatingAndReviewCount() throws Exception {
+        insertSearchPlace(
+                "gp-low", "Closer Spot", 5.0f, 2, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+
+        mockMvc.perform(
+                        post("/v1/places/search")
+                                .param("place", "spot")
+                                .param("latitude", String.valueOf(LATITUDE))
+                                .param("longitude", String.valueOf(LONGITUDE))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.places[0].rating").value(5.0))
+                .andExpect(jsonPath("$.places[0].userRatingsTotal").value(2));
+    }
+
+    @Test
+    @DisplayName("Must keep the five kilometer radius and page size twenty")
+    void searchStillRespectsFiveKilometerRadiusAndPageSizeTwenty() throws Exception {
+        insertSearchPlace(
+                "gp-near", "Pizza Near", 4.2f, 20, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        insertSearchPlace(
+                "gp-far",
+                "Pizza Far",
+                4.9f,
+                20,
+                LATITUDE + 0.2,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+        JsonNode nearOnly = search("pizza", null, null);
+        assertEquals(List.of("Pizza Near"), names(nearOnly));
+
+        jdbcTemplate.execute("TRUNCATE registration.place CASCADE");
+        for (int index = 0; index < 21; index++) {
+            insertSearchPlace(
+                    "gp-page-" + index,
+                    "Pizza Page " + index,
+                    4.0f,
+                    20,
+                    LATITUDE,
+                    LONGITUDE,
+                    "PUBLISHED",
+                    null,
+                    false);
+        }
+        JsonNode page = search("pizza", null, null);
+        assertEquals(20, page.size());
+    }
+
+    @Test
+    @DisplayName("Must keep HTTP 204 and 400 on the search contract")
+    void searchKeepsNoContentAndBadRequest() throws Exception {
+        mockMvc.perform(
+                        post("/v1/places/search")
+                                .param("place", "zzzz")
+                                .param("latitude", String.valueOf(LATITUDE))
+                                .param("longitude", String.valueOf(LONGITUDE)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(
+                        post("/v1/places/search")
+                                .param("place", "spot")
+                                .param("longitude", String.valueOf(LONGITUDE)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Must read min ratings and duplicate radius from voy.places.search")
+    void searchReadsMinRatingsAndDuplicateRadiusFromProperties() throws Exception {
+        insertSearchPlace(
+                "gp-ten", "Ten Spot", 4.9f, 10, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        insertSearchPlace(
+                "gp-twenty",
+                "Twenty Spot",
+                4.0f,
+                20,
+                LATITUDE + 0.01,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+
+        JsonNode places = search("spot", "Mais avaliados", null);
+
+        assertEquals(List.of("Ten Spot", "Twenty Spot"), names(places));
+    }
+
+    private JsonNode search(String place, String ordination, String nextPageToken)
+            throws Exception {
+        var request =
+                post("/v1/places/search")
+                        .param("place", place)
+                        .param("latitude", String.valueOf(LATITUDE))
+                        .param("longitude", String.valueOf(LONGITUDE))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                ordination == null
+                                        ? "{}"
+                                        : "{\"ordination\":\"" + ordination + "\"}");
+        if (nextPageToken != null && !nextPageToken.isBlank()) {
+            request.param("nextPageToken", nextPageToken);
+        }
+        MvcResult result = mockMvc.perform(request).andExpect(status().isOk()).andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).path("places");
+    }
+
+    private Long insertSearchPlace(
+            String googlePlaceId,
+            String name,
+            float rating,
+            int userRatingsTotal,
+            double latitude,
+            double longitude,
+            String visibility,
+            Long mergedIntoId,
+            boolean permanentlyClosed) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO registration.place "
+                        + "(name, address, city, latitude, longitude, rating, userratingstotal, google_place_id, google_types, origin, visibility, merged_into_id, permanently_closed) "
+                        + "VALUES (?, 'Rua', 'Gramado', ?, ?, ?, ?, ?, 'cafe,restaurant', 'GOOGLE', ?, ?, ?) RETURNING id",
+                Long.class,
+                name,
+                latitude,
+                longitude,
+                rating,
+                userRatingsTotal,
+                googlePlaceId,
+                visibility,
+                mergedIntoId,
+                permanentlyClosed);
+    }
+
+    private static List<String> names(JsonNode places) {
+        List<String> names = new ArrayList<>();
+        places.forEach(place -> names.add(place.path("name").asText()));
+        return names;
+    }
+
+    private static List<String> ids(JsonNode places) {
+        List<String> ids = new ArrayList<>();
+        places.forEach(place -> ids.add(place.path("googlePlaceId").asText()));
+        return ids;
+    }
+}

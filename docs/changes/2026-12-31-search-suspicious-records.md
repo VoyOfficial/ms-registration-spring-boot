@@ -1,0 +1,29 @@
+# Search rating confidence and duplicate collapse
+
+**Date**: 2026-12-31
+**Type**: Bug Fix
+**Files Changed**: `SearchPlacesService.java`, `SearchDuplicateCollapser.java`, `SearchRatingConfidence.java`, `SearchPlacesRequest.java`, `application.yaml`
+
+## Problem
+
+`POST /v1/places/search` ranked `Mais avaliados` by raw `rating`, so a 5.0 score with 2 reviews could sit next to a 4.5 score with 1,316 reviews. Search also skipped `HardExclusionPolicy`, and `saveIfAbsent` keyed only on `googlePlaceId`, so two Google rows with the same normalized name a few meters apart both appeared.
+
+## Solution
+
+`Mais avaliados` now ranks a place by rating only when `userRatingsTotal` meets `voy.places.search.min-ratings-for-rank` (default 10). Rankable places come before unranked places; unranked places sort by distance.
+
+`SearchDuplicateCollapser` keeps one published survivor per `PlaceNameNormalizer.matchKey` within `voy.places.search.duplicate-radius-meters` (default 50) of that survivor. The survivor is the highest review count, then rating, then lowest id. Membership is measured against the survivor only, so A-B-C does not chain past the radius.
+
+A Google hit that loses that group is not inserted. A hit that wins the group, or that matches nothing, still goes through `saveIfAbsent`. Search applies `HardExclusionPolicy` before `normalizePlace`. The stored `rating` and `userRatingsTotal` stay in the JSON.
+
+## Impact
+
+Search no longer lets a low-volume rating outrank a confident rating, and it no longer returns two published rows with the same normalized name within 50 m of the survivor. Nearby, discover, recommendations, LocalScore, and Flyway migrations are unchanged. The HTTP query contract stays the same.
+
+## Validation
+
+`./mvnw test -Dtest=SearchRatingConfidenceTest,SearchDuplicateCollapserTest,SearchPlacesServiceTest,SearchSuspiciousRecordsHttpPostgresTest` against Flyway-migrated Postgres, then `./mvnw clean verify` with `IT_DATASOURCE_*`.
+
+## References
+
+Issue #97. Plan: `specs/97-suspicious-records/plan.md`.

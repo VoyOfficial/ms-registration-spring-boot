@@ -129,6 +129,9 @@ voy:
         enabled: false
         min-score: 0.8
         minimum-sponsored: 5
+    search:
+      min-ratings-for-rank: ${VOY_PLACES_SEARCH_MIN_RATINGS_FOR_RANK:10}
+      duplicate-radius-meters: ${VOY_PLACES_SEARCH_DUPLICATE_RADIUS_METERS:50}
   opendata:
     allowed-hosts: ${VOY_OPENDATA_ALLOWED_HOSTS:}
     osm:
