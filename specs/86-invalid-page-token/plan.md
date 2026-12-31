@@ -3,9 +3,10 @@
 > Formato: `/speckit.lean-plan` (Problem · Flow · Impact · Relations · Surface · Landing · Criteria).
 > Base: issue #86, QA de 31/12/2026 contra produção no Render, `develop` @ `6fcf079`. Sem comentários na issue. Sem parent.
 > Branch: `fix/86-invalid-page-token`. Slug: `specs/86-invalid-page-token/plan.md`.
-> Feedforward: Work Item `ISSUE-86` não existe. Sessão da Issue #86 não existe. Parent: nenhum. `.graphify/GRAPH_REPORT.md` ausente.
+> Feedforward desta revisão: Work Item `ISSUE-86` existe. Sessão anterior: lean-plan. Parent: nenhum. `.graphify/GRAPH_REPORT.md` ausente.
 > Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`.
 > Irmãs #80–#99 correm em paralelo. #85, #87, #90 e #93 também tocam `GetRecommendedPlacesService`. #94 toca a paginação de `SearchPlacesService`. #92 também toca a busca (fotos). Este plano só troca o decode do token. Não valida coordenada, `pageSize`, `range`, raio, ranking, ordem global da página 2, nem download de foto.
+> Lean-checks independente em `e987dad`: o diagnóstico do bug confere com o código em `6fcf079`. Os ajustes abaixo fecham lacunas de Landing e de prova. Sem código de produção nesta revisão.
 
 ## Problem
 
@@ -16,20 +17,20 @@ Causa no código em `6fcf079`:
 - `GetRecommendedPlacesService.decodeOffset` (linhas 236–241) captura `IllegalArgumentException` e devolve offset `0`.
 - `SearchPlacesService.decodePagination` (linhas 241–251) captura o erro, loga `Invalid token, treating as first page` e devolve offset `0`.
 
-`PaginationTokenEncoder.decode` já rejeita token malformado, formato desconhecido e checksum inválido com `IllegalArgumentException`. Token nulo ou vazio continua offset `0` (primeira página). Nearby e discover já lançam `InvalidPaginationTokenException` / `InvalidDiscoverPaginationTokenException`.
+`PaginationTokenEncoder.decode` já rejeita token malformado, formato desconhecido e checksum inválido com `IllegalArgumentException`. O encoder trata só nulo ou `isEmpty()` como offset `0`. Espaço em branco (`" "`) hoje cai no `catch` e também vira primeira página. Nearby (`readState`) e discover tratam `isBlank()` como primeira página.
 
-Verdade desejada: token presente e inválido em recomendações ou busca lança `InvalidPaginationTokenException`. `InvalidPaginationTokenAdvice` responde **400** com `DefaultResponse` e a chave `error.places.pagination.token.invalid`, igual ao nearby. A primeira página só sai quando o token está ausente ou em branco. Token HMAC válido continua paginando.
+Verdade desejada: token presente e inválido em recomendações ou busca lança `InvalidPaginationTokenException`. `InvalidPaginationTokenAdvice` responde **400** com `DefaultResponse` e a chave `error.places.pagination.token.invalid`, igual ao nearby. A primeira página só sai quando o token está ausente, vazio ou em branco (`isBlank()`). Token HMAC válido continua paginando.
 
 ## Flow
 
 1. Cliente chama `GET /api/registration/v1/places/recommendations?latitude=&longitude=&nextPageToken=` ou `POST /api/registration/v1/places/search?place=&latitude=&longitude=&nextPageToken=` com corpo opcional `{ "types", "ordination" }`. Com `REQUIRE_API_TOKEN=true`, o filtro de API token continua **401** antes do decode.
 2. `PlaceController` repassa o `nextPageToken` da query. Default atual: string vazia quando o parâmetro falta. Corpo da busca continua só `types` e `ordination`.
 3. `GetRecommendedPlacesService.getRecommendedPlaces(..., nextPageToken)`:
-   - Token nulo ou em branco: offset `0`, fluxo atual.
-   - Token presente: `PaginationTokenEncoder.decode`. `IllegalArgumentException` vira `InvalidPaginationTokenException` (`malformed` ou a mensagem do encoder). Sem consulta ao repositório.
+   - Token nulo, vazio ou em branco (`isBlank()`): offset `0`, fluxo atual. Não chama o encoder.
+   - Token presente e não blank: `PaginationTokenEncoder.decode`. `IllegalArgumentException` vira `InvalidPaginationTokenException` (`malformed` ou a mensagem do encoder). Sem consulta ao repositório.
    - Token válido: offset do encoder. Offset maior que o total continua **200** com lista vazia, como o teste atual de offset `10000`.
 4. `SearchPlacesService.searchPlaces(..., nextPageToken)`:
-   - Token nulo ou em branco: estado inicial (`offset 0`, conjunto vazio, Google token nulo).
+   - Token nulo, vazio ou em branco (`isBlank()`): estado inicial (`offset 0`, conjunto vazio, Google token nulo). Hoje o decode usa `isEmpty()`, então `" "` ia ao encoder.
    - Token presente e inválido: `InvalidPaginationTokenException`. Sem busca no banco e sem `GooglePlacesPort.textSearch`.
    - Token válido: offset, `shownPlaceIds` e token Google seguem o fluxo atual. A ordem entre páginas (#94) não muda neste trabalho.
 5. `InvalidPaginationTokenAdvice` já mapeia a exception para **400**, corpo `DefaultResponse` com `error.places.pagination.token.invalid` (`The pagination token is invalid or expired. Start again without nextPageToken.`). O `reason` interno vai só para o log `Invalid pagination token: {}`.
@@ -46,7 +47,7 @@ Verdade desejada: token presente e inválido em recomendações ou busca lança 
 
 **Não muda**
 
-- Token omitido ou em branco: primeira página.
+- Token omitido, vazio ou em branco (`isBlank()`): primeira página, igual ao nearby e ao discover.
 - Token HMAC válido: paginação atual de recomendações e de busca, inclusive lista vazia quando o offset passa do total (recomendações) ou a continuação não tem itens (busca).
 - Formato do token de recomendações e de busca: continua o encoder offset + HMAC. Sem vínculo com latitude/longitude/termo, sem expiração, sem snapshot. Nearby (#68) e discover ficam no formato deles.
 - Nearby **400**, discover **422**, chave i18n já existente, `PAGINATION_SECRET_KEY`.
@@ -57,7 +58,7 @@ Verdade desejada: token presente e inválido em recomendações ou busca lança 
 **Sobreposição com irmãs**
 
 - `#85`, `#87`, `#90`, `#93`: mesmo `GetRecommendedPlacesService`. Esta branch só edita `decodeOffset` (e o `throw` correspondente). Não mexe em `findActiveRecommendedPlaces`, `pageSize`, `range` nem expansão de raio.
-- `#94`: mesmo `SearchPlacesService` e o mesmo `decodePagination`. Esta branch só troca o `catch` que devolve a primeira página. Não reordena página 2 nem altera o cursor.
+- `#94`: mesmo `SearchPlacesService` e o mesmo `decodePagination`. Esta branch só troca o decode (blank/`isBlank()` e o `catch` que hoje devolve a primeira página). Não reordena página 2 nem altera o cursor.
 - `#92`: busca e fotos. Fora deste Landing.
 - Quem integrar depois faz merge de `develop` e resolve conflito só nesses métodos de decode, se outra irmã já tiver entrado.
 
@@ -89,7 +90,7 @@ Contexto: `/api/registration`.
 
 | Status | Quando | Corpo |
 | --- | --- | --- |
-| 200 | Token omitido, em branco, ou HMAC válido | `NearbyPlacesResponse` (`places`, `nextPageToken`, alias `nextTokenPage`) |
+| 200 | Token omitido, vazio, em branco (`isBlank()`), ou HMAC válido | `NearbyPlacesResponse` (`places`, `nextPageToken`, alias `nextTokenPage`) |
 | 400 | `nextPageToken` presente e inválido | `DefaultResponse`, `message` = `The pagination token is invalid or expired. Start again without nextPageToken.` |
 | 400 | `pageSize` acima do máximo, `range` acima do limite (já hoje) | `DefaultResponse` atual |
 | 404 | Sem recomendações na primeira página (já hoje) | `DefaultResponse` |
@@ -110,7 +111,7 @@ Query: `place`, `latitude`, `longitude`, `nextPageToken` opcional. Body: `{ "typ
 
 i18n: reutilizar `error.places.pagination.token.invalid`. Sem chave nova.
 
-OpenAPI: o 400 de recomendações já existe para range/pageSize; a descrição passa a incluir `error.places.pagination.token.invalid`. O 400 da busca passa a incluir a mesma chave, além dos query params obrigatórios. Schema do 400: `DefaultResponse`, como o nearby.
+OpenAPI: o 400 de recomendações já existe para parâmetro ausente, range e pageSize; a descrição **acrescenta** `error.places.pagination.token.invalid` e conserva `missing`, `error.places.recommendation.out.of.range` e `error.places.recommendation.page.size.exceeded` (`OpenApiDocsSmokeTest` já exige esses três). O 400 da busca acrescenta a mesma chave à descrição atual de query params obrigatórios. Schema do 400: `DefaultResponse`, como o nearby.
 
 ## Landing
 
@@ -118,8 +119,8 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **domain**
 
-- `service/GetRecommendedPlacesService.java` — `decodeOffset`: token em branco → `0`; falha do encoder → `InvalidPaginationTokenException`. Sem mudança em raio, ranking, seed ou `pageSize`.
-- `service/SearchPlacesService.java` — `decodePagination`: token em branco → estado inicial; falha do encoder → `InvalidPaginationTokenException`. Remover o log `treating as first page`. Sem mudança na montagem da página, persistência Google ou ordenação.
+- `service/GetRecommendedPlacesService.java` — `decodeOffset`: token nulo/vazio/em branco (`isBlank()`) → `0` sem chamar o encoder; falha do encoder → `InvalidPaginationTokenException`. Sem mudança em raio, ranking, seed ou `pageSize`.
+- `service/SearchPlacesService.java` — `decodePagination`: token nulo/vazio/em branco (`isBlank()`) → estado inicial; falha do encoder → `InvalidPaginationTokenException`. Trocar o `isEmpty()` atual por `isBlank()`. Remover o log `treating as first page`. Sem mudança na montagem da página, persistência Google ou ordenação.
 
 **application**
 
@@ -135,14 +136,20 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **testes** (prova HTTP contra Postgres real + Flyway via `PostgresItSupport` / `IT_DATASOURCE_*`; H2, repositório em memória e Mockito sozinhos **não** fecham a issue)
 
-- `GetRecommendedPlacesInvalidPageTokenTest` (**criar**) — unidade: `invalid-token`, Base64 sem HMAC e checksum adulterado lançam `InvalidPaginationTokenException` e **não** chamam `PlaceRepository`. Token nulo/vazio e HMAC válido seguem o fluxo atual. Classe nova porque `GetRecommendedPlacesServiceTest` já tem **1206** linhas (teto 1000).
+- `GetRecommendedPlacesInvalidPageTokenTest` (**criar**) — unidade: `invalido`/`invalid-token`, Base64 sem HMAC e checksum adulterado lançam `InvalidPaginationTokenException` e **não** chamam `PlaceRepository`. Token nulo, vazio, em branco (`" "`) e HMAC válido seguem o fluxo atual. Classe nova porque `GetRecommendedPlacesServiceTest` já tem **1206** linhas (teto 1000).
 - `GetRecommendedPlacesServiceTest.testGetRecommendedPlacesWithPaginationShouldHandleInvalidToken` — **substituir** a expectativa de primeira página por `assertThrows`, sem acrescentar métodos (arquivo já acima de 1000).
-- `SearchPlacesServiceTest.mustTreatInvalidTokenAsFirstPage` — **substituir** por `mustRejectInvalidPaginationToken`: token inválido lança `InvalidPaginationTokenException`; `googlePlacesPort.textSearch` e `placeRepository` não são chamados. HMAC válido (`mustPaginateAcrossPagesWithToken`) permanece.
-- `InvalidPaginationTokenAdviceTest` — **editar**: 400 também em `GET /v1/places/recommendations` e `POST /v1/places/search` quando o use case lança a exception. Nearby continua 400.
-- `InvalidPageTokenHttpPostgresIT` (**criar**, Failsafe) — `@SpringBootTest` + `PostgresItSupport` + Flyway até V46. Seed mínimo de recomendações ativas em Gramado. `GET .../recommendations?...&nextPageToken=invalido` → 400 e a mensagem i18n, sem lista. `POST .../search?place=&latitude=&longitude=&nextPageToken=invalido` → 400, sem chamar Google (mock do port, zero interações). Token omitido nas duas rotas continua o status atual (200/404/204 conforme o seed). Token HMAC emitido pela primeira página continua 200 na segunda. Nearby com `not-a-token` continua 400. Discover com `not-a-token` continua 422.
-- `OpenApiDocsSmokeTest` — 400 de recomendações e de busca citam `error.places.pagination.token.invalid`.
+- `SearchPlacesServiceTest` (431 linhas) — **substituir** `mustTreatInvalidTokenAsFirstPage` por `mustRejectInvalidPaginationToken`: `invalido`, Base64 sem HMAC e checksum adulterado lançam `InvalidPaginationTokenException`; `googlePlacesPort.textSearch` e `placeRepository` não são chamados. Token nulo, vazio e `" "` continuam primeira página. HMAC válido (`mustPaginateAcrossPagesWithToken`) permanece.
+- `InvalidPaginationTokenAdviceTest` — **editar**: 400 também em `GET /v1/places/recommendations` e `POST /v1/places/search` quando o use case lança a exception. Nearby continua 400. MockMvc usa `/v1/places/...` (sem context-path), como o teste atual.
+- `InvalidPageTokenHttpPostgresIT` (**criar**, Failsafe, pacote `br.voy.application.controller`) — `PostgresItSupport` é package-private nesse pacote. `@SpringBootTest` + `PostgresItSupport` + Flyway até V46 + `IT_DATASOURCE_*`. `@MockBean GooglePlacesPort` devolve lista vazia. Seed Flyway V21/V22 basta para recomendações em Gramado (`pageSize` default 5, 11 lugares). A busca usa `nearbyPageSize` 20 e `findByNameContainingIgnoreCase`; o seed sozinho **não** emite `nextPageToken` na primeira página. Inserir pelo menos 21 lugares ativos com o mesmo fragmento de nome, dentro de 5 km, para a busca paginar. Métodos:
+  - `recommendationsInvalidTokenReturns400` — `GET /v1/places/recommendations?...&nextPageToken=invalido` → 400 e a mensagem i18n, sem lista.
+  - `searchInvalidTokenReturns400` — `POST /v1/places/search?place=&latitude=&longitude=&nextPageToken=invalido` → 400, `GooglePlacesPort.textSearch` com zero interações.
+  - `malformedUnsignedAndTamperedTokensReturn400` — as três formas inválidas nas duas rotas → 400.
+  - `blankOrMissingTokenKeepsFirstPage` — token omitido, `nextPageToken=` e `nextPageToken=%20` nas duas rotas continuam o status atual (200/404/204 conforme o seed).
+  - `validHmacTokenReturnsSecondPage` — token HMAC da primeira página continua 200 na segunda, nas duas rotas.
+  - `nearbyStays400AndDiscoverStays422` — nearby `not-a-token` continua 400; discover `not-a-token` continua 422.
+- `OpenApiDocsSmokeTest` — 400 de recomendações e de busca citam `error.places.pagination.token.invalid`. O 400 de recomendações continua citando `missing`, `error.places.recommendation.out.of.range` e `error.places.recommendation.page.size.exceeded`.
 - `PlaceControllerTest` (918 linhas) e `PlaceSearchControllerTest` (H2) **não** recebem o caso novo: o teto de 1000 e a regra de Postgres real ficam no IT.
-- `./mvnw clean verify` verde.
+- `./mvnw clean verify` verde com `IT_DATASOURCE_*`. Sem essas variáveis as ITs Failsafe falham.
 - Gate 2 Places: a busca muda de comportamento no decode. A implementação roda o live IT de Places (`PlacesApiClientIT` / `./scripts/run-places-live-it.sh`) porque o DoD exige Google real quando search entra no diff. O token inválido em si não precisa de Google: o IT Postgres afirma zero chamadas ao port.
 
 **fora do Landing**
@@ -160,20 +167,21 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 1. `GET /v1/places/recommendations` com `nextPageToken=invalido` responde **400** e `DefaultResponse.message` igual a `The pagination token is invalid or expired. Start again without nextPageToken.` Não devolve a primeira página.
 2. `POST /v1/places/search` com query `nextPageToken` inválido responde o mesmo **400** e a mesma mensagem. Não devolve a primeira página.
 3. Token malformado, Base64 sem HMAC e HMAC adulterado são inválidos nas duas rotas.
-4. Token omitido ou em branco continua a primeira página nas duas rotas (200/404/204 conforme o resultado atual).
+4. Token omitido, vazio ou em branco (`isBlank()`, inclusive `" "`) continua a primeira página nas duas rotas (200/404/204 conforme o resultado atual).
 5. Token HMAC válido emitido pela primeira página continua a segunda página nas duas rotas.
 6. Token inválido em recomendações não consulta `PlaceRepository`. Token inválido na busca não chama `GooglePlacesPort.textSearch` nem `PlaceRepository`.
 7. Nearby com token inválido continua **400**. Discover com token inválido continua **422**.
-8. OpenAPI de recomendações e de busca declara **400** com `error.places.pagination.token.invalid`.
+8. OpenAPI de recomendações e de busca declara **400** com `error.places.pagination.token.invalid`. O 400 de recomendações conserva `missing`, `error.places.recommendation.out.of.range` e `error.places.recommendation.page.size.exceeded`.
 9. A prova HTTP da issue roda contra Postgres migrado pelo Flyway (`IT_DATASOURCE_*`). H2 e Mockito sozinhos não fecham o critério.
 10. Nenhuma migration V1–V46 é editada. Esta issue não adiciona `V47`.
 11. O diff de produção fica em `decodeOffset`, `decodePagination` e nas descrições OpenAPI 400. Raio, `pageSize`, `range`, ranking, seed, ordem da busca e fotos ficam como em `6fcf079`.
 12. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas, salvo `GetRecommendedPlacesServiceTest`, que já tem 1206 e só troca o corpo do teste de token inválido.
-13. `./mvnw clean verify` verde.
+13. `./mvnw clean verify` verde com `IT_DATASOURCE_*`.
+14. Gate 2 Places: `RUN_PLACES_LIVE_IT=true ./scripts/run-places-live-it.sh` verde, porque o diff de produção inclui `SearchPlacesService`.
 
 ## Decisões acordadas
 
-Marlon pediu execução autônoma. Cada item abaixo lista as opções, a recomendação adotada e o motivo. Criteria 1–13 assumem estes valores.
+Marlon pediu execução autônoma. Cada item abaixo lista as opções, a recomendação adotada e o motivo. Criteria 1–14 assumem estes valores.
 
 ### A. Status HTTP do token inválido em recomendações e busca
 
@@ -199,12 +207,12 @@ Marlon pediu execução autônoma. Cada item abaixo lista as opções, a recomen
 
 **Adotada: opção 1.** O QA mostrou `invalido` caindo na primeira página. Vínculo e expiração são redesenho de cursor; a #94 já é dona da paginação da busca. Token HMAC válido de outra coordenada continua aceito neste trabalho, como hoje.
 
-### D. Token omitido ou em branco
+### D. Token omitido, vazio ou em branco
 
-- Opção 1: omitido ou em branco continua primeira página.
+- Opção 1: omitido, vazio ou em branco (`isBlank()`) continua primeira página.
 - Opção 2: em branco passa a ser 400.
 
-**Adotada: opção 1.** Nearby trata blank como primeira página. O controller usa `defaultValue = ""`. O encoder já devolve offset 0 para nulo/vazio.
+**Adotada: opção 1.** Nearby e discover tratam `isBlank()` como primeira página. O controller usa `defaultValue = ""`. O encoder só devolve offset 0 para nulo/vazio; o service precisa de `isBlank()` para `" "` continuar primeira página depois que o `catch` deixar de engolir a falha.
 
 ### E. Onde nascem os testes novos
 
@@ -232,4 +240,4 @@ Marlon pediu execução autônoma. Cada item abaixo lista as opções, a recomen
 
 ## Próximo passo
 
-Revisão humana deste `plan.md`. `/speckit.lean-checks` numa janela nova relê o plano e confere `checks.md`. Implementação numa sessão seguinte. Sem PR nesta sessão de plano.
+Implementação numa sessão seguinte, a partir deste `plan.md` e de `checks.md`. Sem PR nesta revisão de lean-checks.

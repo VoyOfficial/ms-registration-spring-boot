@@ -5,31 +5,31 @@
 Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui sem estar no Criteria.
 
 - [ ] C1: `GET /v1/places/recommendations` com `nextPageToken=invalido` responde **400** e `DefaultResponse.message` igual a `The pagination token is invalid or expired. Start again without nextPageToken.` Não devolve a primeira página.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#recommendationsInvalidTokenReturns400`
+  - Prova: `./mvnw test-compile failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#recommendationsInvalidTokenReturns400`
 
 - [ ] C2: `POST /v1/places/search` com query `nextPageToken` inválido responde o mesmo **400** e a mesma mensagem. Não devolve a primeira página.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#searchInvalidTokenReturns400`
+  - Prova: `./mvnw test-compile failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#searchInvalidTokenReturns400`
 
 - [ ] C3: Token malformado, Base64 sem HMAC e HMAC adulterado são inválidos nas duas rotas.
-  - Prova: `./mvnw test -Dtest=GetRecommendedPlacesInvalidPageTokenTest,SearchPlacesServiceTest#mustRejectInvalidPaginationToken && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#malformedUnsignedAndTamperedTokensReturn400`
+  - Prova: `./mvnw test -Dtest=GetRecommendedPlacesInvalidPageTokenTest,SearchPlacesServiceTest#mustRejectInvalidPaginationToken && ./mvnw test-compile failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#malformedUnsignedAndTamperedTokensReturn400`
 
-- [ ] C4: Token omitido ou em branco continua a primeira página nas duas rotas (200/404/204 conforme o resultado atual).
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#blankOrMissingTokenKeepsFirstPage`
+- [ ] C4: Token omitido, vazio ou em branco (`isBlank()`, inclusive `" "`) continua a primeira página nas duas rotas (200/404/204 conforme o resultado atual).
+  - Prova: `./mvnw test -Dtest=GetRecommendedPlacesInvalidPageTokenTest,SearchPlacesServiceTest && ./mvnw test-compile failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#blankOrMissingTokenKeepsFirstPage`
 
 - [ ] C5: Token HMAC válido emitido pela primeira página continua a segunda página nas duas rotas.
-  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustPaginateAcrossPagesWithToken && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#validHmacTokenReturnsSecondPage`
+  - Prova: `./mvnw test -Dtest=GetRecommendedPlacesServiceTest#testGetRecommendedPlacesWithPaginationShouldNavigateThroughMultiplePages,SearchPlacesServiceTest#mustPaginateAcrossPagesWithToken && ./mvnw test-compile failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#validHmacTokenReturnsSecondPage`
 
 - [ ] C6: Token inválido em recomendações não consulta `PlaceRepository`. Token inválido na busca não chama `GooglePlacesPort.textSearch` nem `PlaceRepository`.
-  - Prova: `./mvnw test -Dtest=GetRecommendedPlacesInvalidPageTokenTest#invalidTokenDoesNotQueryRepository,SearchPlacesServiceTest#mustRejectInvalidPaginationToken`
+  - Prova: `./mvnw test -Dtest=GetRecommendedPlacesInvalidPageTokenTest,SearchPlacesServiceTest#mustRejectInvalidPaginationToken && ./mvnw test-compile failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#searchInvalidTokenReturns400`
 
 - [ ] C7: Nearby com token inválido continua **400**. Discover com token inválido continua **422**.
-  - Prova: `./mvnw test -Dtest=InvalidPaginationTokenAdviceTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#nearbyStays400AndDiscoverStays422`
+  - Prova: `./mvnw test -Dtest=InvalidPaginationTokenAdviceTest && ./mvnw test-compile failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT#nearbyStays400AndDiscoverStays422`
 
-- [ ] C8: OpenAPI de recomendações e de busca declara **400** com `error.places.pagination.token.invalid`.
+- [ ] C8: OpenAPI de recomendações e de busca declara **400** com `error.places.pagination.token.invalid`. O 400 de recomendações conserva `missing`, `error.places.recommendation.out.of.range` e `error.places.recommendation.page.size.exceeded`.
   - Prova: `./mvnw test -Dtest=OpenApiDocsSmokeTest`
 
 - [ ] C9: A prova HTTP da issue roda contra Postgres migrado pelo Flyway (`IT_DATASOURCE_*`). H2 e Mockito sozinhos não fecham o critério.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT`
+  - Prova: `./mvnw test-compile failsafe:integration-test failsafe:verify -Dit.test=InvalidPageTokenHttpPostgresIT`
 
 - [ ] C10: Nenhuma migration V1–V46 é editada. Esta issue não adiciona `V47`.
   - Prova: `git diff --name-only origin/develop...HEAD -- src/main/resources/db/migration` vazio
@@ -40,14 +40,17 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [ ] C12: Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas, salvo `GetRecommendedPlacesServiceTest`, que já tem 1206 e só troca o corpo do teste de token inválido.
   - Prova: inspeção dos arquivos do Landing; `wc -l` em cada arquivo Java/SQL/YAML tocado; `GetRecommendedPlacesServiceTest` sem métodos novos
 
-- [ ] C13: `./mvnw clean verify` verde.
+- [ ] C13: `./mvnw clean verify` verde com `IT_DATASOURCE_*`.
   - Prova: `./mvnw clean verify`
+
+- [ ] C14: Gate 2 Places: live IT verde porque o diff de produção inclui `SearchPlacesService`.
+  - Prova: `RUN_PLACES_LIVE_IT=true ./scripts/run-places-live-it.sh`
 
 ## Handoff
 
 - Plano: specs/86-invalid-page-token/plan.md
-- Landing: `GetRecommendedPlacesService.decodeOffset`, `SearchPlacesService.decodePagination`, OpenAPI 400 em `PlaceController`, `GetRecommendedPlacesInvalidPageTokenTest`, `SearchPlacesServiceTest`, `InvalidPaginationTokenAdviceTest`, `InvalidPageTokenHttpPostgresIT`, `OpenApiDocsSmokeTest`
+- Landing: `GetRecommendedPlacesService.decodeOffset`, `SearchPlacesService.decodePagination`, OpenAPI 400 em `PlaceController`, `GetRecommendedPlacesInvalidPageTokenTest`, `GetRecommendedPlacesServiceTest`, `SearchPlacesServiceTest`, `InvalidPaginationTokenAdviceTest`, `InvalidPageTokenHttpPostgresIT` em `br.voy.application.controller`, `OpenApiDocsSmokeTest`
 - Fora de escopo: nearby/discover, vínculo/expiração do token, `nextPageToken` no JSON da busca, irmãs #85/#87/#90/#92/#93/#94, migration, PR
-- Decisões adotadas: A 400 nearby; B query param; C só falha do encoder; D blank = primeira página; E classes novas + IT Postgres; F sem V47
+- Decisões adotadas: A 400 nearby; B query param; C só falha do encoder; D blank/`isBlank()` = primeira página; E classes novas + IT Postgres; F sem V47
 - Verificador: `/speckit.verify` numa sessão que não implementou este código
 - Implementação: sessão seguinte; esta sessão só fecha o plano e os checks
