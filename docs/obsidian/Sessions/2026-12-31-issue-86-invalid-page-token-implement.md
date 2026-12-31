@@ -29,6 +29,7 @@ Rodar `/speckit.tasks` e `/speckit.implement` em `fix/86-invalid-page-token` a p
 - [x] `./mvnw clean verify`: Surefire 581/0/0/0, Failsafe 66/0/0/2
 - [x] Gate 2: `PlacesApiClientIT` 4/0/0/0
 - [x] Checks C1–C14 marcados. Sem PR. Sem verify nesta sessão.
+- [x] `generatePlaceListB` unused removido de `GetRecommendedPlacesServiceTest` para o gate jscpd do push (arquivo caiu para 947 linhas)
 
 ## Decisões técnicas
 
