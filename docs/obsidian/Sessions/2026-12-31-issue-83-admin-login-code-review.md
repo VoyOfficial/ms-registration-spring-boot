@@ -5,7 +5,7 @@ workitems: [ISSUE-83]
 tags: [session, bug, auth, login, admin, review]
 status: in-progress
 parent_workitem: [[ISSUE-83]]
-parent_session: [[2026-12-31-issue-83-admin-login-lean-checks-after-implement]]
+parent_session: [[2026-12-31-issue-83-admin-login-lean-checks-after-fix-r1]]
 ---
 
 # Session: Issue 83 — revisão independente do reset do admin
@@ -21,7 +21,7 @@ Revisar `fix/83-admin-login` contra `develop` @`6fcf079`, primeiro em `aac2f2f` 
 - [x] `./mvnw clean verify` em `aac2f2f`: Surefire 579/0/0/0, Failsafe 76/0/0/2
 - [x] `AdminBootstrapPasswordResetDefaultIT` verde no Postgres `voy_login_noadmin`; Spring carregou só `src/main/resources/application.yaml`
 - [x] jscpd do range Java: 3.29% linhas / 4.67% tokens
-- [x] Nada depois de `cd42170`
+- [x] Depois de `cd42170`, só o save de sessão dos lean-checks em `8d4a249`
 
 ## Achados
 
