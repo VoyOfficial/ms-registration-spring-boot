@@ -17,13 +17,13 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetEmailIT,AdminBootstrapPasswordResetEmailConflictIT`
 
 - [x] C5: Sem ADMIN ainda, flag ligada cai na criação da #72/#75 (não duplica; senha fraca não cria). Sem `ADMIN_EMAIL` **ou** sem `ADMIN_INITIAL_PASSWORD`, reset não altera nada. As provas desta regra ligam a flag; os ITs atuais com flag default `false` não fecham este critério.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetCreateIT,AdminBootstrapPasswordResetCreateWeakIT,AdminBootstrapPasswordResetMissingEnvIT`
+  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetCreateIT,AdminBootstrapPasswordResetCreateWeakIT,AdminBootstrapPasswordResetMissingEnvIT,AdminBootstrapPasswordResetMissingPasswordIT`
 
 - [x] C6: Logs de conflito, senha fraca e sucesso do reset, no logger de `AdminBootstrap`, não contêm senha, hash nem email.
   - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetIT#resetLogsDoNotContainSecretOrEmail,AdminBootstrapPasswordResetWeakIT,AdminBootstrapPasswordResetEmailConflictIT#conflictLogsDoNotContainEmail`
 
 - [x] C7: Reset que grava credencial apaga a linha EMAIL do email antigo e do novo, inclusive lock vigente. Admin que estava em lockout de email consegue login após o reset, salvo lockout de IP ainda vigente. `resetEmail` da #73 continua sem apagar lock ativo. Reset idempotente não mexe em `login_attempt`.
-  - Prova: `./mvnw test -Dtest=ResetAdminCredentialsServiceTest#successClearsOldAndNewEmailLocks && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetRateLimitIT,LoginRateLimitIT#resetEmailDoesNotClearActiveLock,AdminBootstrapPasswordResetIT#idempotentResetLeavesLoginAttemptUntouched`
+  - Prova: `./mvnw test -Dtest=ResetAdminCredentialsServiceTest#successClearsOldAndNewEmailLocks && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapPasswordResetRateLimitIT,AdminBootstrapPasswordResetEmailIT,LoginRateLimitIT#resetEmailDoesNotClearActiveLock,AdminBootstrapPasswordResetIT#idempotentResetLeavesLoginAttemptUntouched`
 
 - [x] C8: Default da flag é `false`. `AdminBootstrapIT`, `AdminBootstrapMissingEnvIT`, `AdminBootstrapWeakPasswordIT` e `AdminBootstrapExistingAdminWeakPasswordIT` continuam verdes.
   - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=AdminBootstrapIT,AdminBootstrapMissingEnvIT,AdminBootstrapWeakPasswordIT,AdminBootstrapExistingAdminWeakPasswordIT`

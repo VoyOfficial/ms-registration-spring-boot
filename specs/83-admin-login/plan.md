@@ -158,11 +158,12 @@ Isolamento obrigatório: `LoginAuthIT`, `LoginAuthApiTokenIT`, `AdminBootstrapIT
 - `AdminBootstrapPasswordResetFlagOffIT` — `noAdminUrl`, flag `false`, admin semeado com hash de outra senha: `run` não altera o hash; login com a senha da env → 401; login com a senha antiga → 200
 - `AdminBootstrapPasswordResetIT` — `noAdminUrl`, flag `true`: hash novo bcrypt 12, login 200, senha antiga 401; segundo `run` com a flag ainda ligada não troca o hash se a senha já confere e não mexe em `login_attempt`; logs de `AdminBootstrap` sem senha, hash ou email; continua um único ADMIN
 - `AdminBootstrapPasswordResetWeakIT` — `noAdminUrl`, flag ligada e senha fraca: hash e email antigos permanecem, aviso sem o valor, login com a senha antiga ainda 200
-- `AdminBootstrapPasswordResetEmailIT` — `noAdminUrl`, flag ligada, `ADMIN_EMAIL` novo: o ADMIN autentica no email novo; email antigo → 401
+- `AdminBootstrapPasswordResetEmailIT` — `noAdminUrl`, flag ligada, `ADMIN_EMAIL` novo: o ADMIN autentica no email novo; email antigo → 401; lock EMAIL vigente do email antigo e do novo some
 - `AdminBootstrapPasswordResetEmailConflictIT` — `noAdminUrl`, flag ligada, `ADMIN_EMAIL` já pertencente a outro usuário: hash e emails ficam como estavam; log de conflito sem email
 - `AdminBootstrapPasswordResetCreateIT` — `noAdminUrl`, flag ligada, sem ADMIN, senha forte: cria um admin e o segundo `run` não duplica
 - `AdminBootstrapPasswordResetCreateWeakIT` — `noAdminUrl`, flag ligada, sem ADMIN, senha fraca: não cria
-- `AdminBootstrapPasswordResetMissingEnvIT` — `noAdminUrl`, flag ligada, email ou senha em branco: não cria e não altera
+- `AdminBootstrapPasswordResetMissingEnvIT` — `noAdminUrl`, flag ligada, `ADMIN_EMAIL` em branco e senha forte: não cria e não altera
+- `AdminBootstrapPasswordResetMissingPasswordIT` — `noAdminUrl`, flag ligada, `ADMIN_INITIAL_PASSWORD` em branco: não cria e não altera
 - `AdminBootstrapPasswordResetRateLimitIT` — `noAdminUrl`, flag ligada, admin com lock EMAIL vigente (5 falhas): reset bem-sucedido apaga essa linha; login em seguida não leva 429 por esse email. Lock de IP ainda vigente continua 429. Contador de IP abaixo do teto permanece
 - `AdminBootstrapIT`, `AdminBootstrapMissingEnvIT`, `AdminBootstrapWeakPasswordIT`, `AdminBootstrapExistingAdminWeakPasswordIT` — continuam verdes com a flag default `false`
 - `ResetAdminCredentialsServiceTest` — unidade com repositórios e portas mockados: senha fraca não chama update; conflito de email não chama update; sucesso atualiza e chama o método novo de limpeza do lock EMAIL (não `resetEmail`). Não substitui o IT

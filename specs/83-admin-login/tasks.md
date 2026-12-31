@@ -50,16 +50,16 @@
 
 **Independent Test**: `AdminBootstrapPasswordResetEmailIT`, `AdminBootstrapPasswordResetEmailConflictIT`
 
-- [x] T014 [US3] Write `src/test/java/br/voy/application/controller/AdminBootstrapPasswordResetEmailIT.java`
+- [x] T014 [US3] Write `src/test/java/br/voy/application/controller/AdminBootstrapPasswordResetEmailIT.java` covering email change and EMAIL lock clear on the old and new addresses
 - [x] T015 [P] [US3] Write `src/test/java/br/voy/application/controller/AdminBootstrapPasswordResetEmailConflictIT.java`
 
 ## Phase 6: US4 Flag-on create and missing env (P2)
 
 **Goal**: Flag on still creates one admin when none exists, refuses weak password, and does nothing when email or password is blank.
 
-**Independent Test**: `AdminBootstrapPasswordResetCreateIT`, `AdminBootstrapPasswordResetCreateWeakIT`, `AdminBootstrapPasswordResetMissingEnvIT`
+**Independent Test**: `AdminBootstrapPasswordResetCreateIT`, `AdminBootstrapPasswordResetCreateWeakIT`, `AdminBootstrapPasswordResetMissingEnvIT`, `AdminBootstrapPasswordResetMissingPasswordIT`
 
-- [x] T016 [US4] Write `AdminBootstrapPasswordResetCreateIT`, `AdminBootstrapPasswordResetCreateWeakIT` and `AdminBootstrapPasswordResetMissingEnvIT` under `src/test/java/br/voy/application/controller/`
+- [x] T016 [US4] Write `AdminBootstrapPasswordResetCreateIT`, `AdminBootstrapPasswordResetCreateWeakIT`, `AdminBootstrapPasswordResetMissingEnvIT` and `AdminBootstrapPasswordResetMissingPasswordIT` under `src/test/java/br/voy/application/controller/`
 
 ## Phase 7: US5 Lockout, docs, isolation (P2)
 

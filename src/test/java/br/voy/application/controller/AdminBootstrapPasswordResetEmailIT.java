@@ -30,10 +30,32 @@ class AdminBootstrapPasswordResetEmailIT extends AdminBootstrapPasswordResetMvcI
 
     @Test
     void resetUpdatesAdminEmail() throws Exception {
+        jdbcTemplate.update(
+                "INSERT INTO registration.login_attempt "
+                        + "(scope, attempt_key, failure_count, window_started_at, locked_until) "
+                        + "VALUES ('EMAIL', ?, 5, NOW(), NOW() + INTERVAL '15 minutes')",
+                OLD_EMAIL);
+        jdbcTemplate.update(
+                "INSERT INTO registration.login_attempt "
+                        + "(scope, attempt_key, failure_count, window_started_at, locked_until) "
+                        + "VALUES ('EMAIL', ?, 5, NOW(), NOW() + INTERVAL '15 minutes')",
+                "new-admin@voy.test");
         runBootstrap();
         assertEquals(
                 "new-admin@voy.test",
                 AdminBootstrapPasswordResetItSupport.adminEmail(jdbcTemplate));
+        Integer oldEmailLocks =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.login_attempt WHERE scope = 'EMAIL' AND attempt_key = ?",
+                        Integer.class,
+                        OLD_EMAIL);
+        Integer newEmailLocks =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.login_attempt WHERE scope = 'EMAIL' AND attempt_key = ?",
+                        Integer.class,
+                        "new-admin@voy.test");
+        assertEquals(0, oldEmailLocks);
+        assertEquals(0, newEmailLocks);
         assertEquals(
                 200,
                 login(
