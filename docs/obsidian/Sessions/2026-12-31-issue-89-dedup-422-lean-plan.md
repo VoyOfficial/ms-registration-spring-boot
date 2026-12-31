@@ -50,4 +50,4 @@ Rodar `/speckit.lean-plan` para a GitHub #89 em `fix/89-dedup-422` a partir de `
 
 ## Próximo passo
 
-Implementação numa sessão nova, seguindo `specs/89-dedup-422/plan.md` e `checks.md`. Sem pull request nesta sessão de plano.
+Lean-checks numa sessão nova: [[2026-12-31-issue-89-dedup-422-lean-checks]]. Sem pull request nesta sessão de plano.
