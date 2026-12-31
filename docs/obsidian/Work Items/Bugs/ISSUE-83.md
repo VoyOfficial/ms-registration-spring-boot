@@ -21,6 +21,7 @@ Permitir realinhar a credencial do admin já existente com `ADMIN_EMAIL` e `ADMI
 - [[2026-12-31-issue-83-admin-login-implement]]
 - [[2026-12-31-issue-83-admin-login-lean-checks-after-implement]]
 - [[2026-12-31-issue-83-admin-login-review-fix]]
+- [[2026-12-31-issue-83-admin-login-code-review]]
 
 ## Relacionado
 
