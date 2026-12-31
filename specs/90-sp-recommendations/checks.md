@@ -59,7 +59,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 ## Handoff
 
 - Plano: specs/90-sp-recommendations/plan.md
-- Landing: `GetRecommendedPlacesService`, `PlaceRepository.findActiveRecommendedPlacesWithinBoundingBox`, `PlaceJpaRepository`, `RelationalPlaceRepository.toListWithoutPhotos`, `findPlacesByIds` na página, `MapPlaceRepository`, `GetRecommendedPlacesEmptyPathTest`, `RecommendedPlacesEmptyPathHttpPostgresTest`, retarget de stubs em `GetRecommendedPlacesServiceTest` / `SponsoredOnlyRecommendationTest` / `GetRecommendedPlacesDefaultWindowTest` / `HardExclusionListsTest`
+- Landing: `GetRecommendedPlacesService`, `PlaceRepository.findActiveRecommendedPlacesWithinBoundingBox`, `PlaceJpaRepository`, `RelationalPlaceRepository.toListWithoutPhotos`, `findPlacesByIds` na página, `MapPlaceRepository`, `RecommendedPlacesServiceFixture` (setup Mockito compartilhado de `GetRecommendedPlacesEmptyPathTest` e `SponsoredOnlyRecommendationTest`), `GetRecommendedPlacesEmptyPathTest`, `RecommendedPlacesEmptyPathHttpPostgresTest`, retarget de stubs em `GetRecommendedPlacesServiceTest` / `SponsoredOnlyRecommendationTest` / `GetRecommendedPlacesDefaultWindowTest` / `HardExclusionListsTest`
 - Fora de escopo: #85/#86/#87/#93, seed SP, seed V2.1 ligado, fotos #98, registro Canela #96, V1–V46, crescer `GetRecommendedPlacesServiceTest`, PR
 - Verificador: `/speckit.verify` numa sessão que não implementou este código
 - Implementação: sessão seguinte; esta sessão só fecha o plano e os checks

@@ -21,6 +21,7 @@
 - [X] T004 [P] Add active-recommendation bounding-box query in `src/main/java/br/voy/infrastructure/repository/jpa/PlaceJpaRepository.java`
 - [X] T005 Implement the new port with `toListWithoutPhotos` in `src/main/java/br/voy/infrastructure/repository/relational/RelationalPlaceRepository.java`
 - [X] T006 [P] Implement the new port in `src/test/java/br/voy/testsupport/MapPlaceRepository.java`
+- [X] T006b [P] Add `src/test/java/br/voy/testsupport/RecommendedPlacesServiceFixture.java` as shared Mockito setup for `GetRecommendedPlacesEmptyPathTest` and `SponsoredOnlyRecommendationTest`, so those tests do not duplicate field injection or grow `GetRecommendedPlacesServiceTest`
 
 ## Phase 3: User Story 1 - Empty path 404 without the 10→50 loop (P1) MVP
 

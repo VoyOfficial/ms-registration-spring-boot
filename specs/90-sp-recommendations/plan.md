@@ -82,6 +82,7 @@ Verdade desejada: sem patrocinado ativo no teto de expansão vigente, a mesma ch
 | `RecommendationSeedPolicy` | **Reuso** — flag default false |
 | `RecommendedPlacesNotFoundException` / `ExceptionHandlerAdvice` / i18n | **Reuso** |
 | `MapPlaceRepository` e mocks de `GetRecommendedPlacesServiceTest`, `SponsoredOnlyRecommendationTest`, `GetRecommendedPlacesDefaultWindowTest`, `HardExclusionListsTest` | **Editar** — implementar/stubar a porta nova. Mockito **não** chama default de interface: stub antigo em `findPlacesWithinBoundingBox` deixa a lista vazia |
+| `RecommendedPlacesServiceFixture` | **Criar** — setup Mockito compartilhado de `GetRecommendedPlacesEmptyPathTest` e `SponsoredOnlyRecommendationTest`, para não duplicar injeção de campos nem crescer `GetRecommendedPlacesServiceTest` |
 | `Place` / `PlaceModel` / `registration.place` | **Reuso** — sem coluna nova |
 | Flyway | **Sem migration** nesta entrega (decisão D). V1–V46 intactas |
 | Índice novo, seed SP, Redis, cache HTTP | **Não criar** |
@@ -120,6 +121,7 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 **test support**
 
 - `src/test/java/br/voy/testsupport/MapPlaceRepository.java` — implementar a porta nova (hoje `findPlacesWithinBoundingBox` devolve `Optional.empty()`)
+- `src/test/java/br/voy/testsupport/RecommendedPlacesServiceFixture.java` — setup Mockito compartilhado usado por `GetRecommendedPlacesEmptyPathTest` e `SponsoredOnlyRecommendationTest`, para não duplicar injeção de campos nem crescer `GetRecommendedPlacesServiceTest`
 
 **testes** (Postgres real + Flyway via `NearbyV2PostgresSupport` / `IT_DATASOURCE_*`. H2 de `RecommendedPlacesIntegrationTest`, repositório em memória e Mockito sozinhos **não** fecham os critérios)
 
