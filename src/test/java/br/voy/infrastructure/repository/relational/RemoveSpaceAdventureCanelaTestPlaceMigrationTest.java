@@ -126,35 +126,13 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
                             connection,
                             "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility) "
                                     + "VALUES ('Real Canela Park', 'Rua Real 10', 'Canela', DATE '2024-01-01', -29.36010, -50.83600, 'OSM', 'PUBLISHED') RETURNING id");
-            MigrationSupport.execute(
-                    connection,
-                    "INSERT INTO registration.place_photos (place_id, photo_reference) VALUES ("
-                            + survivorId
-                            + ", 'survivor-photo-96')");
+            insertPhoto(connection, survivorId, "survivor-photo-96");
             MigrationSupport.execute(
                     connection,
                     "INSERT INTO registration.place_source_link (place_id, source, external_id) VALUES ("
                             + survivorId
                             + ", 'OSM', 'osm-real-canela-96')");
-            MigrationSupport.execute(
-                    connection,
-                    "UPDATE registration.place SET google_place_id = NULL, merged_into_id = "
-                            + survivorId
-                            + " WHERE id = "
-                            + seedId);
-            MigrationSupport.execute(
-                    connection,
-                    "UPDATE registration.place SET google_place_id = '"
-                            + TEST_PLACE_ID
-                            + "' WHERE id = "
-                            + survivorId);
-            MigrationSupport.execute(
-                    connection,
-                    "UPDATE registration.place_source_link SET place_id = "
-                            + survivorId
-                            + " WHERE source = 'GOOGLE' AND external_id = '"
-                            + TEST_PLACE_ID
-                            + "'");
+            moveTestIdOntoSurvivor(connection, seedId, survivorId);
 
             // action
             NearbyV2PostgresSupport.migrateTo("47");
@@ -293,30 +271,8 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
                             connection,
                             "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility) "
                                     + "VALUES ('Space Adventure Canela', 'Av. Ernani Kroeff Fleck, 960 - Vila Suica, Canela - RS, 95684-180', 'Canela', DATE '2024-01-01', -29.35963, -50.83543, 'GOOGLE', 'PUBLISHED') RETURNING id");
-            MigrationSupport.execute(
-                    connection,
-                    "INSERT INTO registration.place_photos (place_id, photo_reference) VALUES ("
-                            + survivorId
-                            + ", 'identity-survivor-photo')");
-            MigrationSupport.execute(
-                    connection,
-                    "UPDATE registration.place SET google_place_id = NULL, merged_into_id = "
-                            + survivorId
-                            + " WHERE id = "
-                            + seedId);
-            MigrationSupport.execute(
-                    connection,
-                    "UPDATE registration.place SET google_place_id = '"
-                            + TEST_PLACE_ID
-                            + "' WHERE id = "
-                            + survivorId);
-            MigrationSupport.execute(
-                    connection,
-                    "UPDATE registration.place_source_link SET place_id = "
-                            + survivorId
-                            + " WHERE source = 'GOOGLE' AND external_id = '"
-                            + TEST_PLACE_ID
-                            + "'");
+            insertPhoto(connection, survivorId, "identity-survivor-photo");
+            moveTestIdOntoSurvivor(connection, seedId, survivorId);
 
             // action
             NearbyV2PostgresSupport.migrateTo("47");
@@ -461,29 +417,56 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
         }
     }
 
+    private static void insertPhoto(Connection connection, long placeId, String reference)
+            throws Exception {
+        MigrationSupport.execute(
+                connection,
+                "INSERT INTO registration.place_photos (place_id, photo_reference) VALUES ("
+                        + placeId
+                        + ", '"
+                        + reference
+                        + "')");
+    }
+
+    private static void moveTestIdOntoSurvivor(Connection connection, long seedId, long survivorId)
+            throws Exception {
+        MigrationSupport.execute(
+                connection,
+                "UPDATE registration.place SET google_place_id = NULL, merged_into_id = "
+                        + survivorId
+                        + " WHERE id = "
+                        + seedId);
+        MigrationSupport.execute(
+                connection,
+                "UPDATE registration.place SET google_place_id = '"
+                        + TEST_PLACE_ID
+                        + "' WHERE id = "
+                        + survivorId);
+        MigrationSupport.execute(
+                connection,
+                "UPDATE registration.place_source_link SET place_id = "
+                        + survivorId
+                        + " WHERE source = 'GOOGLE' AND external_id = '"
+                        + TEST_PLACE_ID
+                        + "'");
+    }
+
     private static String mergedIntoById(Connection connection, long placeId) throws Exception {
-        try (PreparedStatement statement =
-                connection.prepareStatement(
-                        "SELECT merged_into_id FROM registration.place WHERE id = ?")) {
-            statement.setLong(1, placeId);
-            try (ResultSet rows = statement.executeQuery()) {
-                rows.next();
-                long value = rows.getLong(1);
-                return rows.wasNull() ? null : String.valueOf(value);
-            }
-        }
+        return mergedIntoWhere(connection, "id = " + placeId);
     }
 
     private static String mergedInto(Connection connection, String googlePlaceId) throws Exception {
-        try (PreparedStatement statement =
-                connection.prepareStatement(
-                        "SELECT merged_into_id FROM registration.place WHERE google_place_id = ?")) {
-            statement.setString(1, googlePlaceId);
-            try (ResultSet rows = statement.executeQuery()) {
-                rows.next();
-                long value = rows.getLong(1);
-                return rows.wasNull() ? null : String.valueOf(value);
-            }
+        return mergedIntoWhere(connection, "google_place_id = '" + googlePlaceId + "'");
+    }
+
+    private static String mergedIntoWhere(Connection connection, String where) throws Exception {
+        try (var statement = connection.createStatement();
+                ResultSet rows =
+                        statement.executeQuery(
+                                "SELECT merged_into_id FROM registration.place WHERE " + where)) {
+            rows.next();
+            long value = rows.getLong(1);
+            return rows.wasNull() ? null : String.valueOf(value);
         }
     }
 
