@@ -76,7 +76,7 @@ Contexto: `/api/registration`.
 | 409 | Par já resolvido | `StandardError`, `dedup.already.resolved` |
 | 422 | Corpo inválido (`decision` ausente/em branco) **ou** decisão diferente de `MERGE`/`KEEP_SEPARATE` | Validação: `StandardError` `Validation` / `Validation Error` / `errors.decision`. Domínio: `dedup.decision.invalid`. |
 
-Reprodução da issue (`{}` + API token) passa a **422** com `errors.decision`. Sem `X-User-Token`, o 422 de validação continua a sair antes do 401 até a #88.
+Reprodução da issue (`POST /api/registration/v1/admin/places/dedup/999999999/resolve`, `{}`, API token, sem `X-User-Token`) passa a **422** com `errors.decision`. Sem `X-User-Token`, o 422 de validação continua a sair antes do 401 até a #88.
 
 i18n: nenhuma chave nova. `dedup.decision.invalid` permanece.
 
@@ -96,8 +96,8 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **testes** (prova da issue contra Postgres real + Flyway, `NearbyV2PostgresSupport` / `IT_DATASOURCE_*`; H2, repositório em memória e Mockito sozinhos **não** fecham os critérios)
 
-- `NearbyV2AdminHttpPostgresTest` — admin com JWT: `{}` e `{"decision":""}` → **422**, `$.status=422`, `$.error=Validation`, `$.message=Validation Error`, `$.errors.decision` preenchido; `{"decision":"NOPE"}` continua **422** `dedup.decision.invalid`; candidato inexistente → **404**; resolve `KEEP_SEPARATE` / segundo resolve **409** / 401 / 403 já cobertos permanecem. Surefire (`*Test`), Postgres Flyway via `NearbyV2PostgresSupport`
-- `PlaceDedupAdminControllerTest` — corpo `{}` → **422**; o mesmo POST com URI `/api/registration/v1/admin/places/dedup/9/resolve` → **422** (não substitui o IT)
+- `NearbyV2AdminHttpPostgresTest` — admin com JWT: `{}`, `{"decision":""}` e `{"decision":" "}` → **422**, `$.status=422`, `$.error=Validation`, `$.message=Validation Error`, `$.errors.decision` preenchido. Reprodução da issue no mesmo IT: `POST` MockMvc `/api/registration/v1/admin/places/dedup/999999999/resolve` com `.contextPath("/api/registration")`, corpo `{}`, **sem** `X-User-Token` → **422** e `$.path` igual a essa URI. `{"decision":"NOPE"}` continua **422** `dedup.decision.invalid`; candidato inexistente → **404**; resolve `KEEP_SEPARATE` / segundo resolve **409** / 401 / 403 já cobertos permanecem. Surefire (`*Test`), Postgres Flyway via `NearbyV2PostgresSupport`. MockMvc sem `.contextPath` deixa `requestURI` em `/v1/...`; a URI de produção só aparece no advice quando o teste passa o prefixo **e** `.contextPath("/api/registration")`.
+- `PlaceDedupAdminControllerTest` — corpo `{}` → **422**; o mesmo POST com URI `/api/registration/v1/admin/places/dedup/9/resolve` **e** `.contextPath("/api/registration")` → **422** (não substitui o IT). Sem `.contextPath`, o POST prefixado responde **404**, porque o controller está mapeado em `/v1/...`.
 - `CuratorPlaceControllerTest` — corpo `{}` em `POST /v1/curators/places` continua **422**
 - `OpenApiDocsSmokeTest` — `responses.422` no POST de resolve
 - `TripadvisorMappingIT` — mapping com `tripadvisorLocationId` vazio continua **422**
@@ -119,13 +119,13 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 ## Criteria
 
-1. `POST /v1/admin/places/dedup/{id}/resolve` com corpo `{}` e admin autenticado responde **422**, `StandardError` com `error=Validation`, `message=Validation Error` e `errors.decision`. O mesmo vale para `decision` vazio ou só espaço.
-2. A URI de produção com context-path `/api/registration/v1/admin/places/dedup/{id}/resolve` também cai no 422 (o advice remove o prefixo antes de classificar).
+1. `POST /v1/admin/places/dedup/{id}/resolve` com corpo `{}` e admin autenticado responde **422**, `StandardError` com `error=Validation`, `message=Validation Error` e `errors.decision`. O mesmo vale para `decision` vazio ou só espaço. A reprodução da issue (`POST /api/registration/v1/admin/places/dedup/999999999/resolve`, corpo `{}`, sem `X-User-Token`) também responde **422**.
+2. A URI de produção com context-path `/api/registration/v1/admin/places/dedup/{id}/resolve` também cai no 422 (o advice remove o prefixo antes de classificar). A prova MockMvc envia essa URI com `.contextPath("/api/registration")`; sem isso o dispatcher devolve 404 e o advice nem classifica o path.
 3. Decisão presente e diferente de `MERGE` / `KEEP_SEPARATE` continua **422** com `dedup.decision.invalid`.
 4. Resolve válido continua **200**; sem JWT com corpo válido continua **401**; não-admin continua **403**; candidato inexistente **404**; par já resolvido **409**.
 5. Login, `POST /v1/users`, `POST /v1/admin/curators`, `POST /v1/curators/places` e `PUT /v1/curators/places/{placeId}/tripadvisor-mapping` continuam **422** em Bean Validation inválida.
 6. `POST /v1/places` com corpo inválido continua **400**. Esta issue não padroniza todas as rotas.
-7. Esta issue não altera a ordem autenticação vs validação. Sem `X-User-Token` e corpo inválido, o resolve pode continuar a devolver o status de validação (**422** depois deste fix). A #88 trata o 401.
+7. Esta issue não altera a ordem autenticação vs validação. Sem `X-User-Token` e corpo inválido, o resolve devolve **422** (status de validação), não **401**. A #88 trata o 401.
 8. OpenAPI do POST de resolve declara 422. `./mvnw clean verify` verde. A prova HTTP da issue roda contra Postgres migrado pelo Flyway, sem repositório em memória e sem Mockito como única prova.
 9. Nenhuma migration V1–V46 é editada. Esta issue não adiciona V47.
 10. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas.
@@ -204,4 +204,4 @@ Opções:
 
 ## Próximo passo
 
-Revisão do plano. `/speckit.lean-checks` numa janela nova se o `checks.md` desta sessão precisar ser rederivado pelo fluxo Lean. Implementação numa sessão seguinte. Sem PR nesta sessão de plano.
+Implementação numa sessão seguinte, a partir deste `plan.md` e de `checks.md`. Sem código de produção nesta conferência de lean-checks. Sem PR.
