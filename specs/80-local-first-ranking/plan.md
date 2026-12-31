@@ -3,7 +3,7 @@
 > Formato: `/speckit.lean-plan` (Problem · Flow · Impact · Relations · Surface · Landing · Criteria).
 > Base: issue #80 (QA 31/12/2026, produção Render, `develop` @`6fcf079`) + spec `specs/67-v2-nearby-local-first/` + decisões da #67 (`7654957975`, `7912476936`, `7912610676`) + login/limites/senha já em `develop` (#72, #73, #75).
 > Branch: `fix/80-local-first-ranking`. Slug: `specs/80-local-first-ranking/plan.md`.
-> Feedforward: Work Item `ISSUE-80` não existe. Sessão da #80 não existe. Parent: `ISSUE-67` (V2 nearby local-first, spec e checks em `specs/67-v2-nearby-local-first/`). Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`.
+> Feedforward: Work Item `ISSUE-80`. Sessão de plano `2026-12-31-issue-80-local-first-ranking-lean-plan`. Parent: `ISSUE-67` (V2 nearby local-first, spec e checks em `specs/67-v2-nearby-local-first/`). Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`.
 > Irmãs do mesmo QA (#80–#99) correm em paralelo. Este plano fica no ranking local-first. Sobreposição anotada na seção própria. Sem PR, sem merge, sem comentário no GitHub.
 
 ## Problem
@@ -23,8 +23,8 @@ O QA viu, nos 5 pontos:
 Causas no código atual, conferidas em `develop` @`6fcf079`:
 
 - `LocalPlaceSignals.hiddenSignal` / `valueSignal` devolvem 1 para qualquer lugar com categoria e `is_chain=false`, inclusive origem Google. A V26 gravou `is_chain=false` em toda linha herdada da V1.
-- `LocalScoreCalculator.calculate` persiste score se qualquer sinal for > 0. Lugar Google com categoria ganha LocalScore.
-- `LocalRelevanceComparator` desempata por distância quando o score empata ou falta. Com score parecido em quase todo mundo, a lista vira distância.
+- `LocalScoreCalculator.calculate` persiste score se qualquer sinal for > 0. Lugar Google com categoria ganha LocalScore. O sinal de hotspot também fica > 0 para quase todo lugar que não está em cima da zona (`1 - exp(-d/d0)`); zerar só `hidden`/`value` ainda deixa score persistível quando existir `tourist_hotspot`.
+- `LocalRelevanceComparator` desempata por distância quando o score empata ou falta. Com score parecido em quase todo mundo, a lista vira distância. Hoje o grupo 1 mistura base própria e só-Google; se os dois ficarem sem score, o Google mais perto volta a ganhar.
 - `DiscoverPlacesService` ordena pelo `local_score` e pelo `em_observacao` já gravados. Sem o `LocalScoreRecomputeJob` (plano free hiberna; #81), esses campos ficam nulos/false e a ordem cai de novo em distância.
 - `GoogleFallbackTypes.matches` devolve `true` quando `placeType` vem vazio. Sem `placeType`, hotel, banco, escola e `locality` passam.
 - `GET /v1/places` continua no `GetNearbyPlacesService`, que ordena por distância, id e `googlePlaceId`. A flag `voy.places.v2.nearby-enabled` existe no yaml (`false`) e **não é lida** por nenhum Java de produção. A #82 trata o contrato e a ordem do nearby; este plano não liga essa flag e não troca o comparador V1.
@@ -41,20 +41,20 @@ Verdade desejada depois desta correção, ainda com a base própria vazia (#81):
 1. Cliente chama `GET /api/registration/v1/places/discover?latitude&longitude&radius&placeType&nextPageToken` com `Authorization: Bearer <API_ACCESS_TOKEN>` quando `REQUIRE_API_TOKEN=true`.
 2. `PlaceController` → `DiscoverPlacesUseCase` → `DiscoverPlacesService`. Raio default 10 000 m. Parâmetro inválido continua 400/422 como hoje.
 3. O service lê a base no raio, aplica `HardExclusionPolicy` (PENDING_REVIEW, absorvido, fechado, coordenada inválida) e o filtro de `placeType` já existente.
-4. **Novo:** `VisitPlacePolicy` tira da lista o que não é lugar de visita e a própria cidade (`locality` e equivalentes), mesmo com `placeType` vazio. Se o cliente pediu um `placeType` de visita, o filtro de tipo continua. Pedido explícito de tipo não-visita (`lodging`, `bank`, …) **não** reabre esses tipos no discover: a #80 pede que eles não entrem na lista.
-5. **Novo:** para cada lugar restante, o service resolve proveniência (`origin` OSM/FSQ_OS/CADASTUR/CURATOR, ou vínculo nessas fontes em `place_source_link`), rede (`is_chain` **ou** `ChainPlaceDetector` no nome) e observação (flag gravada **ou** tipo de atração/mirante/museu/parque temático, quando o lugar não é `is_local`). LocalScore de ranking: lugar só-Google fica sem score persistível; lugar da base própria usa o score gravado ou, se o job ainda não rodou, o score calculado na hora com `LocalPlaceSignals` + hotspots do destino.
-6. Ordena com `LocalRelevanceComparator` nesta chave, nesta ordem: grupo (`is_local` → base própria / demais → observação) → não-rede antes de rede → LocalScore (nulo por último) → distância. Página de 20, snapshot e fallback Google seguem o fluxo atual. Resultado de último recurso também passa por `VisitPlacePolicy` e entra **depois** da base própria.
+4. **Novo:** `VisitPlacePolicy` tira da lista o que não é lugar de visita e a própria cidade (`locality` e equivalentes), mesmo com `placeType` vazio. Sem `category` e sem `google_types` de visita, o lugar sai. Apartamento, condomínio e `real_estate_agency` saem junto com lodging. Nome igual a `place.city` sai mesmo sem linha em `destination` (São Paulo e Porto Alegre não estão no seed). Se o cliente pediu um `placeType` de visita, o filtro de tipo continua. Pedido explícito de tipo não-visita (`lodging`, `bank`, …) **não** reabre esses tipos no discover: a #80 pede que eles não entrem na lista.
+5. **Novo:** para cada lugar restante, o service resolve proveniência (`origin` OSM/FSQ_OS/CADASTUR/CURATOR, ou vínculo nessas fontes em `place_source_link`), rede (`is_chain` **ou** `ChainPlaceDetector` no nome) e observação (flag gravada **ou** hotspot ao vivo **ou** tipo de atração/mirante/museu/parque temático, quando o lugar não é `is_local`). A proveniência resolvida fica só na visão do request: não grava `origin` nem coluna nova. LocalScore de ranking: lugar só-Google fica sem score persistível, inclusive com hotspot no destino; lugar da base própria ou `is_local` usa o score gravado ou, se o job ainda não rodou, o score calculado na hora com `LocalPlaceSignals` + hotspots do destino.
+6. Ordena com `LocalRelevanceComparator` nesta chave, nesta ordem: grupo (`is_local` → base própria não observada → só-Google / demais sem proveniência própria, não observados → observação) → não-rede antes de rede → LocalScore (nulo por último) → distância. Página de 20, snapshot e fallback Google seguem o fluxo atual. Resultado de último recurso também passa por `VisitPlacePolicy` e entra **depois** da base própria.
 7. Resposta: 200 com itens; 204 se a 1ª página ficar vazia depois dos filtros; token inválido no mapeamento já existente.
 8. Cliente chama `GET /v1/places` (nearby V1). `GetNearbyPlacesService` continua ordenando por distância. **Novo:** o mesmo `VisitPlacePolicy` entra junto das exclusões duras, **antes** de `normalizePlace` (hoje esse método descarta `origin`, `category`, `is_chain`, `is_local`). Contrato V1 (400, raio 5 km, token) não muda.
-9. `LocalScoreRecomputeJob` passa a gravar score só quando há sinal de base própria ou curador. Lugar só-Google com categoria deixa de ganhar `local_score`. `hidden`/`value` de lugar só-Google ficam 0. Rede continua zerando `hidden`/`value`.
+9. `LocalScoreRecomputeJob` passa a gravar score só quando há sinal de base própria ou curador. Lugar só-Google com categoria ou hotspot deixa de ganhar `local_score`. `hidden`/`value`/`hotspot` persistível de lugar só-Google ficam 0. Rede (`is_chain` ou detector) continua zerando `hidden`/`value`.
 
 ## Impact
 
 **Muda**
 
 - Discover ordena por proveniência local, rede, LocalScore e só então distância.
-- Discover e nearby deixam de listar hotel, motel, condomínio, banco, tribunal, fórum, escola, loja de departamento e a própria cidade, mesmo sem `placeType`.
-- Lugar só-Google deixa de receber LocalScore só por ter categoria.
+- Discover e nearby deixam de listar hotel, motel, apartamento, condomínio, banco, tribunal, fórum, escola, loja de departamento e a própria cidade, mesmo sem `placeType`.
+- Lugar só-Google deixa de receber LocalScore por categoria **ou** por distância a hotspot.
 - `inObservation` na resposta do discover passa a refletir zona turística mesmo antes do job de recompute, quando o tipo já denuncia atração.
 - Rede desce no discover mesmo com `is_chain=false` na linha Google, via detector de nome global.
 
@@ -76,10 +76,10 @@ Verdade desejada depois desta correção, ainda com a base própria vazia (#81):
 | Peça | Reuso vs criação |
 | --- | --- |
 | `DiscoverPlacesService` | **Editar** — filtrar visita/cidade; ranquear com proveniência, rede e observação ao vivo |
-| `LocalPlaceSignals` | **Editar** — `hidden`/`value` só com proveniência de base própria ou curador; rede continua 0 |
-| `LocalScoreCalculator` | **Reuso** — a porta de persistência continua “algum sinal > 0”; o sinal é que deixa de nascer no Google |
-| `LocalScoreRecomputeJob` | **Editar** — usa os sinais novos; lugar só-Google perde score antigo |
-| `LocalRelevanceComparator` | **Editar** — chave de rede e grupo de base própria; desempate por distância permanece |
+| `LocalPlaceSignals` | **Editar** — `hidden`/`value`/`hotspot` persistível só com proveniência de base própria ou `is_local`; rede (`is_chain` ou detector) continua 0; `inObservation` também por tipo de atração sem hotspot |
+| `LocalScoreCalculator` | **Reuso** — a porta de persistência continua “algum sinal > 0”; Google só-cache deixa de produzir sinal persistível |
+| `LocalScoreRecomputeJob` | **Editar** — resolve vínculos, usa os sinais novos; lugar só-Google perde score antigo mesmo com hotspot |
+| `LocalRelevanceComparator` | **Editar** — grupos separados `is_local` / base própria / só-Google / observação; chave de rede; desempate por distância permanece |
 | `HardExclusionPolicy` | **Reuso** — exclusões atuais intactas; visita/cidade ficam em política nova para não misturar com recommendations |
 | `GoogleFallbackTypes` | **Reuso** do mapa OSM→Google; o `matches` com `placeType` vazio **não** vira o filtro de visita |
 | `GoogleFallbackService` | **Editar** só o ponto em que o hit entra na página: passa por `VisitPlacePolicy` |
@@ -89,7 +89,7 @@ Verdade desejada depois desta correção, ainda com a base própria vazia (#81):
 | `Place` / `PlaceOrigin` / `PlaceSource` | **Reuso** |
 | `VisitPlacePolicy` | **Criar** em `domain.service` |
 | `ChainPlaceDetector` | **Criar** em `domain.service` — tokens globais de nome, sem gravar `is_chain` |
-| `OwnBaseProvenance` (ou método em política existente) | **Criar** se não couber em `LocalPlaceSignals` — origem ou vínculo OSM/FSQ_OS/CADASTUR/CURATOR |
+| `OwnBaseProvenance` (ou método em política existente) | **Criar** se não couber em `LocalPlaceSignals` — origem ou vínculo OSM/FSQ_OS/CADASTUR/CURATOR; visão só de request |
 | Flyway | **Nenhuma** migration neste plano |
 | `GetRecommendedPlacesService` / busca | **Intocado** |
 
@@ -122,18 +122,18 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **domain**
 
-- `service/VisitPlacePolicy.java` — **criar**. Tipos Google e categorias OSM/Cadastur que não são visita; `locality` / `administrative_area` / `political` / `colloquial_area`; nome igual ao da cidade do lugar ou do destino resolvido. Um tipo de visita no mesmo lugar (ex.: `restaurant` + `lodging`) **mantém** o lugar.
-- `service/ChainPlaceDetector.java` — **criar**. Nome normalizado (reusar `PlaceNameNormalizer`) contém token da lista. Não escreve `place.is_chain`.
-- `service/LocalPlaceSignals.java` — **editar**. `hidden`/`value` exigem proveniência de base própria ou `is_local`. Sem isso, 0.
-- `service/LocalRelevanceComparator.java` — **editar**. Depois do grupo, não-rede antes de rede. Grupo 1 passa a ser “base própria ou demais não observados”; só-Google sem score fica atrás de quem tem score.
-- `service/DiscoverPlacesService.java` — **editar**. Aplicar `VisitPlacePolicy`; carregar vínculos e hotspots; montar visão de ranking ao vivo; fallback também filtrado.
+- `service/VisitPlacePolicy.java` — **criar**. Tipos Google e categorias OSM/Cadastur que não são visita; lodging cobre hotel, motel, apartamento e condomínio; `real_estate_agency`; `locality` / `administrative_area` / `political` / `colloquial_area`; nome normalizado igual a `place.city` ou ao `destination.name` quando houver destino. Sem `category` e sem `google_types`, o lugar **não** entra na lista default. Um tipo de visita no mesmo lugar (ex.: `restaurant` + `lodging`) **mantém** o lugar. Não depende de seed por destino.
+- `service/ChainPlaceDetector.java` — **criar**. Reusar `PlaceNameNormalizer`. Token de uma palavra casa palavra inteira (`bk` não pega `bank`). Token com espaço casa sequência de palavras (`hard rock`, `burger king`, `pizza hut`). Forma compacta sem espaço casa marca com apóstrofo depois da normalização (`mcdonalds` / `mcdonald` em `mcdonald s`; `dominos` em `domino s`; `bobs` em `bob s`). Não escreve `place.is_chain`. Lista global, sem token por destino.
+- `service/LocalPlaceSignals.java` — **editar**. `hidden`/`value`/`hotspot` persistível exigem proveniência de base própria ou `is_local`. Sem isso, 0. Rede por `is_chain` ou `ChainPlaceDetector` zera `hidden`/`value`. `inObservation` vale com hotspot **ou** tipo atração/mirante/museu/parque temático em lugar não local, mesmo com lista de hotspot vazia.
+- `service/LocalRelevanceComparator.java` — **editar**. Grupos: `is_local` → base própria não observada → só-Google (e demais sem proveniência própria) não observados → observação. Depois do grupo, não-rede antes de rede. Empate de score ainda desempata por distância. Base própria mais longe fica na frente de Google mais perto, mesmo com os dois sem score.
+- `service/DiscoverPlacesService.java` — **editar**. Aplicar `VisitPlacePolicy`; carregar vínculos e hotspots; montar visão de ranking ao vivo (proveniência resolvida, rede, observação, score); fallback também filtrado.
 - `service/GoogleFallbackService.java` — **editar**. Hit de último recurso passa por `VisitPlacePolicy` antes de entrar na página. Continua sem descobrir lugar novo por este filtro.
 - `service/GetNearbyPlacesService.java` — **editar**. `VisitPlacePolicy` junto de `isHardExcluded`, no snapshot e nos hits Google, **antes** de `normalizePlace`. Comparador de distância intacto.
 - `repository/PlaceSourceLinkRepository.java` — **reuso** de `findByPlaceIds`.
 
 **infrastructure**
 
-- `job/LocalScoreRecomputeJob.java` — **editar** só se a assinatura de `LocalPlaceSignals.signals` ganhar proveniência. Sem job novo. Sem mudar cron nem `VOY_JOBS_ENABLED`.
+- `job/LocalScoreRecomputeJob.java` — **editar**. `signals` passa a receber proveniência resolvida; o job carrega vínculos com `findByPlaceIds`. Sem job novo. Sem mudar cron nem `VOY_JOBS_ENABLED`.
 - `resources/application.yaml` — tokens de rede e, se preciso, lista de tipos não-visita. Sem URI, sem senha.
 
 **application**
@@ -146,16 +146,16 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **testes** (Postgres real + Flyway, `NearbyV2PostgresSupport` / `IT_DATASOURCE_*`; H2, memória e Mockito sozinhos **não** fecham os critérios)
 
-- `VisitPlacePolicyTest` — hotel, motel, banco, escola, tribunal, `locality` “Gramado”, loja; restaurante e café passam; `restaurant`+`lodging` passa; OSM `tourism=hotel` e `place=city` saem.
-- `ChainPlaceDetectorTest` — “Méqui 1000”, “McDonald's”, “Hard Rock Cafe” batem; “Café Colonial” não bate.
-- `LocalPlaceSignalsTest` (ou ampliar o teste do recompute) — Google com categoria e `is_chain=false` gera `hidden=0`/`value=0`; OSM com categoria gera 1; rede OSM gera 0.
+- `VisitPlacePolicyTest` — hotel, motel, apartamento/condomínio, banco, escola, tribunal, `locality` “Gramado”, loja; restaurante e café passam; `restaurant`+`lodging` passa; OSM `tourism=hotel` e `place=city` saem; linha sem tipo sai; nome “São Paulo” com `city=São Paulo` sai sem destino seed.
+- `ChainPlaceDetectorTest` — “Méqui 1000”, “McDonald's”, “Domino's”, “Bob's”, “Hard Rock Cafe” batem; “Café Colonial” e “Bank” não batem; `bk` só como palavra.
+- `LocalPlaceSignalsTest` (ou ampliar o teste do recompute) — Google com categoria e `is_chain=false` gera `hidden=0`/`value=0`/`hotspot=0` mesmo com hotspot; OSM com categoria gera `hidden`/`value` 1; rede OSM ou nome “McDonald's” gera 0; atração sem hotspot fica `inObservation`.
 - `LocalScoreCalculatorTest` — permanece verde; Google sem sinal persistível continua sem score.
-- `LocalRelevanceComparatorTest` — local, depois base própria, depois só-Google, depois observação; rede depois de não-rede no mesmo grupo; empate de score ainda desempata por distância.
+- `LocalRelevanceComparatorTest` — local, depois base própria, depois só-Google, depois observação; OSM sem score e mais longe vence Google sem score e mais perto; rede depois de não-rede no mesmo grupo; empate de score ainda desempata por distância.
 - `DiscoverPlacesServiceTest` — unidade com portas mockadas: filtro e ordem. Não substitui o IT.
-- `LocalFirstRankingHttpPostgresTest` — IT HTTP no schema Flyway: fixture com OSM local-score alto mais longe, Google mais perto, McDonald's Google, hotel, “Gramado” `locality`, atração; discover devolve OSM antes do Google, McDonald's depois do café independente, hotel/cidade ausentes, atração no fim com `inObservation=true`. Sem mock de repositório.
+- `LocalFirstRankingHttpPostgresTest` — IT HTTP no schema Flyway: fixture com OSM mais longe e `local_score`/`em_observacao` nulos, Google mais perto, McDonald's Google com `is_chain=false`, hotel, “Gramado” `locality`, atração, hotspot no destino; discover devolve OSM antes do Google, OSM com `isLocal=false`, McDonald's depois do café independente, `is_chain` do McDonald's continua false, hotel/cidade ausentes, atração no fim com `inObservation=true`. Sem mock de repositório.
 - `NearbyVisitFilterHttpPostgresTest` — IT HTTP: nearby V1 some hotel e `locality`; a ordem dos que restam continua distância; raio default 5 km e token inválido 400 permanecem.
-- `LocalScoreRecomputeJobTest` — lugar só-Google com categoria antiga perde `local_score` no recompute.
-- ITs já existentes de discover/nearby (`DiscoverHttpPostgresTest`, `NearbyV2V1HttpPostgresTest`, `HardExclusionListsTest`) continuam verdes; fixtures que hoje inserem lugar sem tipo de visita ganham `category`/`google_types` de visita quando o teste espera o item na lista.
+- `LocalScoreRecomputeJobTest` — lugar só-Google com categoria antiga perde `local_score` no recompute, inclusive com hotspot gravado.
+- ITs já existentes de discover/nearby (`DiscoverHttpPostgresTest`, `NearbyV2V1HttpPostgresTest`, `HardExclusionListsTest`) continuam verdes; `NearbyV2HttpPostgresFixture.insertPlace` e fixtures que hoje inserem lugar sem tipo de visita ganham `category`/`google_types` de visita quando o teste espera o item na lista. `DiscoverHttpPostgresTest` tem 923 linhas: só ajuste de fixture, sem inchá-lo além de 1000.
 - `ArchitectureFitnessTest` verde.
 - `./mvnw clean verify` verde.
 
@@ -170,14 +170,14 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 ## Criteria
 
-1. No discover, lugar com `origin` OSM, FSQ_OS, CADASTUR ou CURATOR, ou com vínculo `place_source_link` nessas fontes, aparece antes de lugar só-Google no mesmo raio, mesmo quando o Google está mais perto.
+1. No discover, lugar com `origin` OSM, FSQ_OS, CADASTUR ou CURATOR, ou com vínculo `place_source_link` nessas fontes, aparece antes de lugar só-Google no mesmo raio, mesmo quando o Google está mais perto e mesmo quando os dois estão sem `local_score`.
 2. `is_local` continua false sem curadoria. Origem OSM/FSQ/Cadastur **não** marca `isLocal=true`. Lugar com `is_local=true` continua no primeiro grupo.
-3. Lugar só-Google com categoria e `is_chain=false` não ganha LocalScore persistível. `hidden` e `value` ficam 0. O recompute limpa `local_score` antigo desse lugar.
+3. Lugar só-Google com categoria e `is_chain=false` não ganha LocalScore persistível. `hidden`, `value` e o sinal de hotspot persistível ficam 0, mesmo com `tourist_hotspot` no destino. O recompute limpa `local_score` antigo desse lugar.
 4. Lugar da base própria com categoria e sem rede continua com `hidden`/`value` 1. Rede (`is_chain=true` **ou** detector de nome) zera `hidden`/`value` e desce no ranking do discover em relação a um independente do mesmo grupo.
-5. “Méqui 1000” / “McDonald's” / “Hard Rock Cafe” descem no discover mesmo com `is_chain=false` gravado. O detector não persiste `is_chain` e não depende de destino.
-6. Atração, mirante, museu ou parque temático não local entra no grupo de observação do discover (`inObservation=true` na resposta) e fica depois dos demais, mesmo sem linha em `tourist_hotspot` e mesmo sem o job de recompute ter rodado.
-7. Sem `placeType`, discover e nearby não devolvem lodging/hotel/motel, banco, escola, tribunal/fórum, loja de departamento nem `locality`/cidade. Restaurante, café, bar e atração continuam elegíveis.
-8. A própria cidade (“Gramado”, “Canela”, “São Paulo”, “Porto Alegre”) não entra no discover nem no nearby quando o tipo ou o nome denunciam `locality`/cidade.
+5. “Méqui 1000” / “McDonald's” / “Hard Rock Cafe” descem no discover mesmo com `is_chain=false` gravado. O detector casa nome normalizado com apóstrofo (`mcdonald s`, `domino s`) e não persiste `is_chain`. A lista é global e não depende de destino.
+6. Atração, mirante, museu ou parque temático não local entra no grupo de observação do discover (`inObservation=true` na resposta) e fica depois dos demais, inclusive da base própria e do só-Google, mesmo sem linha em `tourist_hotspot` e mesmo sem o job de recompute ter rodado.
+7. Sem `placeType`, discover e nearby não devolvem lodging/hotel/motel/apartamento/condomínio, banco, escola, tribunal/fórum, loja de departamento nem `locality`/cidade. Linha sem `category` e sem `google_types` também sai. Restaurante, café, bar e atração continuam elegíveis.
+8. A própria cidade (“Gramado”, “Canela”, “São Paulo”, “Porto Alegre”) não entra no discover nem no nearby quando o tipo ou o nome denunciam `locality`/cidade. O filtro usa `place.city` e os tipos; não exige linha em `destination` (o seed atual só tem Gramado e Canela, com nome `Gramado e Canela`).
 9. Discover continua com raio default 10 km, distância como filtro duro, fallback Google só com página incompleta, falha/quota → 200 com o banco. Nearby V1 continua raio default 5 km, ordem por distância e token 400.
 10. Ranking do discover não depende de `local_score`/`em_observacao` já gravados: com esses campos nulos/false, a ordem e o `inObservation` da resposta ainda cumprem 1, 4 e 6.
 11. Nenhuma migration V1–V46 é editada. Este plano não exige V47. Se a implementação criar migration, o nome é `V47__<desc>.sql`, sem segredo, e será renumerada no merge.
@@ -229,10 +229,10 @@ Marlon pediu execução autônoma. Cada item lista opções, a recomendação e 
 ### D4. Lugar só-Google e LocalScore
 
 - A. Manter `hidden`/`value` = 1 para qualquer lugar com categoria.
-- B. `hidden`/`value` só com proveniência de base própria ou curador. Google com categoria não gera score.
+- B. `hidden`/`value`/`hotspot` persistível só com proveniência de base própria ou curador. Google com categoria ou longe de hotspot não gera score.
 - C. Apagar `local_score` de toda linha Google numa migration.
 
-**Adotado: B.** Corrige a causa citada na issue sem migration. C seria V47 desnecessária: o recompute e o ranking ao vivo já ignoram esse score. Rating e volume do Google continuam fora da fórmula (#67).
+**Adotado: B.** Corrige a causa citada na issue sem migration. Zerar só `hidden`/`value` não basta: `LocalScoreCalculator` persiste se o hotspot for > 0, e isso vale para quase todo lugar fora do ponto exato da zona. C seria V47 desnecessária: o recompute e o ranking ao vivo já ignoram esse score. Rating e volume do Google continuam fora da fórmula (#67).
 
 ### D5. Rede quando `is_chain` está false no cache Google
 
@@ -240,7 +240,7 @@ Marlon pediu execução autônoma. Cada item lista opções, a recomendação e 
 - B. Ranking trata como rede se `is_chain` **ou** o nome contém token global (`mcdonald`, `mequi`, `hard rock`, …). Não grava `is_chain`.
 - C. Curador marca rede. **Rejeitado de antemão.**
 
-**Adotado: B.** A produção do QA é quase só Google, com `is_chain=false` herdado da V26. Esperar a #81 deixa “Méqui 1000” em 4º. A lista é global, não por destino, e não substitui a ingestão: quando o OSM gravar `is_chain`, o campo continua mandando. Sem lista de hotspot e sem curador preenchendo rede.
+**Adotado: B.** A produção do QA é quase só Google, com `is_chain=false` herdado da V26. Esperar a #81 deixa “Méqui 1000” em 4º. A lista é global, não por destino, e não substitui a ingestão: quando o OSM gravar `is_chain`, o campo continua mandando. O casamento usa `PlaceNameNormalizer` (apóstrofo vira espaço) e palavra inteira, para `mcdonalds` pegar “McDonald's” e `bk` não pegar “Bank”. Sem lista de hotspot e sem curador preenchendo rede.
 
 ### D6. Zona turística sem `tourist_hotspot` derivado
 
@@ -256,7 +256,7 @@ Marlon pediu execução autônoma. Cada item lista opções, a recomendação e 
 - B. `VisitPlacePolicy` exclui não-visita e cidade no discover e no nearby, mesmo sem `placeType`. Tipo de visita no mesmo lugar preserva o item. Pedido explícito de `lodging`/`bank`/… **não** recoloca esses tipos no discover.
 - C. Excluir não-visita só no discover.
 
-**Adotado: B.** A issue pede o filtro mesmo sem `placeType`, e o QA viu o lixo também no nearby. `HardExclusionPolicy` fica com as exclusões da #67 para recommendations não perder patrocinado de hotel sem essa issue pedir. Cadastur `lodging` (pousada) sai do discover/nearby default, alinhado ao QA que tirou hotel e motel.
+**Adotado: B.** A issue pede o filtro mesmo sem `placeType`, e o QA viu o lixo também no nearby, inclusive apartamento e condomínio. `HardExclusionPolicy` fica com as exclusões da #67 para recommendations não perder patrocinado de hotel sem essa issue pedir. Cadastur `lodging` (pousada) sai do discover/nearby default, alinhado ao QA que tirou hotel e motel. Linha sem tipo sai da lista default: sem isso hotel sem `google_types` continuaria no cache.
 
 ### D8. Migration
 
@@ -284,4 +284,4 @@ Marlon pediu execução autônoma. Cada item lista opções, a recomendação e 
 
 ## Próximo passo
 
-Revisão humana do plano. Implementação numa sessão seguinte (`/speckit.lean-checks` / implementação), depois `/speckit.verify` numa sessão que não escreveu o código. Sem PR nesta sessão de plano.
+Implementação do Landing numa sessão seguinte. Esta conferência independente só fecha gaps do plano e dos checks. Depois `/speckit.verify` numa sessão que não escreveu o código. Sem PR.

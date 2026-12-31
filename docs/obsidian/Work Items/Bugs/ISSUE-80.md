@@ -17,6 +17,7 @@ No discover, lugar da base própria vem antes de lugar só-Google; rede e zona t
 ## Sessions
 
 - [[2026-12-31-issue-80-local-first-ranking-lean-plan]]
+- [[2026-12-31-issue-80-local-first-ranking-lean-checks]]
 
 ## Modulos
 
