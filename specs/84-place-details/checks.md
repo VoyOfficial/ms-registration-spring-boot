@@ -7,22 +7,22 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 `PlaceDetailsHttpPostgresTest` segue o padrão `NearbyV2*HttpPostgresTest`: Surefire (`./mvnw test`), Postgres migrado pelo Flyway, `IT_DATASOURCE_*`. Failsafe não executa `*HttpPostgresTest` (`No tests were executed`).
 
 - [x] C1: `GET /v1/places/{googlePlaceId}` de um lugar publicado na base local responde **200** com nome, endereço, coordenadas, `googlePlaceId` e `id` interno aditivo, sem chamar `GooglePlacesPort`. Linha publicada fechada ou sem coordenada válida também abre **200**.
-  - Prova: `./mvnw test -Dtest=GetPlaceDetailsServiceTest,PlaceDetailsHttpPostgresTest`
+  - Prova: `./mvnw test -Dtest=GetPlaceDetailsServiceTest,PlaceControllerTest,PlaceDetailsHttpPostgresTest`
 
 - [x] C2: Os `googlePlaceId` do seed de recomendações V21/V22 ainda presentes em `place`, inclusive `ChIJSpaceAdvCanelaTest01` enquanto a linha existir, abrem **200** pelo banco mesmo quando o mock do Google lança not found.
   - Prova: `./mvnw test -Dtest=PlaceDetailsHttpPostgresTest`
 
 - [x] C3: `GET /v1/places/{id}` com id interno publicado responde **200**. Id interno inexistente responde **404** `place.missing`, não **422**, e não consulta o Google.
-  - Prova: `./mvnw test -Dtest=GetPlaceDetailsServiceTest,PlaceDetailsHttpPostgresTest`
+  - Prova: `./mvnw test -Dtest=GetPlaceDetailsServiceTest,PlaceControllerTest,PlaceDetailsHttpPostgresTest`
 
 - [x] C4: Path que não é id interno nem `google_place_id` ainda resolve pelo vínculo `place_source_link` (`source=GOOGLE`), inclusive com a coluna `google_place_id` vazia.
-  - Prova: `./mvnw test -Dtest=GetPlaceDetailsServiceTest,PlaceDetailsHttpPostgresTest`
+  - Prova: `./mvnw test -Dtest=GetPlaceDetailsServiceTest,PlaceControllerTest,PlaceDetailsHttpPostgresTest`
 
 - [x] C5: Miss local de path não numérico consulta o Google. Sucesso → **200**. Not found, zero results ou invalid request → **404** `place.missing`. 429/403/500 do Google permanecem. O fallback não persiste o lugar.
-  - Prova: `./mvnw test -Dtest=GetPlaceDetailsServiceTest,PlaceDetailsHttpPostgresTest`
+  - Prova: `./mvnw test -Dtest=GetPlaceDetailsServiceTest,PlaceControllerTest,PlaceDetailsHttpPostgresTest`
 
 - [x] C6: Linha `PENDING_REVIEW` e cadeia `merged_into_id` sem sobrevivente publicado respondem **404** sem chamar o Google. Absorvida com sobrevivente publicado devolve o sobrevivente.
-  - Prova: `./mvnw test -Dtest=GetPlaceDetailsServiceTest,PlaceDetailsHttpPostgresTest`
+  - Prova: `./mvnw test -Dtest=GetPlaceDetailsServiceTest,PlaceControllerTest,PlaceDetailsHttpPostgresTest`
 
 - [x] C7: Hit local devolve a galeria já gravada em `place_photos`. Sem foto, `photos` é lista vazia. Este GET não baixa foto nova.
   - Prova: `./mvnw test -Dtest=PlaceDetailsHttpPostgresTest`
