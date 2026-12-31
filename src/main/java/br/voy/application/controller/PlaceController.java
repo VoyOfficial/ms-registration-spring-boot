@@ -263,26 +263,18 @@ public class PlaceController {
         return ResponseEntity.ok(nearbyPlacesResponse);
     }
 
-    @Operation(summary = "Get Details of a Place by Google ID")
+    @Operation(summary = "Get Details of a Place by internal id or Google Place Id")
     @ApiResponse(
             responseCode = "200",
             description = "Place details returned",
             content = @Content(schema = @Schema(implementation = PlaceDetailsResponse.class)))
-    @ApiResponse(
-            responseCode = "204",
-            description = "error.places.api.details.zero.results.message",
-            content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
             responseCode = "403",
             description = "error.places.api.request.denied.message",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "error.places.api.not.found.message",
-            content = @Content(schema = @Schema(implementation = StandardError.class)))
-    @ApiResponse(
-            responseCode = "422",
-            description = "error.places.api.details.invalid.request.message",
+            description = "Place was not found",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
             responseCode = "429",
@@ -295,7 +287,7 @@ public class PlaceController {
     @ResponseStatus(OK)
     @GetMapping("/{placeId}")
     public PlaceDetailsResponse getPlaceDetails(
-            @Parameter(description = "Google Place Id", required = true)
+            @Parameter(description = "Internal place id or Google Place Id", required = true)
                     @Schema(example = "ChIJPQmNhEMyGZURxuHk44vIaIw", type = "String")
                     @PathVariable
                     String placeId) {

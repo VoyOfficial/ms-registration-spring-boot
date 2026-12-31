@@ -15,6 +15,7 @@ import lombok.ToString;
 @EqualsAndHashCode
 public class PlaceDetails {
 
+    private Long id;
     private String googlePlaceId;
     private String name;
     private String about;
@@ -30,29 +31,28 @@ public class PlaceDetails {
     private Boolean permanentlyClosed;
     private String businessStatus;
 
+    public static PlaceDetails fromLocal(Place place, List<PlacePhoto> photos) {
+        List<PlacePhoto> gallery = photos == null ? List.of() : photos;
+        return PlaceDetails.builder()
+                .id(place.getId())
+                .googlePlaceId(place.getGooglePlaceId())
+                .name(place.getName())
+                .about(place.getAbout())
+                .contact(place.getContact())
+                .businessHours(List.of())
+                .rating(place.getRating())
+                .userRatingsTotal(place.getUserRatingsTotal())
+                .photos(gallery)
+                .address(place.getAddress())
+                .latitude(place.getLatitude())
+                .longitude(place.getLongitude())
+                .permanentlyClosed(place.getPermanentlyClosed())
+                .build();
+    }
+
     public static PlaceDetails toPlaceDetailsByGoogle(
             com.google.maps.model.PlaceDetails placeDetails) {
-
-        String about = getAbout(placeDetails);
-        String contact = getContact(placeDetails);
-
-        List<BusinessHours> businessHoursList =
-                BusinessHours.toBusinessHoursList(placeDetails.openingHours);
-
-        return PlaceDetails.builder()
-                .googlePlaceId(placeDetails.placeId)
-                .name(placeDetails.name)
-                .about(about)
-                .contact(contact)
-                .businessHours(businessHoursList)
-                .rating(placeDetails.rating)
-                .userRatingsTotal(placeDetails.userRatingsTotal)
-                .address(placeDetails.formattedAddress)
-                .latitude(placeDetails.geometry.location.lat)
-                .longitude(placeDetails.geometry.location.lng)
-                .businessStatus(placeDetails.businessStatus)
-                .permanentlyClosed(closedStatus(placeDetails))
-                .build();
+        return toPlaceDetailsByGoogleAndPhotos(placeDetails, null);
     }
 
     public static PlaceDetails toPlaceDetailsByGoogleAndPhotos(

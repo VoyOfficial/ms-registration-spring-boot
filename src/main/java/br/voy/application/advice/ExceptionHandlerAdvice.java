@@ -33,7 +33,6 @@ import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientEx
 import br.voy.domain.exception.googlePlaces.NearbyPlacesZeroResultsApiClientException;
 import br.voy.domain.exception.googlePlaces.OverQueryLimitApiClientException;
 import br.voy.domain.exception.googlePlaces.PlaceDetailsInvalidRequestApiClientException;
-import br.voy.domain.exception.googlePlaces.PlaceDetailsNotFoundApiClientException;
 import br.voy.domain.exception.googlePlaces.PlaceDetailsZeroResultsApiClientException;
 import br.voy.domain.exception.googlePlaces.PlacesApiClientException;
 import br.voy.domain.exception.googlePlaces.RequestDeniedApiClientException;
@@ -411,32 +410,6 @@ public class ExceptionHandlerAdvice {
                         .timestamp(Instant.now())
                         .status(httpStatus.value())
                         .error("Zero Results")
-                        .message(message)
-                        .path(request.getRequestURI())
-                        .errors(errors)
-                        .build();
-
-        return ResponseEntity.status(httpStatus).body(standardError);
-    }
-
-    @ExceptionHandler(PlaceDetailsNotFoundApiClientException.class)
-    public ResponseEntity<?> handlePlaceNotFoundApiClientExceptionError(
-            PlaceDetailsNotFoundApiClientException exception, HttpServletRequest request) {
-
-        logger.warn("Exception Handler - Place Not Found Exception");
-
-        Map<String, String> errors = new HashMap<>();
-
-        var httpStatus = HttpStatus.NOT_FOUND;
-        var message =
-                messageSource.getMessage(
-                        exception.getMessage(), null, LocaleContextHolder.getLocale());
-
-        var standardError =
-                StandardError.builder()
-                        .timestamp(Instant.now())
-                        .status(httpStatus.value())
-                        .error("Place Not Found")
                         .message(message)
                         .path(request.getRequestURI())
                         .errors(errors)

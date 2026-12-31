@@ -21,6 +21,9 @@ import lombok.ToString;
 @Schema(name = "PlaceDetailsResponse", description = "Detailed place information")
 public class PlaceDetailsResponse {
 
+    @Schema(description = "Internal place id", example = "3")
+    private Long id;
+
     @Schema(description = "Google Place id", example = "ChIJPQmNhEMyGZURxuHk44vIaIw")
     private String googlePlaceId;
 
@@ -62,9 +65,11 @@ public class PlaceDetailsResponse {
     public static PlaceDetailsResponse toPlaceDetailsResponse(PlaceDetails place) {
 
         List<BusinessHoursResponse> businessHoursResponseList =
-                place.getBusinessHours().stream()
-                        .map(BusinessHoursResponse::toBusinessHoursResponse)
-                        .collect(Collectors.toList());
+                place.getBusinessHours() == null
+                        ? Collections.emptyList()
+                        : place.getBusinessHours().stream()
+                                .map(BusinessHoursResponse::toBusinessHoursResponse)
+                                .collect(Collectors.toList());
 
         List<PlacePhotoResponse> photoResponses =
                 place.getPhotos() == null
@@ -79,6 +84,7 @@ public class PlaceDetailsResponse {
                                 .collect(Collectors.toList());
 
         return PlaceDetailsResponse.builder()
+                .id(place.getId())
                 .googlePlaceId(place.getGooglePlaceId())
                 .name(place.getName())
                 .about(place.getAbout())
