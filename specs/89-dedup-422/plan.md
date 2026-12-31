@@ -50,7 +50,7 @@ Verdade desejada: Bean Validation nesse POST devolve **422**, o mesmo `StandardE
 | Peça | Reuso vs criação |
 | --- | --- |
 | `ExceptionHandlerAdvice` / `usesUnprocessableValidation` / `UNPROCESSABLE_VALIDATION_PATHS` | **Editar** — incluir o path de resolve no critério de 422 |
-| `PlaceDedupAdminController` | **Reuso** — OpenAPI já declara 422; sem mudança de assinatura |
+| `PlaceDedupAdminController` | **Editar** — descrição OpenAPI 422 cobre corpo em branco e decisão inválida; assinatura intacta |
 | `DedupResolveRequest` (`@NotBlank` em `decision`) | **Reuso** |
 | `DedupDecisionInvalidException` + handler 422 | **Reuso** — decisão presente e inválida já é 422 |
 | `StandardError` + `messages.properties` | **Reuso** — Bean Validation continua usando a mensagem do constraint (`must not be blank`) |
@@ -80,7 +80,7 @@ Reprodução da issue (`POST /api/registration/v1/admin/places/dedup/999999999/r
 
 i18n: nenhuma chave nova. `dedup.decision.invalid` permanece.
 
-OpenAPI: o controller já declara 422. `OpenApiDocsSmokeTest` passa a exigir `responses.422` em `/v1/admin/places/dedup/{id}/resolve`.
+OpenAPI: o controller declara 422 com descrição de corpo em branco ou decisão inválida. `OpenApiDocsSmokeTest` exige `responses.422` em `/v1/admin/places/dedup/{id}/resolve`.
 
 ## Landing
 
@@ -96,10 +96,13 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **testes** (prova da issue contra Postgres real + Flyway, `NearbyV2PostgresSupport` / `IT_DATASOURCE_*`; H2, repositório em memória e Mockito sozinhos **não** fecham os critérios)
 
-- `NearbyV2AdminHttpPostgresTest` — admin com JWT: `{}`, `{"decision":""}` e `{"decision":" "}` → **422**, `$.status=422`, `$.error=Validation`, `$.message=Validation Error`, `$.errors.decision` preenchido. Reprodução da issue no mesmo IT: `POST` MockMvc `/api/registration/v1/admin/places/dedup/999999999/resolve` com `.contextPath("/api/registration")`, corpo `{}`, **sem** `X-User-Token` → **422** e `$.path` igual a essa URI. `{"decision":"NOPE"}` continua **422** `dedup.decision.invalid`; candidato inexistente → **404**; resolve `KEEP_SEPARATE` / segundo resolve **409** / 401 / 403 já cobertos permanecem. Surefire (`*Test`), Postgres Flyway via `NearbyV2PostgresSupport`. MockMvc sem `.contextPath` deixa `requestURI` em `/v1/...`; a URI de produção só aparece no advice quando o teste passa o prefixo **e** `.contextPath("/api/registration")`.
+- `NearbyV2HttpPostgresFixture` — helpers `insertAdminUser`, `insertPendingDedupCandidate` (e `insertActiveCurator` já usado pelos testes admin) para as provas #89 no Postgres Flyway, sem duplicar SQL de candidato/papel
+- `DedupResolveValidationHttpPostgresTest` — classe dedicada das provas #89: admin com JWT: `{}`, `{"decision":""}` e `{"decision":" "}` → **422**, `$.status=422`, `$.error=Validation`, `$.message=Validation Error`, `$.errors.decision` preenchido. Reprodução da issue: `POST` MockMvc `/api/registration/v1/admin/places/dedup/999999999/resolve` com `.contextPath("/api/registration")`, corpo `{}`, **sem** `X-User-Token` → **422** e `$.path` igual a essa URI. `{"decision":"NOPE"}` continua **422** `dedup.decision.invalid`; candidato inexistente → **404**. Surefire (`*Test`), Postgres Flyway via `NearbyV2PostgresSupport`. MockMvc sem `.contextPath` deixa `requestURI` em `/v1/...`; a URI de produção só aparece no advice quando o teste passa o prefixo **e** `.contextPath("/api/registration")`.
+- `ValidationErrorAssertions` — helper MockMvc compartilhado das asserts 422 de `decision` em branco, para as provas HTTP não repetirem o mesmo bloco
+- `NearbyV2AdminHttpPostgresTest` — resolve `KEEP_SEPARATE` / segundo resolve **409** / 401 / 403 já cobertos permanecem
 - `PlaceDedupAdminControllerTest` — corpo `{}` → **422**; o mesmo POST com URI `/api/registration/v1/admin/places/dedup/9/resolve` **e** `.contextPath("/api/registration")` → **422** (não substitui o IT). Sem `.contextPath`, o POST prefixado responde **404**, porque o controller está mapeado em `/v1/...`.
 - `CuratorPlaceControllerTest` — corpo `{}` em `POST /v1/curators/places` continua **422**
-- `OpenApiDocsSmokeTest` — `responses.422` no POST de resolve
+- `OpenApiDocsSmokeTest` — `responses.422` no POST de resolve, com descrição de corpo em branco ou decisão inválida
 - `TripadvisorMappingIT` — mapping com `tripadvisorLocationId` vazio continua **422**
 - `UserControllerTest` / `AdminCuratorControllerTest` / `AuthControllerTest` — 422 de validação intacto
 - `PlaceControllerTest#dontShouldToRegistryRecommendationPlaceWhenToReceiveInvalidRequest` — `POST /v1/places` inválido continua **400**

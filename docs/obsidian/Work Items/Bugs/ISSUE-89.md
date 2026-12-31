@@ -23,6 +23,7 @@ O arquivo `docs/obsidian/Work Items/Tasks/ISSUE-89.md` descreve outra issue (`vo
 - [[2026-12-31-issue-89-dedup-422-lean-plan]]
 - [[2026-12-31-issue-89-dedup-422-lean-checks]]
 - [[2026-12-31-issue-89-dedup-422-implement]]
+- [[2026-12-31-issue-89-dedup-422-fix-r1]]
 
 ## Modulos
 
