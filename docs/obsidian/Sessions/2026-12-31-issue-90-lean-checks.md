@@ -5,7 +5,7 @@ workitems: [ISSUE-90]
 tags: [session, place, recommendations, lean-checks]
 status: in-progress
 parent_workitem: [[ISSUE-90]]
-parent_session: none
+parent_session: [[2026-12-31-issue-90-sp-recommendations-lean-plan]]
 ---
 
 # Session: Issue 90 — lean-checks do plano de recomendações em São Paulo

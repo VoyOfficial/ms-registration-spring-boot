@@ -16,4 +16,14 @@ Manter o 404 `não encontrado` quando não há patrocinado ativo e cortar a lat�
 
 ## Sessions
 
+- [[2026-12-31-issue-90-sp-recommendations-lean-plan]]
 - [[2026-12-31-issue-90-lean-checks]]
+
+## Modulos
+
+- [[Modules/place]]
+
+## Relacionado
+
+- [[ISSUE-67]]
+- [[ISSUE-93]]
