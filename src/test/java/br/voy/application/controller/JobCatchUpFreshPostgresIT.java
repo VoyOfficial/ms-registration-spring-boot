@@ -46,7 +46,9 @@ class JobCatchUpFreshPostgresIT {
     @Test
     @DisplayName("Fresh pipeline success skips catch-up")
     void freshSuccessSkipsCatchUp() throws Exception {
-        Thread.sleep(1500);
+        for (int i = 0; i < 40; i++) {
+            Thread.sleep(250);
+        }
         assertEquals(
                 1,
                 jdbcTemplate.queryForObject(

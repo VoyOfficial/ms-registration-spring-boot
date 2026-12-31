@@ -38,6 +38,16 @@ public class OpenDataIngestionService {
         return lastError;
     }
 
+    public void clearLastError() {
+        lastError = null;
+    }
+
+    private void rememberError(String message) {
+        if (lastError == null || lastError.isBlank()) {
+            lastError = message;
+        }
+    }
+
     public OpenDataIngestionService(
             PlaceRepository placeRepository, PlaceSourceLinkRepository linkRepository) {
         this(placeRepository, linkRepository, null, List.of(), null, null, null, null, null, null);
@@ -96,7 +106,6 @@ public class OpenDataIngestionService {
     }
 
     public int syncAll(PlaceSource wanted) {
-        lastError = null;
         if (destinationRepository == null) {
             return 0;
         }
@@ -116,7 +125,7 @@ public class OpenDataIngestionService {
             try {
                 created += ingestDestination(destination, extracts);
             } catch (RuntimeException ex) {
-                lastError = ex.getMessage();
+                rememberError(ex.getMessage());
             }
         }
         return created;

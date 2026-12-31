@@ -63,7 +63,27 @@ class JobRunPostgresIT extends NearbyV2HttpPostgresFixture {
         openDataSyncJob.scheduled();
         waitForStatus("OPEN_DATA_SYNC", "SUCCEEDED");
         mockMvc.perform(get("/v1/admin/jobs").header("X-User-Token", jwt(adminId)))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$[0].runId")
+                                .isNumber())
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$[0].jobName")
+                                .isString())
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$[0].trigger")
+                                .isString())
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$[0].status")
+                                .isString())
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$[0].startedAt")
+                                .isString());
         Long runId =
                 jdbcTemplate.queryForObject(
                         "SELECT id FROM registration.job_run WHERE job_name = 'OPEN_DATA_SYNC' ORDER BY id DESC LIMIT 1",

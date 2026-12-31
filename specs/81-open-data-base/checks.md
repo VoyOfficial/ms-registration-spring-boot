@@ -5,10 +5,10 @@
 Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui sem estar no Criteria.
 
 - [x] C1: Com URI OSM vazia e `live-enabled=true`, o pipeline persiste lugares `origin=OSM` no polígono + 3 km, com Overpass no bbox de cada destino. `syncAll` live não dispara `readAll()` nacional. Discover no ponto de Gramado do QA deixa de ser 100% `GOOGLE` depois de ingestão bem-sucedida. A segunda corrida é idempotente. Consulta live não usa bbox mundial e cada tile fica limitado.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=OpenDataLiveOsmPostgresIT` falha se o stub receber `-90,-180,90,180` ou consulta sem bbox; `./mvnw test -Dtest=OverpassOpenDataClientTest`
+  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=OpenDataLiveOsmPostgresIT` falha se o stub receber `-90,-180,90,180` ou consulta sem bbox; `./mvnw test -Dtest=OverpassOpenDataClientTest` (`hugeBboxStopsAtTileCap` falha se o bbox enorme emitir mais tiles que o teto)
 
 - [x] C2: Coordenada fora de qualquer destino provisiona município OSM (`admin_level=8`) automaticamente, com quota default, sem seed e sem curador. Falha ou timeout do OSM não cria destino e não derruba o discover. Catch-up conta cada lookup Overpass, inclusive falha, até 20. Anel municipal com ways fora de ordem e invertidos fecha e contém o ponto de São Paulo; a segunda discover não consulta o limite de novo.
-  - Prova: `./mvnw test -Dtest=DestinationProvisionServiceTest,OsmAdminBoundaryAdapterTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=DestinationProvisionPostgresIT`
+  - Prova: `./mvnw test -Dtest=DestinationProvisionServiceTest,OsmAdminBoundaryAdapterTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=DestinationProvisionPostgresIT` (`OsmAdminBoundaryAdapterTest` falha se o anel gravado for o retângulo de bounds)
 
 - [x] C3: FSQ OS sem URI não baixa Parquet nacional e não quebra o job. Cadastur sem URI não baixa o dump do Ministério, não geocodifica e não quebra o job. Com URI de extrato com coordenada, o adapter de arquivo grava `FSQ_OS` / `CADASTUR`. OSM live com taxa > 0 carimba cobertura.
   - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=OpenDataFileUriOffPostgresIT,OpenDataLiveOsmPostgresIT && ./mvnw test -Dtest=NearbyV2OpenDataIngestPostgresTest`
@@ -17,16 +17,16 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw test -Dtest=NearbyV2OpenDataIngestPostgresTest,FileOpenDataAdapterMaxBytesTest,FileOpenDataAdapterHostTest`
 
 - [x] C5: Catch-up com jobs on e pipeline sem sucesso em 20 h dispara depois do health UP. Sucesso fresco não redispara. Jobs off não dispara mesmo com catch-up ligado. `GoogleRevalidationJob` fica fora do catch-up diário. Yaml de teste desliga catch-up e live. Lock órfão ainda válido após restart não bloqueia o catch-up.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=JobCatchUpPostgresIT,JobCatchUpFreshPostgresIT,JobCatchUpJobsOffPostgresIT,JobCatchUpOrphanLockPostgresIT && ./mvnw test -Dtest=JobsSchedulingEnabledTest,JobsSchedulingDisabledTest`
+  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=JobCatchUpPostgresIT,JobCatchUpFreshPostgresIT,JobCatchUpJobsOffPostgresIT,JobCatchUpOrphanLockPostgresIT,JobCatchUpStartupRacePostgresIT && ./mvnw test -Dtest=JobsSchedulingEnabledTest,JobsSchedulingDisabledTest` (`JobCatchUpStartupRacePostgresIT` falha se a corrida `RUNNING` virar `FAILED` enquanto o pipeline ainda executa; `JobCatchUpFreshPostgresIT` espera a mesma janela de 10 s)
 
 - [x] C6: `POST /v1/admin/jobs/{jobName}/run` exige admin (401/403), devolve 202, 404 para nome inválido, 409 se já há `RUNNING` com lock válido. Funciona com `voy.jobs.enabled=false`. `GET /v1/admin/jobs` mostra a última corrida. `GET /v1/admin/jobs/runs/{runId}` devolve 200 ou 404.
-  - Prova: `./mvnw test -Dtest=AdminJobControllerTest,JobTriggerServiceTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=JobRunPostgresIT` (`JobRunPostgresIT` afirma 409 com lock válido + `RUNNING`)
+  - Prova: `./mvnw test -Dtest=AdminJobControllerTest,JobTriggerServiceTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=JobRunPostgresIT` (`JobRunPostgresIT` afirma 409 com lock válido + `RUNNING` e o corpo de `GET /v1/admin/jobs` com `runId`, `jobName`, `trigger`, `status`, `startedAt`)
 
 - [x] C7: Toda execução (cron, catch-up, admin) grava `job_run` no Postgres. Novo contexto Spring no mesmo banco ainda lê a última corrida via GET. `RUNNING` com lock expirado vira `FAILED` e não prende o 409. Falha parcial de destino aparece em `error_message` mesmo com `SUCCEEDED`.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=JobRunPostgresIT,JobRunRestartPostgresIT && ./mvnw test -Dtest=JobPipelineServiceTest`
+  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=JobRunPostgresIT,JobRunRestartPostgresIT,JobPipelinePartialErrorPostgresIT && ./mvnw test -Dtest=JobPipelineServiceTest` (`JobPipelinePartialErrorPostgresIT` falha se o pipeline `SUCCEEDED` perder o `error_message` da falha parcial)
 
 - [x] C8: Health `openData` expõe `jobsEnabled`, modo das fontes e contagem OSM > 0, sem segredo. Status do health continua UP. Log de subida denuncia fonte `OFF` e pipeline atrasado.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=OpenDataHealthPostgresIT`
+  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=OpenDataHealthPostgresIT` (falha se o log de subida não tiver `OPEN DATA STARTUP - pipeline stale` e a linha de estado configurado)
 
 - [x] C9: README, `render.yaml` e `docs/remote-deploy.md` listam `VOY_OPENDATA_*`, live OSM, catch-up e `VOY_JOBS_ENABLED`. README diz que Cadastur/FSQ precisam de URI de extrato com coordenada. O trabalho não altera o serviço Render ao vivo.
   - Prova: inspeção de `README.md`, `render.yaml` e `docs/remote-deploy.md`
@@ -38,7 +38,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `git diff origin/develop...HEAD -- src/main/java/br/voy/domain/service/LocalRelevanceComparator.java src/main/java/br/voy/domain/service/GetNearbyPlacesService.java` vazio; `git diff origin/develop...HEAD -- src/main/resources/application.yaml` não altera `nearby-enabled`; inspeção de `DiscoverPlacesService`
 
 - [x] C12: ITs da issue contra Postgres migrado pelo Flyway. Mockito ou H2 sozinhos não fecham ingestão, provisionamento, `job_run` nem health.
-  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=OpenDataLiveOsmPostgresIT,DestinationProvisionPostgresIT,JobRunPostgresIT,JobRunRestartPostgresIT,JobCatchUpPostgresIT,JobCatchUpFreshPostgresIT,JobCatchUpJobsOffPostgresIT,JobCatchUpOrphanLockPostgresIT,OpenDataHealthPostgresIT,OpenDataFileUriOffPostgresIT`
+  - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=OpenDataLiveOsmPostgresIT,DestinationProvisionPostgresIT,JobRunPostgresIT,JobRunRestartPostgresIT,JobCatchUpPostgresIT,JobCatchUpFreshPostgresIT,JobCatchUpJobsOffPostgresIT,JobCatchUpOrphanLockPostgresIT,JobCatchUpStartupRacePostgresIT,JobPipelinePartialErrorPostgresIT,OpenDataHealthPostgresIT,OpenDataFileUriOffPostgresIT`
 
 - [x] C13: Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas. `domain` não importa `infrastructure.job`.
   - Prova: inspeção dos arquivos do Landing; `wc -l` em cada arquivo Java/SQL/YAML tocado ≤ 1000; `./mvnw test -Dtest=ArchitectureFitnessTest`

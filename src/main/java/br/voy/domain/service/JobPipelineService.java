@@ -25,6 +25,7 @@ public class JobPipelineService {
     private final JobLockPort jobLockPort;
     private final DestinationProvisionService destinationProvisionService;
     private final PlaceRepository placeRepository;
+    private final OpenDataIngestionService openDataIngestionService;
     private final Duration lockTtl;
     private final Duration catchUpMaxAge;
     private final int provisionLimit;
@@ -36,6 +37,7 @@ public class JobPipelineService {
             JobLockPort jobLockPort,
             DestinationProvisionService destinationProvisionService,
             PlaceRepository placeRepository,
+            OpenDataIngestionService openDataIngestionService,
             @Value("${voy.jobs.lock-ttl:45m}") Duration lockTtl,
             @Value("${voy.jobs.catch-up-max-age:20h}") Duration catchUpMaxAge,
             @Value("${voy.jobs.catch-up-provision-limit:20}") int provisionLimit) {
@@ -44,6 +46,7 @@ public class JobPipelineService {
         this.jobLockPort = jobLockPort;
         this.destinationProvisionService = destinationProvisionService;
         this.placeRepository = placeRepository;
+        this.openDataIngestionService = openDataIngestionService;
         this.lockTtl = lockTtl;
         this.catchUpMaxAge = catchUpMaxAge;
         this.provisionLimit = provisionLimit;
@@ -101,11 +104,13 @@ public class JobPipelineService {
                                 .startedAt(LocalDateTime.now())
                                 .createdCount(0)
                                 .build());
+        openDataIngestionService.clearLastError();
         return finish(running, jobName, alreadyLocked, lockOwner);
     }
 
     public JobRun finish(JobRun running, JobName jobName, boolean alreadyLocked, String lockOwner) {
         try {
+            openDataIngestionService.clearLastError();
             int created = runBody(jobName);
             return jobRunRepository.save(
                     running.toBuilder()

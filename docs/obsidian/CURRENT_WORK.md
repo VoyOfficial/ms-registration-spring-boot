@@ -4,7 +4,7 @@ Snapshot curto para o startup. Uma linha por item. Sem URL.
 
 ## Active
 
-- [[ISSUE-81]] — base própria vazia: dados abertos e jobs. Branch `fix/81-open-data-base`. Fix round 1. Session: [[2026-12-31-issue-81-open-data-base-fix-r1]]. Sem pull request.
+- [[ISSUE-81]] — base própria vazia: dados abertos e jobs. Branch `fix/81-open-data-base`. Fix round 2. Session: [[2026-12-31-issue-81-open-data-base-fix-r2]]. Sem pull request.
 - [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent lean-checks after the develop merge reconfirmed C1–C16 with no Criteria gap. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-24-issue-67-lean-checks-after-develop-merge]].
 - Harness token budget: always-on unico, glob de Java so playbook + convencoes, startup sem sessao/grafo. Branch `cursor/harness-token-budget-7cf4`.
 

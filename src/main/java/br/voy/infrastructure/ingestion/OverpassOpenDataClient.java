@@ -28,6 +28,7 @@ public class OverpassOpenDataClient {
     private final String userAgent;
     private final int timeoutMs;
     private final int maxBytes;
+    private final int maxTiles;
     private final String allowedHosts;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -37,11 +38,13 @@ public class OverpassOpenDataClient {
             @Value("${voy.opendata.user-agent:voy-ms-registration}") String userAgent,
             @Value("${voy.opendata.overpass-timeout-ms:25000}") int timeoutMs,
             @Value("${voy.opendata.max-bytes:33554432}") int maxBytes,
+            @Value("${voy.opendata.max-tiles:16}") int maxTiles,
             @Value("${voy.opendata.allowed-hosts:}") String allowedHosts) {
         this.overpassUrl = overpassUrl;
         this.userAgent = userAgent;
         this.timeoutMs = timeoutMs;
         this.maxBytes = maxBytes;
+        this.maxTiles = maxTiles <= 0 ? 16 : maxTiles;
         this.allowedHosts = allowedHosts == null ? "" : allowedHosts;
     }
 
@@ -56,7 +59,10 @@ public class OverpassOpenDataClient {
         try {
             ObjectNode merged = mapper.createObjectNode();
             ArrayNode elements = merged.putArray("elements");
-            for (double[] tile : tiles(box)) {
+            List<double[]> tiles = tiles(box);
+            int limit = Math.min(tiles.size(), maxTiles);
+            for (int i = 0; i < limit; i++) {
+                double[] tile = tiles.get(i);
                 if (elements.size() >= TOTAL_ELEMENT_CAP) {
                     break;
                 }
@@ -75,6 +81,9 @@ public class OverpassOpenDataClient {
             byte[] payload = mapper.writeValueAsBytes(merged);
             if (payload.length > maxBytes) {
                 throw new IllegalStateException("open data file exceeds max bytes");
+            }
+            if (tiles.size() > maxTiles) {
+                throw new IllegalStateException("open data tile cap exceeded");
             }
             return payload;
         } catch (IOException ex) {

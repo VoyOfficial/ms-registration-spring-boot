@@ -33,5 +33,29 @@ class OverpassOpenDataClientTest {
             assertFalse(tile[0] <= -90 && tile[2] >= 90);
         }
         assertEquals(4, box.length);
+        assertTrue(OverpassOpenDataClient.tiles(box).size() > 16);
+    }
+
+    @Test
+    @DisplayName("Huge bbox emits at most the configured tile cap")
+    void hugeBboxStopsAtTileCap() throws Exception {
+        OverpassStubServer stub = new OverpassStubServer("{\"elements\":[]}");
+        try {
+            OverpassOpenDataClient client =
+                    new OverpassOpenDataClient(stub.url(), "voy-test", 5000, 33554432, 4, "");
+            GeoPolygon huge =
+                    GeoPolygon.of(
+                            List.of(
+                                    new double[] {-30.0, -55.0},
+                                    new double[] {-30.0, -50.0},
+                                    new double[] {-25.0, -50.0},
+                                    new double[] {-25.0, -55.0}));
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalStateException.class, () -> client.fetchPlaces(huge, 0d));
+            assertTrue(stub.requests() <= 4);
+            assertTrue(stub.requests() > 0);
+        } finally {
+            stub.stop();
+        }
     }
 }

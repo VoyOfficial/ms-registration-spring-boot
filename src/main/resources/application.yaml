@@ -136,6 +136,7 @@ voy:
     overpass-url: ${VOY_OPENDATA_OVERPASS_URL:https://overpass-api.de/api/interpreter}
     overpass-timeout-ms: ${VOY_OPENDATA_OVERPASS_TIMEOUT_MS:25000}
     boundary-timeout-ms: ${VOY_OPENDATA_BOUNDARY_TIMEOUT_MS:8000}
+    max-tiles: ${VOY_OPENDATA_MAX_TILES:16}
     allowed-hosts: ${VOY_OPENDATA_ALLOWED_HOSTS:}
     osm:
       uri: ${VOY_OPENDATA_OSM_URI:}

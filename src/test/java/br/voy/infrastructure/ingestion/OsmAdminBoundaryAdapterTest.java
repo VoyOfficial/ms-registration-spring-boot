@@ -1,5 +1,6 @@
 package br.voy.infrastructure.ingestion;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import br.voy.domain.entity.GeoPolygon;
@@ -12,23 +13,23 @@ import org.junit.jupiter.api.Test;
 class OsmAdminBoundaryAdapterTest {
 
     @Test
-    @DisplayName("Out of order reversed outer ways stitch into a closed ring")
+    @DisplayName("Out of order reversed outer ways stitch into a closed non-rectangular ring")
     void stitchesOutOfOrderReversedWays() throws Exception {
         String json =
                 "{\"members\":["
-                        + way("-23.50,-46.60", "-23.50,-46.70")
+                        + way("-23.50,-46.65", "-23.60,-46.70")
+                        + ","
+                        + way("-23.60,-46.60", "-23.50,-46.65")
                         + ","
                         + way("-23.60,-46.70", "-23.60,-46.60")
-                        + ","
-                        + way("-23.60,-46.60", "-23.50,-46.60")
-                        + ","
-                        + way("-23.50,-46.70", "-23.60,-46.70")
                         + "],\"bounds\":{\"minlat\":-23.60,\"minlon\":-46.70,\"maxlat\":-23.50,\"maxlon\":-46.60}}";
         List<double[]> ring = OsmAdminBoundaryAdapter.outerRing(new ObjectMapper().readTree(json));
         GeoPolygon polygon = new JacksonGeoJsonPolygonAdapter().parse(geoJson(ring));
 
-        assertTrue(polygon.contains(-23.5614, -46.6559, 0));
+        assertTrue(polygon.contains(-23.58, -46.65, 0));
+        assertFalse(polygon.contains(-23.51, -46.69, 0));
         assertTrue(ring.size() >= 4);
+        assertTrue(ring.size() < 6);
     }
 
     private static String way(String start, String end) {

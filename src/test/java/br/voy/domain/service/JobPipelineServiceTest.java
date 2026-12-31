@@ -29,6 +29,7 @@ class JobPipelineServiceTest {
     @Mock private JobLockPort jobLockPort;
     @Mock private DestinationProvisionService destinationProvisionService;
     @Mock private PlaceRepository placeRepository;
+    @Mock private OpenDataIngestionService openDataIngestionService;
 
     @Test
     @DisplayName("Pipeline runs ingest jobs in order and records success")
@@ -60,6 +61,7 @@ class JobPipelineServiceTest {
                         jobLockPort,
                         destinationProvisionService,
                         placeRepository,
+                        openDataIngestionService,
                         Duration.ofMinutes(45),
                         Duration.ofHours(20),
                         20);

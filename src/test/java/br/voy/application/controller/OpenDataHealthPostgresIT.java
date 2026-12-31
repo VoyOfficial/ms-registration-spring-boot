@@ -85,7 +85,10 @@ class OpenDataHealthPostgresIT {
                 appender.list.stream()
                         .map(ILoggingEvent::getFormattedMessage)
                         .reduce("", (left, right) -> left + " " + right);
-        assertTrue(logs.contains("pipeline stale") || logs.contains("OFF"));
+        assertTrue(
+                logs.contains(
+                        "OPEN DATA STARTUP - jobs off live true osm LIVE fsq OFF cadastur OFF pipelineFresh false lastPipeline none"));
+        assertTrue(logs.contains("OPEN DATA STARTUP - pipeline stale"));
         assertFalse(logs.contains("overpass-api.de"));
         logger.detachAppender(appender);
     }
