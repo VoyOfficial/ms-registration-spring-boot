@@ -1,14 +1,5 @@
 package br.voy.domain.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 import br.voy.domain.entity.Place;
 import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.exception.RecommendedPlacesNotFoundException;
@@ -20,10 +11,14 @@ import br.voy.domain.utils.GeoCalculator;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -40,32 +35,21 @@ class GetRecommendedPlacesRadiusTest {
     @Mock private UserSavedPlaceRepository userSavedPlaceRepository;
     @Mock private CurrentUserPort currentUserPort;
 
-    private GetRecommendedPlacesService service;
+    @InjectMocks private GetRecommendedPlacesService service;
 
     @BeforeEach
     void setUp() {
-        service = new GetRecommendedPlacesService();
-        ReflectionTestUtils.setField(service, "placeRepository", placeRepository);
-        ReflectionTestUtils.setField(service, "userSavedPlaceRepository", userSavedPlaceRepository);
-        ReflectionTestUtils.setField(service, "currentUserPort", currentUserPort);
         ReflectionTestUtils.setField(service, "INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM", 10.0);
-        ReflectionTestUtils.setField(service, "MAX_PLACE_SIZE_LIST", 5L);
-        ReflectionTestUtils.setField(service, "LIMIT_MAX_BOUNDING_BOX", 50.0);
+        ReflectionTestUtils.setField(service, "MAX_PLACE_SIZE_LIST", 5);
+        ReflectionTestUtils.setField(service, "LIMIT_MAX_BOUNDING_BOX", 50);
         ReflectionTestUtils.setField(service, "EARTH_RADIUS_KM", EARTH_RADIUS_KM);
         ReflectionTestUtils.setField(service, "MAX_PAGE_SIZE", 50);
-        ReflectionTestUtils.setField(service, "hardExclusionPolicy", new HardExclusionPolicy());
     }
 
     @Test
     void haversineDropsPlaceBeyondRequestedRange() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of(gramadoSponsored())));
-
-        assertThrows(
-                RecommendedPlacesNotFoundException.class,
-                () ->
-                        service.getRecommendedPlaces(
-                                PORTO_ALEGRE_LATITUDE, PORTO_ALEGRE_LONGITUDE, 50.0));
+        stubGramadoSponsored();
+        assertPortoAlegreMiss(50.0);
     }
 
     @Test
@@ -83,57 +67,75 @@ class GetRecommendedPlacesRadiusTest {
                         cornerLatitude,
                         cornerLongitude,
                         EARTH_RADIUS_KM);
-        assertTrue(cornerDistanceKm > rangeKm);
-        assertTrue(cornerLatitude >= box.getMinLat() && cornerLatitude <= box.getMaxLat());
-        assertTrue(cornerLongitude >= box.getMinLon() && cornerLongitude <= box.getMaxLon());
+        Assertions.assertTrue(cornerDistanceKm > rangeKm);
+        Assertions.assertTrue(
+                cornerLatitude >= box.getMinLat() && cornerLatitude <= box.getMaxLat());
+        Assertions.assertTrue(
+                cornerLongitude >= box.getMinLon() && cornerLongitude <= box.getMaxLon());
 
         Place corner = sponsored("Corner", cornerLatitude, cornerLongitude);
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
+        Mockito.when(
+                        placeRepository.findPlacesWithinBoundingBox(
+                                ArgumentMatchers.any(BoundingBox.class)))
                 .thenReturn(Optional.of(List.of(corner, gramadoSponsored())));
 
         List<Place> response =
                 service.getRecommendedPlaces(GRAMADO_LATITUDE, GRAMADO_LONGITUDE, rangeKm);
 
-        assertEquals(1, response.size());
-        assertEquals("Fonte do Amor Eterno", response.get(0).getName());
-        assertFalse(response.stream().anyMatch(place -> "Corner".equals(place.getName())));
+        Assertions.assertEquals(1, response.size());
+        Assertions.assertEquals("Fonte do Amor Eterno", response.get(0).getName());
+        Assertions.assertFalse(
+                response.stream().anyMatch(place -> "Corner".equals(place.getName())));
     }
 
     @Test
     void searchUsesSingleBoundingBoxQuery() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
+        Mockito.when(
+                        placeRepository.findPlacesWithinBoundingBox(
+                                ArgumentMatchers.any(BoundingBox.class)))
                 .thenReturn(Optional.of(List.of(gramadoSponsored())));
 
         List<Place> response =
                 service.getRecommendedPlaces(GRAMADO_LATITUDE, GRAMADO_LONGITUDE, null);
 
-        assertFalse(response.isEmpty());
-        verify(placeRepository, times(1)).findPlacesWithinBoundingBox(any(BoundingBox.class));
+        Assertions.assertFalse(response.isEmpty());
+        Mockito.verify(placeRepository, Mockito.times(1))
+                .findPlacesWithinBoundingBox(ArgumentMatchers.any(BoundingBox.class));
     }
 
     @Test
     void defaultRangeDoesNotReturnGramadoFromPortoAlegre() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of(gramadoSponsored())));
+        stubGramadoSponsored();
+        assertPortoAlegreMiss(null);
+        Mockito.verify(placeRepository, Mockito.times(1))
+                .findPlacesWithinBoundingBox(ArgumentMatchers.any(BoundingBox.class));
+    }
 
-        assertThrows(
+    private void stubGramadoSponsored() {
+        Mockito.when(
+                        placeRepository.findPlacesWithinBoundingBox(
+                                ArgumentMatchers.any(BoundingBox.class)))
+                .thenReturn(Optional.of(List.of(gramadoSponsored())));
+    }
+
+    private void assertPortoAlegreMiss(Double range) {
+        Assertions.assertThrows(
                 RecommendedPlacesNotFoundException.class,
                 () ->
                         service.getRecommendedPlaces(
-                                PORTO_ALEGRE_LATITUDE, PORTO_ALEGRE_LONGITUDE, null));
-        verify(placeRepository, times(1)).findPlacesWithinBoundingBox(any(BoundingBox.class));
+                                PORTO_ALEGRE_LATITUDE, PORTO_ALEGRE_LONGITUDE, range));
     }
 
     @Test
     void rangeAboveLimitStillReturns400() {
         PlaceSearchRangeExceededException exception =
-                assertThrows(
+                Assertions.assertThrows(
                         PlaceSearchRangeExceededException.class,
                         () ->
                                 service.getRecommendedPlaces(
                                         GRAMADO_LATITUDE, GRAMADO_LONGITUDE, 130.0));
 
-        assertEquals(50.0, exception.getLimitKm());
+        Assertions.assertEquals(50.0, exception.getLimitKm());
     }
 
     private static Place gramadoSponsored() {
