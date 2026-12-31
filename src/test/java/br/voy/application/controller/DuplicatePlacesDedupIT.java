@@ -158,8 +158,8 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
     }
 
     @Test
-    @DisplayName("V21 seed shape merges with a Google twin that only has generic types")
-    void v21SeedMergesWithGenericGoogleTwin() {
+    @DisplayName("V21 seed shape stays separate from a Google twin that only has generic types")
+    void v21SeedDoesNotMergeWithGenericGoogleTwin() {
         Long seedId =
                 jdbcTemplate.queryForObject(
                         "SELECT id FROM registration.place WHERE google_place_id = 'ChIJsdUuyRc1GZURg7Hy1kfaAeU'",
@@ -190,12 +190,16 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
 
         entityResolutionService.resolveOutstanding();
 
-        assertEquals(
-                seedId,
+        assertNull(
                 jdbcTemplate.queryForObject(
                         "SELECT merged_into_id FROM registration.place WHERE id = ?",
                         Long.class,
                         twin));
+        assertNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        seedId));
     }
 
     @Test

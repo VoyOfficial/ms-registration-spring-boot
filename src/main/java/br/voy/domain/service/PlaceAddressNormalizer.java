@@ -16,7 +16,8 @@ public final class PlaceAddressNormalizer {
     private static final Pattern CEP = Pattern.compile("\\b\\d{5}-?\\d{3}\\b");
     private static final Pattern NUMBER = Pattern.compile("\\b(\\d{1,6})\\b");
     private static final Pattern COMPLEMENT =
-            Pattern.compile("\\b(sala|loja|apto|apartamento|bloco)\\s*([a-z0-9]+)\\b");
+            Pattern.compile(
+                    "\\b(sala|loja|apto|apartamento|bloco|conjunto|andar)\\s*([a-z0-9]+)\\b");
     private static final Set<String> STREET_TYPES =
             Set.of(
                     "avenida",
@@ -30,6 +31,10 @@ public final class PlaceAddressNormalizer {
                     "centro",
                     "bairro",
                     "vila");
+    private static final Set<String> CONNECTORS =
+            Set.of("de", "da", "do", "das", "dos", "e", "del");
+    private static final Set<String> COMPLEMENT_KINDS =
+            Set.of("sala", "loja", "apto", "apartamento", "bloco", "conjunto", "andar");
 
     private PlaceAddressNormalizer() {}
 
@@ -45,7 +50,7 @@ public final class PlaceAddressNormalizer {
         if (complementsConflict(leftParsed.complements, rightParsed.complements)) {
             return false;
         }
-        return streetOverlap(leftParsed.streetTokens, rightParsed.streetTokens);
+        return streetIdentity(leftParsed.streetTokens, rightParsed.streetTokens);
     }
 
     public static String doorNumber(String address) {
@@ -112,7 +117,26 @@ public final class PlaceAddressNormalizer {
                 return afterComma;
             }
         }
-        return lastNumber(folded);
+        return lastStreetDoor(folded);
+    }
+
+    private static String lastStreetDoor(String folded) {
+        String[] tokens = folded.split("\\s+");
+        String door = "";
+        for (int index = 0; index < tokens.length; index++) {
+            String token = tokens[index];
+            if (!token.chars().allMatch(Character::isDigit)) {
+                continue;
+            }
+            if (index > 0 && COMPLEMENT_KINDS.contains(tokens[index - 1])) {
+                continue;
+            }
+            if (index + 1 < tokens.length && "de".equals(tokens[index + 1])) {
+                continue;
+            }
+            door = token;
+        }
+        return door;
     }
 
     private static String firstNumber(String folded) {
@@ -121,15 +145,6 @@ public final class PlaceAddressNormalizer {
             return matcher.group(1);
         }
         return "";
-    }
-
-    private static String lastNumber(String folded) {
-        Matcher matcher = NUMBER.matcher(folded);
-        String last = "";
-        while (matcher.find()) {
-            last = matcher.group(1);
-        }
-        return last;
     }
 
     private static Map<String, String> complements(String folded) {
@@ -172,24 +187,19 @@ public final class PlaceAddressNormalizer {
         return tokens;
     }
 
-    private static boolean streetOverlap(Set<String> left, Set<String> right) {
+    private static boolean streetIdentity(Set<String> left, Set<String> right) {
         Set<String> leftCore = core(left);
         Set<String> rightCore = core(right);
-        if (leftCore.isEmpty() || rightCore.isEmpty()) {
-            return false;
-        }
-        for (String token : leftCore) {
-            if (rightCore.contains(token)) {
-                return true;
-            }
-        }
-        return false;
+        return !leftCore.isEmpty() && leftCore.equals(rightCore);
     }
 
     private static Set<String> core(Set<String> tokens) {
         Set<String> core = new LinkedHashSet<>();
         for (String token : tokens) {
-            if (token.length() >= 4 && !STREET_TYPES.contains(token)) {
+            if (STREET_TYPES.contains(token) || CONNECTORS.contains(token)) {
+                continue;
+            }
+            if (token.length() >= 4) {
                 core.add(token);
             }
         }

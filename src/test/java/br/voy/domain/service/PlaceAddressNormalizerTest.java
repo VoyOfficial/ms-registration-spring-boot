@@ -67,6 +67,15 @@ class PlaceAddressNormalizerTest {
                 PlaceAddressNormalizer.sameStreetAndDoor(
                         "Av. das Hortensias, 2536 - Vila Suica, Gramado",
                         "Rua Sao Pedro, 2536 - Vila Suica, Gramado"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua Sao Pedro, 100", "Rua Pedro Alvares Cabral, 100"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Av. Borges de Medeiros, 2659", "Rua Medeiros, 2659"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua Madre Veronica, 100", "Rua Veronica, 100"));
     }
 
     @Test
@@ -100,5 +109,13 @@ class PlaceAddressNormalizerTest {
         assertTrue(
                 PlaceAddressNormalizer.sameStreetAndDoor(
                         "Rua 15 de Novembro, 80", "Rua 15 de Novembro, 80"));
+        assertEquals("150", PlaceAddressNormalizer.doorNumber("Rua 7 de Setembro 150"));
+        assertTrue(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua 7 de Setembro 150", "Rua 7 de Setembro, 150"));
+        assertEquals("100", PlaceAddressNormalizer.doorNumber("Rua das Flores 100 apto 12"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua das Flores 100 apto 12", "Rua das Flores 200 apto 12"));
     }
 }

@@ -50,7 +50,9 @@ public final class AddressDedupRule {
         if (!leftTypes.isEmpty() && !rightTypes.isEmpty() && !intersects(leftTypes, rightTypes)) {
             return false;
         }
-        return true;
+        boolean leftSignal = !leftCategory.isEmpty() || !leftTypes.isEmpty();
+        boolean rightSignal = !rightCategory.isEmpty() || !rightTypes.isEmpty();
+        return leftSignal || rightSignal;
     }
 
     static Set<String> specificTypes(String googleTypes) {

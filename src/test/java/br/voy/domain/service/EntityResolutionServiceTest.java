@@ -159,7 +159,7 @@ class EntityResolutionServiceTest {
     }
 
     @Test
-    @DisplayName("Generic Google types alone still close the address rule")
+    @DisplayName("Generic Google types alone do not close the address rule")
     void genericGoogleTypesDoNotAddressMerge() {
         Place left =
                 addressPlace(
@@ -176,7 +176,7 @@ class EntityResolutionServiceTest {
                         null,
                         "establishment,point_of_interest");
 
-        assertTrue(service.score(left, right) >= 0.85d);
+        assertTrue(service.score(left, right) < 0.85d);
     }
 
     @Test
@@ -206,17 +206,17 @@ class EntityResolutionServiceTest {
     }
 
     @Test
-    @DisplayName("Both sides without category and specific type still address-merge")
-    void bothBlankCategoryAndTypesAddressMerge() {
+    @DisplayName("Both sides without category and specific type do not address-merge")
+    void bothBlankCategoryAndTypesDoNotAddressMerge() {
         Place left = addressPlace(1L, "fonte local", "Rua das Flores, 100", null, null);
         Place right = addressPlace(2L, "eternal love spring", "Rua das Flores, 100", null, null);
 
-        assertTrue(service.score(left, right) >= 0.85d);
+        assertTrue(service.score(left, right) < 0.85d);
     }
 
     @Test
-    @DisplayName("A blank seed row merges with a Google twin that only has generic types")
-    void blankSeedMergesWithGenericGoogleTypes() {
+    @DisplayName("A blank seed row does not merge with a Google twin that only has generic types")
+    void blankSeedDoesNotMergeWithGenericGoogleTypes() {
         Place seed =
                 addressPlace(
                         1L,
@@ -232,7 +232,7 @@ class EntityResolutionServiceTest {
                         null,
                         "establishment,point_of_interest");
 
-        assertTrue(service.score(seed, google) >= 0.85d);
+        assertTrue(service.score(seed, google) < 0.85d);
     }
 
     private static Place addressPlace(
