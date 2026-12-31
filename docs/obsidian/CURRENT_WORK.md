@@ -4,7 +4,7 @@ Snapshot curto para o startup. Uma linha por item. Sem URL.
 
 ## Active
 
-- [[ISSUE-88]] — autenticar antes de validar o corpo nas rotas de admin e curador. Branch `fix/88-auth-before-validation`, a partir de `develop` (`6fcf079`). Lean-checks fechou gaps do plano e de C1–C14. Session: [[2026-12-31-issue-88-lean-checks]]. Próximo: implementar o Landing. Sem pull request.
+- [[ISSUE-88]] — autenticar antes de validar o corpo nas rotas de admin e curador. Branch `fix/88-auth-before-validation`, a partir de `develop` (`6fcf079`). Landing implementado; `./mvnw clean verify` verde. Session: [[2026-12-31-issue-88-implement]]. Próximo: `/speckit.verify` numa sessão que não escreveu o código. Sem pull request.
 - [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent lean-checks after the develop merge reconfirmed C1–C16 with no Criteria gap. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-24-issue-67-lean-checks-after-develop-merge]].
 - Harness token budget: always-on unico, glob de Java so playbook + convencoes, startup sem sessao/grafo. Branch `cursor/harness-token-budget-7cf4`.
 
