@@ -17,6 +17,7 @@ Cada lugar físico aparece uma vez nas listas públicas. Nomes em idiomas difere
 ## Sessions
 
 - [[2026-12-31-issue-95-lean-plan]]
+- [[2026-12-31-issue-95-lean-checks]]
 
 ## Relacionado
 
