@@ -17,6 +17,7 @@ Nas rotas que exigem `X-User-Token`, falta ou invalidez do JWT devolve 401 antes
 ## Sessions
 
 - [[2026-12-31-issue-88-lean-plan]]
+- [[2026-12-31-issue-88-lean-checks]]
 
 ## Relacionado
 
