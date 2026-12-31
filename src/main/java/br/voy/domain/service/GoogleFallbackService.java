@@ -177,7 +177,19 @@ public class GoogleFallbackService {
         return attachScoresWithin(kept, remaining(started));
     }
 
+    @Autowired(required = false)
+    private ListPhotoFillService listPhotoFillService;
+
     public List<Place> attachPhotos(List<Place> places, long budgetMs) {
+        if (listPhotoFillService != null) {
+            List<Place> marked = new ArrayList<>();
+            if (places != null) {
+                for (Place place : places) {
+                    marked.add(place == null ? null : place.toBuilder().lastResort(true).build());
+                }
+            }
+            return listPhotoFillService.fill(marked, null, null, budgetMs);
+        }
         return attachPhotosWithin(places, budgetMs);
     }
 

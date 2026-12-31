@@ -87,6 +87,7 @@ public class Place {
     private LocalDateTime localScoreUpdatedAt;
     private String recommendationType;
     private Double tripadvisorScore;
+    private LocalDateTime photoCheckedAt;
 
     public Place(
             Long id,

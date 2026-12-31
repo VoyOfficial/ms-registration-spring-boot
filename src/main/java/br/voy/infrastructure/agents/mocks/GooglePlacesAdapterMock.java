@@ -157,7 +157,9 @@ public class GooglePlacesAdapterMock implements GooglePlacesPort {
         details.internationalPhoneNumber = "+1 123-456-7890";
         details.name = "Random Place";
         details.openingHours = new OpeningHours();
-        details.photos = new Photo[] {new Photo()};
+        Photo detailsPhoto = new Photo();
+        detailsPhoto.photoReference = "photo_reference_1";
+        details.photos = new Photo[] {detailsPhoto};
         details.placeId = "random_place_id";
         details.plusCode = new PlusCode();
         details.priceLevel = PriceLevel.MODERATE;
@@ -191,6 +193,11 @@ public class GooglePlacesAdapterMock implements GooglePlacesPort {
                 details.name);
 
         return br.voy.domain.entity.PlaceDetails.toPlaceDetailsByGoogle(details);
+    }
+
+    @Override
+    public br.voy.domain.entity.PlaceDetails getPlaceDetailsWithoutPhotos(String placeId) {
+        return getPlaceDetails(placeId);
     }
 
     @Override

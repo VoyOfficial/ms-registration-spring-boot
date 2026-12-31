@@ -125,6 +125,9 @@ public class PlaceModel extends AbstractModel {
     @Column(name = "local_score_updated_at")
     private LocalDateTime localScoreUpdatedAt;
 
+    @Column(name = "photo_checked_at")
+    private LocalDateTime photoCheckedAt;
+
     @ToString.Exclude
     @Builder.Default
     @OneToMany(mappedBy = "place", fetch = FetchType.LAZY)
@@ -179,6 +182,7 @@ public class PlaceModel extends AbstractModel {
         this.localScore = placeDomain.getLocalScore();
         this.localScoreSignals = placeDomain.getLocalScoreSignals();
         this.localScoreUpdatedAt = placeDomain.getLocalScoreUpdatedAt();
+        this.photoCheckedAt = placeDomain.getPhotoCheckedAt();
         populatePhotosFromDomain(placeDomain);
     }
 
@@ -236,6 +240,7 @@ public class PlaceModel extends AbstractModel {
                 .localScore(localScore)
                 .localScoreSignals(localScoreSignals)
                 .localScoreUpdatedAt(localScoreUpdatedAt)
+                .photoCheckedAt(photoCheckedAt)
                 .build();
     }
 

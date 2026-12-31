@@ -36,6 +36,7 @@ public class PlacePersistService {
         var existingPlace = placeRepository.findPlaceByGooglePlaceId(place.getGooglePlaceId());
 
         if (existingPlace.isPresent()) {
+            healExistingPhotos(existingPlace.get(), place);
             return;
         }
 
@@ -46,6 +47,77 @@ public class PlacePersistService {
         }
         Place saved = placeRepository.savePlace(assignDestination(prepared));
         writeGoogleLink(saved);
+    }
+
+    private void healExistingPhotos(Place existing, Place incoming) {
+        if (existing == null || existing.getId() == null || incoming == null) {
+            return;
+        }
+        if (!hasIncomingPhotoBytes(incoming)) {
+            return;
+        }
+        Place hydrated = withStoredPhotos(existing);
+        if (hydrated.principalPhotoBase64() != null && !hydrated.principalPhotoBase64().isBlank()) {
+            return;
+        }
+        for (br.voy.domain.entity.PlacePhoto photo : incoming.getPhotos()) {
+            if (photo == null
+                    || photo.getImageBase64() == null
+                    || photo.getImageBase64().isBlank()) {
+                continue;
+            }
+            if (alreadyStored(hydrated, photo.getPhotoReference())) {
+                continue;
+            }
+            try {
+                placeRepository.savePlacePhoto(existing.getId(), photo);
+            } catch (RuntimeException ex) {
+                continue;
+            }
+        }
+        if ((existing.getPrincipalPhoto() == null || existing.getPrincipalPhoto().isBlank())
+                && incoming.getPrincipalPhoto() != null
+                && !incoming.getPrincipalPhoto().isBlank()) {
+            placeRepository.savePlace(
+                    existing.toBuilder()
+                            .principalPhoto(incoming.getPrincipalPhoto())
+                            .photos(java.util.List.of())
+                            .build());
+        }
+    }
+
+    private Place withStoredPhotos(Place existing) {
+        var photos = placeRepository.findAllPlacePhotoById(existing.getId());
+        if (photos.isEmpty() || photos.get() == null || photos.get().isEmpty()) {
+            return existing;
+        }
+        return existing.toBuilder().photos(photos.get()).build();
+    }
+
+    private static boolean hasIncomingPhotoBytes(Place incoming) {
+        if (incoming.getPhotos() == null || incoming.getPhotos().isEmpty()) {
+            return false;
+        }
+        for (br.voy.domain.entity.PlacePhoto photo : incoming.getPhotos()) {
+            if (photo != null
+                    && photo.getImageBase64() != null
+                    && !photo.getImageBase64().isBlank()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean alreadyStored(Place hydrated, String reference) {
+        if (reference == null || hydrated.getPhotos() == null) {
+            return false;
+        }
+        for (br.voy.domain.entity.PlacePhoto stored : hydrated.getPhotos()) {
+            if (stored != null && reference.equals(stored.getPhotoReference())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Place withV1Defaults(Place place) {

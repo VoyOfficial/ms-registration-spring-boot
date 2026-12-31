@@ -29,6 +29,7 @@ public class PlaceDetails {
     private Double longitude;
     private Boolean permanentlyClosed;
     private String businessStatus;
+    private String principalPhotoReference;
 
     public static PlaceDetails toPlaceDetailsByGoogle(
             com.google.maps.model.PlaceDetails placeDetails) {
@@ -52,6 +53,7 @@ public class PlaceDetails {
                 .longitude(placeDetails.geometry.location.lng)
                 .businessStatus(placeDetails.businessStatus)
                 .permanentlyClosed(closedStatus(placeDetails))
+                .principalPhotoReference(firstPhotoReference(placeDetails))
                 .build();
     }
 
@@ -78,6 +80,7 @@ public class PlaceDetails {
                 .longitude(placeDetails.geometry.location.lng)
                 .businessStatus(placeDetails.businessStatus)
                 .permanentlyClosed(closedStatus(placeDetails))
+                .principalPhotoReference(firstPhotoReference(placeDetails))
                 .build();
     }
 
@@ -93,6 +96,18 @@ public class PlaceDetails {
             return Boolean.FALSE;
         }
         return permanentlyClosed;
+    }
+
+    static String firstPhotoReference(com.google.maps.model.PlaceDetails placeDetails) {
+        if (placeDetails == null || placeDetails.photos == null) {
+            return null;
+        }
+        for (com.google.maps.model.Photo photo : placeDetails.photos) {
+            if (photo != null && photo.photoReference != null && !photo.photoReference.isBlank()) {
+                return photo.photoReference;
+            }
+        }
+        return null;
     }
 
     static Boolean closedStatus(com.google.maps.model.PlaceDetails placeDetails) {

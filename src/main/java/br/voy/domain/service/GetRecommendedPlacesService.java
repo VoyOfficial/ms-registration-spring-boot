@@ -39,6 +39,12 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
     @Autowired(required = false)
     private RecommendationSeedPolicy recommendationSeedPolicy;
 
+    @Autowired(required = false)
+    private ListPhotoFillService listPhotoFillService;
+
+    @Value("${voy.places.fallback.timeout-ms:5000}")
+    private long photoFillTimeoutMs;
+
     @Value("${voy.services.places.initialDefaultBoundingBoxRadiusKM}")
     private double INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM;
 
@@ -119,6 +125,12 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
         List<Place> paginatedPlaces = orderedPlaces.subList(offset, endIndex);
 
         markSavedPlaces(paginatedPlaces);
+
+        if (listPhotoFillService != null) {
+            paginatedPlaces =
+                    listPhotoFillService.fill(
+                            paginatedPlaces, userLatitude, userLongitude, photoFillTimeoutMs);
+        }
 
         String nextToken = endIndex < totalPlaces ? PaginationTokenEncoder.encode(endIndex) : null;
         return new NearbyPlaces(paginatedPlaces, nextToken);
