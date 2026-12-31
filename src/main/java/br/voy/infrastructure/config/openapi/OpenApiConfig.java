@@ -37,8 +37,10 @@ public class OpenApiConfig {
                 "Voy registration API for mobile integration: Users, Places (nearby, details,"
                         + " recommendations) and sponsored place registry. When"
                         + " REQUIRE_API_TOKEN=true, send Authorization: Bearer"
-                        + " <API_ACCESS_TOKEN> on /v1/**. The user JWT goes in"
-                        + " X-User-Token. Passwords for POST /v1/users, POST"
+                        + " <API_ACCESS_TOKEN> on /v1/**. POST /v1/auth/login"
+                        + " returns the user JWT in body field token. Later"
+                        + " calls send that JWT in request header X-User-Token."
+                        + " Passwords for POST /v1/users, POST"
                         + " /v1/admin/curators and ADMIN_INITIAL_PASSWORD must be"
                         + " at least 8 characters, at most 72 bytes, and include 1"
                         + " uppercase letter, 1 lowercase letter, 1 digit and 1"
@@ -67,7 +69,9 @@ public class OpenApiConfig {
                         .type(SecurityScheme.Type.APIKEY)
                         .in(SecurityScheme.In.HEADER)
                         .name("X-User-Token")
-                        .description("User JWT issued by POST /v1/auth/login.");
+                        .description(
+                                "User JWT from POST /v1/auth/login body field token."
+                                        + " Send it on later requests in this header.");
 
         return new OpenAPI()
                 .info(

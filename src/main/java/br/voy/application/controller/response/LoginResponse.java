@@ -9,6 +9,8 @@ import lombok.Getter;
 @Schema(name = "LoginResponse", description = "Access token for the authenticated user")
 public class LoginResponse {
 
-    @Schema(description = "JWT to send in X-User-Token")
+    @Schema(
+            description =
+                    "One-hour JWT returned in this body field. Send the same value in request header X-User-Token.")
     private String token;
 }

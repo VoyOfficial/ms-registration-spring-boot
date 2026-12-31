@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -73,11 +74,13 @@ final class AuthAcceptance {
         signup(email, USER_PASSWORD);
         MvcResult result = login(email, USER_PASSWORD);
         assertEquals(200, result.getResponse().getStatus());
+        assertLoginSuccessOmitsResponseUserToken(result);
         String token =
                 objectMapper
                         .readTree(result.getResponse().getContentAsString())
                         .get("token")
                         .asText();
+        assertFalse(token.isBlank());
         SignedJWT jwt = SignedJWT.parse(token);
         JWTClaimsSet claims = jwt.getJWTClaimsSet();
         Long userId =
@@ -119,6 +122,9 @@ final class AuthAcceptance {
         assertTrue(canonical(wrong).contains("Invalid email or password"));
         assertFalse(wrong.contains(email));
         assertFalse(wrong.contains("wrong-pass"));
+        assertLoginFailureOmitsToken(wrongResult);
+        assertLoginFailureOmitsToken(unknownResult);
+        assertLoginFailureOmitsToken(noHashResult);
     }
 
     void legacyWeakPasswordStillLogsIn() throws Exception {
@@ -198,13 +204,13 @@ final class AuthAcceptance {
     }
 
     void invalidLoginAndSignupBodiesReturn422() throws Exception {
-        assertEquals(422, status(postJson("/v1/auth/login", "{}")));
-        assertEquals(
-                422,
-                status(
-                        postJson(
-                                "/v1/auth/login",
-                                "{\"email\":\"not-an-email\",\"password\":\"x\"}")));
+        MvcResult emptyLogin = postJson("/v1/auth/login", "{}");
+        assertEquals(422, status(emptyLogin));
+        assertLoginFailureOmitsToken(emptyLogin);
+        MvcResult malformedLogin =
+                postJson("/v1/auth/login", "{\"email\":\"not-an-email\",\"password\":\"x\"}");
+        assertEquals(422, status(malformedLogin));
+        assertLoginFailureOmitsToken(malformedLogin);
         assertEquals(422, status(postJson("/v1/users", "{}")));
         assertEquals(422, status(postJson("/v1/admin/curators", "{\"name\":\"A\"}")));
     }
@@ -277,8 +283,12 @@ final class AuthAcceptance {
         String adminToken = adminToken();
         long curatorId = createCurator(adminToken, "Ada", curatorEmail, CURATOR_PASSWORD);
         signup(userEmail, USER_PASSWORD);
-        String curatorToken = tokenOf(login(curatorEmail, CURATOR_PASSWORD));
-        String userToken = tokenOf(login(userEmail, USER_PASSWORD));
+        MvcResult curatorLogin = login(curatorEmail, CURATOR_PASSWORD);
+        MvcResult userLogin = login(userEmail, USER_PASSWORD);
+        assertLoginSuccessOmitsResponseUserToken(curatorLogin);
+        assertLoginSuccessOmitsResponseUserToken(userLogin);
+        String curatorToken = tokenOf(curatorLogin);
+        String userToken = tokenOf(userLogin);
 
         assertEquals(
                 201,
@@ -632,10 +642,33 @@ final class AuthAcceptance {
 
     private String tokenOf(MvcResult result) throws Exception {
         assertEquals(200, result.getResponse().getStatus());
-        return objectMapper
-                .readTree(result.getResponse().getContentAsString())
-                .get("token")
-                .asText();
+        assertLoginSuccessOmitsResponseUserToken(result);
+        String token =
+                objectMapper
+                        .readTree(result.getResponse().getContentAsString())
+                        .get("token")
+                        .asText();
+        assertFalse(token.isBlank());
+        return token;
+    }
+
+    private void assertLoginSuccessOmitsResponseUserToken(MvcResult result) throws Exception {
+        assertNull(result.getResponse().getHeader("X-User-Token"));
+        String token =
+                objectMapper
+                        .readTree(result.getResponse().getContentAsString())
+                        .path("token")
+                        .asText();
+        assertNull(result.getResponse().getHeader(HttpHeaders.AUTHORIZATION));
+        assertFalse(token.isBlank());
+    }
+
+    private void assertLoginFailureOmitsToken(MvcResult result) throws Exception {
+        assertNull(result.getResponse().getHeader("X-User-Token"));
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertFalse(body.has("token"));
+        String authorization = result.getResponse().getHeader(HttpHeaders.AUTHORIZATION);
+        assertNull(authorization);
     }
 
     private MvcResult postJson(String path, String json) throws Exception {

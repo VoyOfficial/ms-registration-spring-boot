@@ -1,6 +1,7 @@
 package br.voy.application.controller;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -43,7 +44,9 @@ class LoginAuthApiTokenIT extends AuthFlowBase {
                                 .content(
                                         "{\"email\":\"ada@voy.test\",\"password\":\"secret-pass\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("Missing or invalid API access token"));
+                .andExpect(jsonPath("$.message").value("Missing or invalid API access token"))
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(header().doesNotExist("X-User-Token"));
     }
 
     @Test
@@ -56,6 +59,8 @@ class LoginAuthApiTokenIT extends AuthFlowBase {
                                 .content(
                                         "{\"email\":\"admin@voy.test\",\"password\":\"Admin1!pass\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isNotEmpty());
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(header().doesNotExist("X-User-Token"))
+                .andExpect(header().doesNotExist(HttpHeaders.AUTHORIZATION));
     }
 }

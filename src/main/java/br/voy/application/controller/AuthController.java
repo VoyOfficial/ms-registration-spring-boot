@@ -35,7 +35,8 @@ public class AuthController {
     @Operation(summary = "Login with email and password")
     @ApiResponse(
             responseCode = "200",
-            description = "Access token",
+            description =
+                    "JWT in body field token. Response has no X-User-Token header. Later calls send the token in request header X-User-Token.",
             content = @Content(schema = @Schema(implementation = LoginResponse.class)))
     @ApiResponse(
             responseCode = "401",
