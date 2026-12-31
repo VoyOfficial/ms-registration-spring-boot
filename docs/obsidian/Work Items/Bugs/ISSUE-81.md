@@ -1,0 +1,26 @@
+---
+type: workitem
+id: ISSUE-81
+title: Base própria vazia — dados abertos e jobs
+status: in-progress
+date: 2026-12-31
+github: https://github.com/VoyOfficial/ms-registration-spring-boot/issues/81
+tags: [bug, place, opendata]
+---
+
+# ISSUE-81 — Base própria vazia: dados abertos e jobs
+
+## Objetivo
+
+A base própria passa a ter lugares OSM, FSQ OS, Cadastur e curadores. Os jobs de ingestão e LocalScore ficam verificáveis mesmo com o serviço free hibernando.
+
+## Sessions
+
+- [[2026-12-31-issue-81-open-data-base-lean-plan]]
+
+## Relacionado
+
+- [[ISSUE-67]]
+- [[ISSUE-80]]
+- [[ISSUE-82]]
+- [[Modules/place]]
