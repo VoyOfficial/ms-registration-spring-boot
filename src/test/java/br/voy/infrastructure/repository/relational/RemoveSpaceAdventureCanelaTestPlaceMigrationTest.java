@@ -61,42 +61,8 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
                             "SELECT COUNT(*) FROM registration.place_source_link WHERE external_id = '"
                                     + TEST_PLACE_ID
                                     + "'"));
-            assertEquals(
-                    0,
-                    count(
-                            connection,
-                            "SELECT COUNT(*) FROM registration.place_curation WHERE place_id = "
-                                    + testPlaceId));
-            assertEquals(
-                    0,
-                    count(
-                            connection,
-                            "SELECT COUNT(*) FROM registration.place_tripadvisor_mapping WHERE place_id = "
-                                    + testPlaceId));
-            assertEquals(
-                    0,
-                    count(
-                            connection,
-                            "SELECT COUNT(*) FROM registration.place_dedup_candidate WHERE place_a_id = "
-                                    + testPlaceId
-                                    + " OR place_b_id = "
-                                    + testPlaceId
-                                    + " OR place_low_id = "
-                                    + testPlaceId
-                                    + " OR place_high_id = "
-                                    + testPlaceId));
-            assertEquals(
-                    0,
-                    count(
-                            connection,
-                            "SELECT COUNT(*) FROM registration.place_photos WHERE place_id = "
-                                    + testPlaceId));
-            assertEquals(
-                    0,
-                    count(
-                            connection,
-                            "SELECT COUNT(*) FROM registration.user_saved_places WHERE place_id = "
-                                    + testPlaceId));
+            assertEquals(1, countById(connection, testPlaceId));
+            assertEquals("PENDING_REVIEW", text(connection, testPlaceId, "visibility"));
             assertEquals(
                     0,
                     count(
@@ -104,9 +70,26 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
                             "SELECT COUNT(*) FROM registration.place WHERE merged_into_id = "
                                     + testPlaceId));
             assertNull(mergedInto(connection, "ChIJ-merged-into-test-place"));
+            long childId = placeId(connection, "ChIJ-merged-into-test-place");
+            assertEquals(
+                    0,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_tripadvisor_mapping WHERE place_id = "
+                                    + childId
+                                    + " AND tripadvisor_location_id = 'ta-96'"));
+            assertEquals(
+                    1,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_tripadvisor_mapping WHERE place_id = "
+                                    + testPlaceId
+                                    + " AND tripadvisor_location_id = 'ta-96'"));
 
             MigrationSupport.apply(connection, "V47__remove_space_adventure_canela_test_place.sql");
             assertEquals(0, countPlace(connection, TEST_PLACE_ID));
+            assertEquals(1, countById(connection, testPlaceId));
+            assertNull(mergedInto(connection, "ChIJ-merged-into-test-place"));
             for (String keptId : KEPT_V21_IDS) {
                 assertEquals(1, countPlace(connection, keptId));
             }
@@ -177,7 +160,7 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
     }
 
     @Test
-    @DisplayName("V47 rehomes links moved onto the seed survivor")
+    @DisplayName("V47 hides a seed survivor without moving the child links")
     void v47RehomesLinksWhenSeedIsSurvivor() throws Exception {
         // cenary
         NearbyV2PostgresSupport.recreateEmpty();
@@ -206,7 +189,8 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             NearbyV2PostgresSupport.migrateTo("47");
 
             // validation
-            assertEquals(0, countById(connection, seedId));
+            assertEquals(1, countById(connection, seedId));
+            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
             assertEquals(1, countById(connection, childId));
             assertNull(mergedIntoById(connection, childId));
             assertEquals(
@@ -214,10 +198,24 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
                     count(
                             connection,
                             "SELECT COUNT(*) FROM registration.place_source_link WHERE place_id = "
+                                    + seedId
+                                    + " AND source = 'OSM' AND external_id = 'osm-absorbed'"));
+            assertEquals(
+                    0,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_source_link WHERE place_id = "
                                     + childId
                                     + " AND source = 'OSM' AND external_id = 'osm-absorbed'"));
             assertEquals(
                     1,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_tripadvisor_mapping WHERE place_id = "
+                                    + seedId
+                                    + " AND tripadvisor_location_id = 'ta-real-96'"));
+            assertEquals(
+                    0,
                     count(
                             connection,
                             "SELECT COUNT(*) FROM registration.place_tripadvisor_mapping WHERE place_id = "
@@ -278,10 +276,10 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             NearbyV2PostgresSupport.migrateTo("47");
 
             // validation
-            assertEquals(0, countById(connection, seedId));
             assertEquals(1, countById(connection, survivorId));
             assertEquals("Space Adventure Canela", text(connection, survivorId, "name"));
             assertNull(googlePlaceId(connection, survivorId));
+            assertEquals("PUBLISHED", text(connection, survivorId, "visibility"));
             assertEquals(
                     1,
                     count(
@@ -289,6 +287,279 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
                             "SELECT COUNT(*) FROM registration.place_photos WHERE place_id = "
                                     + survivorId
                                     + " AND photo_reference = 'identity-survivor-photo'"));
+        }
+    }
+
+    @Test
+    @DisplayName("V47 keeps every real row in a seed to mid to root chain")
+    void v47KeepsSeedMidRootChain() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long midId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility) "
+                                    + "VALUES ('Chain Mid', 'Rua Mid', 'Canela', DATE '2024-01-01', -29.36100, -50.83700, 'OSM', 'PUBLISHED') RETURNING id");
+            long rootId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility) "
+                                    + "VALUES ('Chain Root', 'Rua Root', 'Canela', DATE '2024-01-01', -29.36200, -50.83800, 'OSM', 'PUBLISHED') RETURNING id");
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET google_place_id = NULL, merged_into_id = "
+                            + midId
+                            + " WHERE id = "
+                            + seedId);
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET merged_into_id = "
+                            + rootId
+                            + " WHERE id = "
+                            + midId);
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET google_place_id = '"
+                            + TEST_PLACE_ID
+                            + "' WHERE id = "
+                            + rootId);
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place_source_link SET place_id = "
+                            + rootId
+                            + " WHERE source = 'GOOGLE' AND external_id = '"
+                            + TEST_PLACE_ID
+                            + "'");
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(1, countById(connection, midId));
+            assertEquals(1, countById(connection, rootId));
+            assertEquals("Chain Root", text(connection, rootId, "name"));
+            assertNull(googlePlaceId(connection, rootId));
+            assertEquals("PUBLISHED", text(connection, rootId, "visibility"));
+            assertEquals(String.valueOf(rootId), mergedIntoById(connection, midId));
+        }
+    }
+
+    @Test
+    @DisplayName("V47 keeps Fonte and the later root in a seed chain")
+    void v47KeepsSeedFonteRootChain() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long fonteId = placeId(connection, "ChIJsdUuyRc1GZURg7Hy1kfaAeU");
+            long rootId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility) "
+                                    + "VALUES ('Later Root', 'Rua Later', 'Gramado', DATE '2024-01-01', -29.37800, -50.87400, 'OSM', 'PUBLISHED') RETURNING id");
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET google_place_id = NULL, merged_into_id = "
+                            + fonteId
+                            + " WHERE id = "
+                            + seedId);
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET merged_into_id = "
+                            + rootId
+                            + " WHERE id = "
+                            + fonteId);
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET google_place_id = '"
+                            + TEST_PLACE_ID
+                            + "' WHERE id = "
+                            + rootId);
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(1, countById(connection, fonteId));
+            assertEquals(1, countById(connection, rootId));
+            assertEquals("Fonte do Amor Eterno", text(connection, fonteId, "name"));
+            assertEquals(String.valueOf(rootId), mergedIntoById(connection, fonteId));
+            assertNull(googlePlaceId(connection, rootId));
+            assertEquals("PUBLISHED", text(connection, rootId, "visibility"));
+        }
+    }
+
+    @Test
+    @DisplayName("V47 does not move OSM or Tripadvisor rows between two children")
+    void v47KeepsTwoChildrenOwnDependents() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long lowId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                                    + "VALUES ('Child Low', 'Rua Low', 'Canela', DATE '2026-01-02', -29.35970, -50.83550, 'OSM', 'PUBLISHED', "
+                                    + seedId
+                                    + ") RETURNING id");
+            long highId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                                    + "VALUES ('Child High', 'Rua High', 'Canela', DATE '2026-01-03', -29.35980, -50.83560, 'OSM', 'PUBLISHED', "
+                                    + seedId
+                                    + ") RETURNING id");
+            MigrationSupport.execute(
+                    connection,
+                    "INSERT INTO registration.place_source_link (place_id, source, external_id) VALUES ("
+                            + lowId
+                            + ", 'OSM', 'osm-child-low')");
+            MigrationSupport.execute(
+                    connection,
+                    "INSERT INTO registration.place_source_link (place_id, source, external_id) VALUES ("
+                            + highId
+                            + ", 'OSM', 'osm-child-high')");
+            MigrationSupport.execute(
+                    connection,
+                    "INSERT INTO registration.place_tripadvisor_mapping (place_id, tripadvisor_location_id, origin) VALUES ("
+                            + lowId
+                            + ", 'ta-child-low', 'OSM')");
+            MigrationSupport.execute(
+                    connection,
+                    "INSERT INTO registration.place_tripadvisor_mapping (place_id, tripadvisor_location_id, origin) VALUES ("
+                            + highId
+                            + ", 'ta-child-high', 'OSM')");
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(1, countById(connection, seedId));
+            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
+            assertNull(mergedIntoById(connection, lowId));
+            assertNull(mergedIntoById(connection, highId));
+            assertEquals(
+                    1,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_source_link WHERE place_id = "
+                                    + lowId
+                                    + " AND external_id = 'osm-child-low'"));
+            assertEquals(
+                    1,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_source_link WHERE place_id = "
+                                    + highId
+                                    + " AND external_id = 'osm-child-high'"));
+            assertEquals(
+                    1,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_tripadvisor_mapping WHERE place_id = "
+                                    + lowId
+                                    + " AND tripadvisor_location_id = 'ta-child-low'"));
+            assertEquals(
+                    1,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_tripadvisor_mapping WHERE place_id = "
+                                    + highId
+                                    + " AND tripadvisor_location_id = 'ta-child-high'"));
+        }
+    }
+
+    @Test
+    @DisplayName("V47 deletes a merged seed that still holds the test Google id")
+    void v47DeletesMergedSeedStillHoldingTestGoogleId() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long survivorId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (google_place_id, name, address, city, created_date, latitude, longitude, origin, visibility) "
+                                    + "VALUES ('ChIJ-real-holder-96', 'Real Holder', 'Rua Holder', 'Canela', DATE '2024-01-01', -29.36020, -50.83610, 'GOOGLE', 'PUBLISHED') RETURNING id");
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET merged_into_id = "
+                            + survivorId
+                            + " WHERE id = "
+                            + seedId);
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(0, countById(connection, seedId));
+            assertEquals(1, countById(connection, survivorId));
+            assertEquals("ChIJ-real-holder-96", googlePlaceId(connection, survivorId));
+            assertEquals(0, countPlace(connection, TEST_PLACE_ID));
+        }
+    }
+
+    @Test
+    @DisplayName("V47 keeps a real holder when the absorbed seed fields drifted")
+    void v47KeepsRealHolderWhenAbsorbedSeedDrifted() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long survivorId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility) "
+                                    + "VALUES ('Real Canela Park', 'Rua Real 10', 'Canela', DATE '2024-01-01', -29.36010, -50.83600, 'OSM', 'PUBLISHED') RETURNING id");
+            MigrationSupport.execute(
+                    connection,
+                    "INSERT INTO registration.place_source_link (place_id, source, external_id) VALUES ("
+                            + survivorId
+                            + ", 'OSM', 'osm-real-park')");
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET name = 'Drifted Seed', address = 'Rua Drift', google_place_id = NULL, merged_into_id = "
+                            + survivorId
+                            + " WHERE id = "
+                            + seedId);
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET google_place_id = '"
+                            + TEST_PLACE_ID
+                            + "' WHERE id = "
+                            + survivorId);
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(0, countById(connection, seedId));
+            assertEquals(1, countById(connection, survivorId));
+            assertEquals("Real Canela Park", text(connection, survivorId, "name"));
+            assertEquals("PUBLISHED", text(connection, survivorId, "visibility"));
+            assertNull(googlePlaceId(connection, survivorId));
+            assertEquals(
+                    1,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_source_link WHERE place_id = "
+                                    + survivorId
+                                    + " AND external_id = 'osm-real-park'"));
+            assertEquals(
+                    0,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_source_link WHERE place_id = "
+                                    + seedId
+                                    + " AND external_id = 'osm-real-park'"));
         }
     }
 
