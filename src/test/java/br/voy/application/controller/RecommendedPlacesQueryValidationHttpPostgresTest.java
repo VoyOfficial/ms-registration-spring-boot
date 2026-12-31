@@ -1,6 +1,7 @@
 package br.voy.application.controller;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -57,19 +58,19 @@ class RecommendedPlacesQueryValidationHttpPostgresTest {
     @Test
     @DisplayName("Don't should accept pageSize 0 on recommendations")
     void pageSizeZeroReturns400() throws Exception {
-        assertInvalidQueryRejected("pageSize", "0", PAGE_SIZE_INVALID);
+        assertBadRequest("pageSize", "0", equalTo(PAGE_SIZE_INVALID), true);
     }
 
     @Test
     @DisplayName("Don't should accept negative pageSize on recommendations")
     void pageSizeNegativeReturns400() throws Exception {
-        assertInvalidQueryRejected("pageSize", "-5", PAGE_SIZE_INVALID);
+        assertBadRequest("pageSize", "-5", equalTo(PAGE_SIZE_INVALID), true);
     }
 
     @Test
     @DisplayName("Don't should accept negative range on recommendations")
     void negativeRangeReturns400() throws Exception {
-        assertInvalidQueryRejected("range", "-1", RANGE_INVALID);
+        assertBadRequest("range", "-1", equalTo(RANGE_INVALID), true);
     }
 
     @Test
@@ -99,30 +100,25 @@ class RecommendedPlacesQueryValidationHttpPostgresTest {
     @Test
     @DisplayName("Don't should accept pageSize above the maximum on recommendations")
     void pageSizeAboveMaxStill400() throws Exception {
-        assertCeilingRejected("pageSize", "51", containsString("o tamanho máximo da página é"));
+        assertBadRequest("pageSize", "51", containsString("o tamanho máximo da página é"), false);
     }
 
     @Test
     @DisplayName("Don't should accept range above the maximum on recommendations")
     void rangeAboveMaxStill400() throws Exception {
-        assertCeilingRejected("range", "100", containsString("raio de busca máxima é de"));
+        assertBadRequest("range", "100", containsString("raio de busca máxima é de"), false);
     }
 
-    private void assertInvalidQueryRejected(String param, String value, String message)
+    private void assertBadRequest(
+            String param, String value, Matcher<String> message, boolean skipGoogle)
             throws Exception {
         mockMvc.perform(recommendations().param(param, value))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.places").doesNotExist())
                 .andExpect(jsonPath("$.message").value(message));
-        Mockito.verifyNoInteractions(googlePlacesPort);
-    }
-
-    private void assertCeilingRejected(String param, String value, Matcher<String> message)
-            throws Exception {
-        mockMvc.perform(recommendations().param(param, value))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.places").doesNotExist())
-                .andExpect(jsonPath("$.message").value(message));
+        if (skipGoogle) {
+            Mockito.verifyNoInteractions(googlePlacesPort);
+        }
     }
 
     private void assertRecommendationsOk(MockHttpServletRequestBuilder request) throws Exception {
