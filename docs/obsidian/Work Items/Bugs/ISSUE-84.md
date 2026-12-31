@@ -20,6 +20,7 @@ tags: [bug, place, details]
 - [[2026-12-31-issue-84-place-details-lean-checks]]
 - [[2026-12-31-issue-84-place-details-implement]]
 - [[2026-12-31-issue-84-place-details-fix-r1]]
+- [[2026-12-31-issue-84-place-details-review-r2]]
 
 ## Relacionado
 
