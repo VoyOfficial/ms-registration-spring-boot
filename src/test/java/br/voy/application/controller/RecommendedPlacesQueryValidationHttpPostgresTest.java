@@ -224,6 +224,8 @@ class RecommendedPlacesQueryValidationHttpPostgresTest {
             var url = connection.getMetaData().getURL();
             assertTrue(url.contains("postgresql"), url);
             assertTrue(url.contains("voy_nearby_v2_it"), url);
+            assertTrue(connection.getMetaData().getDatabaseProductName().contains("PostgreSQL"));
+            assertTrue(connection.getCatalog().contains("voy_nearby_v2_it"));
         }
     }
 }
