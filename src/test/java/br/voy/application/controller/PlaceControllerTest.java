@@ -20,11 +20,13 @@ import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlacePhoto;
 import br.voy.domain.exception.CityDifferentPlaceRecommendationException;
-import br.voy.domain.exception.PlaceMissingException;
 import br.voy.domain.exception.SponsorshipNotEligibleException;
 import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
 import br.voy.domain.exception.googlePlaces.NearbyPlacesZeroResultsApiClientException;
 import br.voy.domain.exception.googlePlaces.OverQueryLimitApiClientException;
+import br.voy.domain.exception.googlePlaces.PlaceDetailsInvalidRequestApiClientException;
+import br.voy.domain.exception.googlePlaces.PlaceDetailsNotFoundApiClientException;
+import br.voy.domain.exception.googlePlaces.PlaceDetailsZeroResultsApiClientException;
 import br.voy.domain.exception.googlePlaces.PlacesApiClientException;
 import br.voy.domain.exception.googlePlaces.RequestDeniedApiClientException;
 import br.voy.domain.exception.googlePlaces.UnknownErrorApiClientException;
@@ -36,6 +38,7 @@ import br.voy.domain.usecase.GetRecommendedPlacesUseCase;
 import br.voy.infrastructure.agents.PlacesApiClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.maps.errors.InvalidRequestException;
+import com.google.maps.errors.NotFoundException;
 import com.google.maps.errors.OverQueryLimitException;
 import com.google.maps.errors.RequestDeniedException;
 import com.google.maps.errors.UnknownErrorException;
@@ -361,7 +364,18 @@ class PlaceControllerTest {
         // scenario
         var placeId = "ChIJq6qq6oZJGZURlUgeg2eJ3b0";
 
-        expectMissingPlaceDetails(placeId);
+        ZeroResultsException googleException = new ZeroResultsException("");
+        PlaceDetailsZeroResultsApiClientException expectedException =
+                new PlaceDetailsZeroResultsApiClientException(googleException);
+
+        doThrow(expectedException).when(getPlaceDetailsService).getPlaceDetails(any());
+
+        // action - validation
+        mockMvc.perform(
+                        get(URL + "/" + placeId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNoContent());
     }
 
     @Test
@@ -371,7 +385,18 @@ class PlaceControllerTest {
         // scenario
         var placeId = "ChIJq6qq6oZJGZURlUgeg2eJ3b0";
 
-        expectMissingPlaceDetails(placeId);
+        NotFoundException googleException = new NotFoundException("");
+        PlaceDetailsNotFoundApiClientException expectedException =
+                new PlaceDetailsNotFoundApiClientException(googleException);
+
+        doThrow(expectedException).when(getPlaceDetailsService).getPlaceDetails(any());
+
+        // action - validation
+        mockMvc.perform(
+                        get(URL + "/" + placeId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -379,19 +404,20 @@ class PlaceControllerTest {
     void dontToGetPlaceByIdWhenInvalidRequestErrorOccurs() throws Exception {
 
         // scenario
-        var placeId = "3";
+        var placeId = "ChIJq6qq6oZJGZURlUgeg2eJ3b0";
 
-        expectMissingPlaceDetails(placeId);
-    }
+        InvalidRequestException googleException = new InvalidRequestException("");
+        PlaceDetailsInvalidRequestApiClientException expectedException =
+                new PlaceDetailsInvalidRequestApiClientException(googleException);
 
-    private void expectMissingPlaceDetails(String placeId) throws Exception {
-        doThrow(new PlaceMissingException()).when(getPlaceDetailsService).getPlaceDetails(any());
+        doThrow(expectedException).when(getPlaceDetailsService).getPlaceDetails(any());
+
+        // action - validation
         mockMvc.perform(
                         get(URL + "/" + placeId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Place was not found"));
+                .andExpect(status().isUnprocessableEntity());
     }
 
     @Test
