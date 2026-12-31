@@ -6,6 +6,7 @@ import br.voy.domain.entity.PlaceVisibility;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.utils.BoundingBox;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -94,6 +95,45 @@ public class MapPlaceRepository implements PlaceRepository {
     @Override
     public Optional<List<Place>> findPlacesWithinBoundingBox(BoundingBox boundingBox) {
         return Optional.empty();
+    }
+
+    @Override
+    public List<Place> findActiveRecommendedPlacesWithinBoundingBox(
+            BoundingBox boundingBox, LocalDate today) {
+        if (boundingBox == null || today == null) {
+            return List.of();
+        }
+        List<Place> matched = new ArrayList<>();
+        for (Place place : places.values()) {
+            if (place.getMergedIntoId() != null) {
+                continue;
+            }
+            if (place.getVisibility() != null
+                    && place.getVisibility() != PlaceVisibility.PUBLISHED) {
+                continue;
+            }
+            if (place.isPermanentlyClosed()) {
+                continue;
+            }
+            if (!place.isStatus() || place.getEndRecommendation() == null) {
+                continue;
+            }
+            if (place.getEndRecommendation().isBefore(today)) {
+                continue;
+            }
+            if (place.getStartRecommendation() != null
+                    && place.getStartRecommendation().isAfter(today)) {
+                continue;
+            }
+            if (place.getLatitude() < boundingBox.getMinLat()
+                    || place.getLatitude() > boundingBox.getMaxLat()
+                    || place.getLongitude() < boundingBox.getMinLon()
+                    || place.getLongitude() > boundingBox.getMaxLon()) {
+                continue;
+            }
+            matched.add(place);
+        }
+        return matched;
     }
 
     @Override

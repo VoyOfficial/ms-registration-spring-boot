@@ -18,7 +18,6 @@ import br.voy.domain.repository.UserSavedPlaceRepository;
 import br.voy.domain.utils.BoundingBox;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -155,8 +154,9 @@ class GetRecommendedPlacesDefaultWindowTest {
     }
 
     private void stub(Place place) {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of(place)));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(
+                        any(BoundingBox.class), any()))
+                .thenReturn(List.of(place));
     }
 
     private NearbyPlaces recommend() {

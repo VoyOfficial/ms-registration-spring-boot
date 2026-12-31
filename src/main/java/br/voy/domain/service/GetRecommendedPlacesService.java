@@ -16,8 +16,9 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,7 +74,7 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
                         .collect(Collectors.toList());
         double radius =
                 (range != null && range >= 0) ? range : INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM;
-        return finish(ordered, userLatitude, userLongitude, radius);
+        return hydratePagePhotos(finish(ordered, userLatitude, userLongitude, radius));
     }
 
     @Override
@@ -116,7 +117,8 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
         }
 
         int endIndex = Math.min(offset + effectivePageSize, totalPlaces);
-        List<Place> paginatedPlaces = orderedPlaces.subList(offset, endIndex);
+        List<Place> paginatedPlaces =
+                hydratePagePhotos(new ArrayList<>(orderedPlaces.subList(offset, endIndex)));
 
         markSavedPlaces(paginatedPlaces);
 
@@ -133,32 +135,19 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
             throw new PlaceSearchRangeExceededException(LIMIT_MAX_BOUNDING_BOX);
         }
 
-        List<ScoredPlace> places = new ArrayList<>();
         LocalDate today = LocalDate.now();
-
-        do {
-            BoundingBox boundingBox =
-                    GeoCalculator.boundingBox(userLatitude, userLongitude, radius, EARTH_RADIUS_KM);
-            Optional<List<Place>> optionalCandidates =
-                    placeRepository.findPlacesWithinBoundingBox(boundingBox);
-
-            if (optionalCandidates.isPresent() && !optionalCandidates.get().isEmpty()) {
-                double currentRadius = radius;
-                places =
-                        optionalCandidates.get().stream()
-                                .filter(place -> !isHardExcluded(place))
-                                .filter(place -> isActiveRecommendation(place, today))
-                                .map(
-                                        place ->
-                                                scorePlace(
-                                                        userLatitude,
-                                                        userLongitude,
-                                                        place,
-                                                        currentRadius))
-                                .filter(scored -> scored != null)
-                                .collect(Collectors.toList());
+        double ceiling = expansionCeiling(radius);
+        List<ScoredPlace> probed = scoreCandidates(userLatitude, userLongitude, ceiling, today);
+        if (probed.isEmpty()) {
+            if (!seedEnabled()) {
+                throw new RecommendedPlacesNotFoundException();
             }
+            return probed;
+        }
 
+        List<ScoredPlace> places = probed;
+        do {
+            places = scoreCandidates(userLatitude, userLongitude, radius, today);
             radius += INCREMENTAL_BOUNDING_BOX_RADIUS_KM;
         } while (places.size() < minimumPlaces && radius <= LIMIT_MAX_BOUNDING_BOX);
 
@@ -167,6 +156,72 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
         }
 
         return places;
+    }
+
+    private double expansionCeiling(double startRadius) {
+        double ceiling = startRadius;
+        double next = ceiling + INCREMENTAL_BOUNDING_BOX_RADIUS_KM;
+        while (next <= LIMIT_MAX_BOUNDING_BOX) {
+            ceiling = next;
+            next = ceiling + INCREMENTAL_BOUNDING_BOX_RADIUS_KM;
+        }
+        return ceiling;
+    }
+
+    private List<ScoredPlace> scoreCandidates(
+            Double userLatitude, Double userLongitude, double radius, LocalDate today) {
+        BoundingBox boundingBox =
+                GeoCalculator.boundingBox(userLatitude, userLongitude, radius, EARTH_RADIUS_KM);
+        List<Place> candidates =
+                placeRepository.findActiveRecommendedPlacesWithinBoundingBox(boundingBox, today);
+        if (candidates == null || candidates.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return candidates.stream()
+                .filter(place -> !isHardExcluded(place))
+                .filter(place -> isActiveRecommendation(place, today))
+                .map(place -> scorePlace(userLatitude, userLongitude, place, radius))
+                .filter(scored -> scored != null)
+                .collect(Collectors.toList());
+    }
+
+    private List<Place> hydratePagePhotos(List<Place> page) {
+        if (page == null || page.isEmpty()) {
+            return page;
+        }
+        List<Long> ids = new ArrayList<>();
+        for (Place place : page) {
+            if (place.getId() != null) {
+                ids.add(place.getId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return page;
+        }
+        Map<Long, Place> byId = new HashMap<>();
+        List<Place> loaded = placeRepository.findPlacesByIds(ids);
+        if (loaded != null) {
+            for (Place place : loaded) {
+                if (place != null && place.getId() != null) {
+                    byId.put(place.getId(), place);
+                }
+            }
+        }
+        List<Place> hydrated = new ArrayList<>();
+        for (Place place : page) {
+            Place full = byId.get(place.getId());
+            if (full == null) {
+                hydrated.add(place);
+                continue;
+            }
+            hydrated.add(
+                    place.toBuilder()
+                            .photos(full.getPhotos())
+                            .principalPhoto(full.getPrincipalPhoto())
+                            .principalPhotoUrl(full.getPrincipalPhotoUrl())
+                            .build());
+        }
+        return hydrated;
     }
 
     private boolean seedEnabled() {

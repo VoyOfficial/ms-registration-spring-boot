@@ -2,6 +2,7 @@ package br.voy.infrastructure.repository.jpa;
 
 import br.voy.infrastructure.model.PlaceModel;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -27,6 +28,15 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
             @Param("maxLat") double maxLat,
             @Param("minLon") double minLon,
             @Param("maxLon") double maxLon);
+
+    @Query(
+            "SELECT p FROM PlaceModel p WHERE p.latitude BETWEEN :minLat AND :maxLat AND p.longitude BETWEEN :minLon AND :maxLon AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') AND p.mergedIntoId IS NULL AND (p.permanentlyClosed IS NULL OR p.permanentlyClosed = false) AND p.status = true AND p.endRecommendation IS NOT NULL AND p.endRecommendation >= :today AND (p.startRecommendation IS NULL OR p.startRecommendation <= :today)")
+    List<PlaceModel> findActiveRecommendedByBoundingBox(
+            @Param("minLat") double minLat,
+            @Param("maxLat") double maxLat,
+            @Param("minLon") double minLon,
+            @Param("maxLon") double maxLon,
+            @Param("today") LocalDate today);
 
     @Query(
             value =

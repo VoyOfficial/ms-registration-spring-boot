@@ -4,6 +4,7 @@ import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlacePhoto;
 import br.voy.domain.utils.BoundingBox;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +36,11 @@ public interface PlaceRepository {
     List<Place> findPlacesByGooglePlaceIds(List<String> googlePlaceIds);
 
     Optional<List<Place>> findPlacesWithinBoundingBox(BoundingBox boundingBox);
+
+    default List<Place> findActiveRecommendedPlacesWithinBoundingBox(
+            BoundingBox boundingBox, LocalDate today) {
+        return List.of();
+    }
 
     List<Place> findNearbyPlacesByCoordinates(
             double latitude, double longitude, int radiusInMeters);

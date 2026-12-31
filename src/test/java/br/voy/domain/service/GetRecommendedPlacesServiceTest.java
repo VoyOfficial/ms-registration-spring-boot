@@ -29,7 +29,6 @@ import br.voy.domain.utils.PaginationTokenEncoder;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,8 +66,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces deve retornar cinco lugares recomendados próximos da localização do usuário")
     void testGetRecommendedPlacesShouldReturnFiveNearbyRecommendedPlacesToUsersLocation() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 
@@ -87,8 +86,8 @@ public class GetRecommendedPlacesServiceTest {
             placeList.add(generatePlaceList().get(i));
         }
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(placeList);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 
@@ -110,8 +109,8 @@ public class GetRecommendedPlacesServiceTest {
             placeList.add(generatePlaceList().get(i));
         }
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(placeList);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 
@@ -135,8 +134,8 @@ public class GetRecommendedPlacesServiceTest {
             placeList.add(generatePlaceList().get(i));
         }
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(placeList);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 
@@ -153,8 +152,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces deve retornar cinco lugares recomendados próximos da localização do usuário com um raio de busca providenciado")
     void testGetRecommendedPlacesShouldUseProvidedRadiusWhenProvidedRadiusIsPositive() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, 30.0);
 
@@ -167,8 +166,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces deve utilizar o raio de busca padrão quando o providenciado for negativo")
     void testGetRecommendedPlacesShouldUseDefaultRadiusWhenProvidedRadiusIsZeroOrNegative() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, -30.0);
 
@@ -196,8 +195,8 @@ public class GetRecommendedPlacesServiceTest {
             "O método GetRecommendedPlaces deve lançar uma exceção quando o repositório retornar um optional vazio")
     void testGetRecommendedPlacesThrowsExceptionWhenRepositoryReturnEmpty() {
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.empty());
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(List.of());
 
         RecommendedPlacesNotFoundException exception =
                 assertThrows(
@@ -212,8 +211,8 @@ public class GetRecommendedPlacesServiceTest {
             "O método GetRecommendedPlaces deve lançar uma exceção quando o repositório retornar uma lista vazio")
     void testGetRecommendedPlacesThrowsExceptionWhenRepositoryReturnEmptyList() {
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(new ArrayList<>()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(new ArrayList<>());
 
         RecommendedPlacesNotFoundException exception =
                 assertThrows(
@@ -227,8 +226,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve retornar a primeira página de resultados")
     void testGetRecommendedPlacesWithPaginationShouldReturnFirstPage() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, null);
 
@@ -248,8 +247,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve decodificar o token corretamente")
     void testGetRecommendedPlacesWithPaginationShouldDecodeTokenCorrectly() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         String token = PaginationTokenEncoder.encode(3);
 
@@ -264,8 +263,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("O método GetRecommendedPlaces com paginação deve retornar token codificado")
     void testGetRecommendedPlacesWithPaginationShouldReturnEncodedToken() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, null);
 
@@ -290,8 +289,8 @@ public class GetRecommendedPlacesServiceTest {
             fivePlaces.add(generatePlaceList().get(i));
         }
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(fivePlaces));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(fivePlaces);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
@@ -306,8 +305,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve usar pageSize padrão quando não providenciado")
     void testGetRecommendedPlacesWithPaginationShouldUseDefaultPageSize() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, null, null);
 
@@ -320,8 +319,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("O método GetRecommendedPlaces com paginação deve lidar com token inválido")
     void testGetRecommendedPlacesWithPaginationShouldHandleInvalidToken() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response =
                 placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, "invalid-token");
@@ -335,8 +334,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("O método GetRecommendedPlaces com paginação deve navegar por múltiplas páginas")
     void testGetRecommendedPlacesWithPaginationShouldNavigateThroughMultiplePages() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var page1 = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, null);
         assertNotNull(page1, "esperado que a primeira página não seja null");
@@ -374,8 +373,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve retornar lista vazia quando o offset for maior que o total")
     void testGetRecommendedPlacesWithPaginationReturnsEmptyWhenOffsetExceedsTotal() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         String nextPageToken = PaginationTokenEncoder.encode(10_000);
         var response =
@@ -410,8 +409,8 @@ public class GetRecommendedPlacesServiceTest {
             placeList.add(generatePlaceList().get(i));
         }
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(placeList);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
@@ -433,8 +432,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("Should mark place as saved when user has saved it")
     void shouldMarkPlaceAsSavedWhenUserHasSavedIt() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
         when(currentUserPort.getCurrentUserId()).thenReturn(42L);
         when(userSavedPlaceRepository.findSavedPlaceIdsByUser(42L))
                 .thenReturn(Set.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L));
@@ -454,8 +453,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("Should mark place as not saved when user has not saved it")
     void shouldMarkPlaceAsNotSavedWhenUserHasNotSavedIt() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
         when(currentUserPort.getCurrentUserId()).thenReturn(42L);
         when(userSavedPlaceRepository.findSavedPlaceIdsByUser(42L)).thenReturn(Set.of());
 
@@ -474,8 +473,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("Should skip saved check when no authenticated user")
     void shouldSkipSavedCheckWhenNoAuthenticatedUser() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
         when(currentUserPort.getCurrentUserId()).thenReturn(null);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
@@ -491,27 +490,28 @@ public class GetRecommendedPlacesServiceTest {
         List<Place> singlePlace = generatePlaceList().subList(0, 1);
         List<Place> fullList = generatePlaceList();
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(singlePlace))
-                .thenReturn(Optional.of(fullList));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(singlePlace)
+                .thenReturn(fullList);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
         assertNotNull(response.getPlaces());
-        verify(placeRepository, atLeast(2)).findPlacesWithinBoundingBox(any(BoundingBox.class));
+        verify(placeRepository, atLeast(2))
+                .findActiveRecommendedPlacesWithinBoundingBox(any(BoundingBox.class), any());
     }
 
     @Test
     @DisplayName("Should expand radius when the first bounding box is empty")
     void shouldExpandRadiusWhenFirstBoundingBoxIsEmpty() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of()))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 
         assertFalse(response.isEmpty());
-        verify(placeRepository, atLeast(2)).findPlacesWithinBoundingBox(any(BoundingBox.class));
+        verify(placeRepository, atLeast(2))
+                .findActiveRecommendedPlacesWithinBoundingBox(any(BoundingBox.class), any());
     }
 
     @Test
@@ -550,8 +550,8 @@ public class GetRecommendedPlacesServiceTest {
         mixed.add(future);
         mixed.addAll(generatePlaceList());
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(mixed));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(mixed);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 

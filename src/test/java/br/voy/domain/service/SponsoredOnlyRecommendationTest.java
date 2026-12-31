@@ -18,7 +18,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,8 +64,8 @@ class SponsoredOnlyRecommendationTest {
                         .visibility(PlaceVisibility.PUBLISHED)
                         .status(false)
                         .build();
-        when(placeRepository.findPlacesWithinBoundingBox(any()))
-                .thenReturn(Optional.of(List.of(organic)));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(List.of(organic));
 
         assertThrows(
                 RecommendedPlacesNotFoundException.class,
@@ -88,8 +87,8 @@ class SponsoredOnlyRecommendationTest {
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
         Place seed = seedPlace();
-        when(placeRepository.findPlacesWithinBoundingBox(any()))
-                .thenReturn(Optional.of(List.of(sponsor)));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(List.of(sponsor));
         stubSeed(seed);
 
         List<Place> places = service.getRecommendedPlaces(-29.37, -50.87, 10d);
@@ -116,7 +115,8 @@ class SponsoredOnlyRecommendationTest {
     @Test
     @DisplayName("With the seed flag on, an empty sponsored list is filled before it 404s")
     void seedRunsBeforeTheEmptySponsoredListFails() {
-        when(placeRepository.findPlacesWithinBoundingBox(any())).thenReturn(Optional.empty());
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(List.of());
         stubSeed(seedPlace());
 
         List<Place> places = service.getRecommendedPlaces(-29.37, -50.87, 10d);
