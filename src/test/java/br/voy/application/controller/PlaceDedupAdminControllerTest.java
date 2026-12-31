@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.voy.domain.entity.DedupCandidate;
@@ -71,5 +72,33 @@ class PlaceDedupAdminControllerTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"decision\":\"MERGE\"}"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Blank decision returns 422")
+    void blankDecisionReturns422() throws Exception {
+        mockMvc.perform(
+                        post("/v1/admin/places/dedup/9/resolve")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.errors.decision").value("must not be blank"));
+    }
+
+    @Test
+    @DisplayName("Blank decision on the production URI returns 422")
+    void blankDecisionWithContextPathReturns422() throws Exception {
+        mockMvc.perform(
+                        post("/api/registration/v1/admin/places/dedup/9/resolve")
+                                .contextPath("/api/registration")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.errors.decision").value("must not be blank"))
+                .andExpect(
+                        jsonPath("$.path")
+                                .value("/api/registration/v1/admin/places/dedup/9/resolve"));
     }
 }

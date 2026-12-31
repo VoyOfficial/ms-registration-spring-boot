@@ -71,6 +71,116 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     }
 
     @Test
+    @DisplayName("Blank dedup decision returns 422")
+    void dedupResolveBlankDecisionReturns422() throws Exception {
+        Long adminId = insertAdminUser("Admin Blank", "54000000000801", "10987654301");
+        Long candidateId = insertPendingDedupCandidate("Blank A", "Blank B");
+        mockMvc.perform(
+                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
+                                .header("X-User-Token", jwt(adminId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.error").value("Validation"))
+                .andExpect(jsonPath("$.message").value("Validation Error"))
+                .andExpect(jsonPath("$.errors.decision").value("must not be blank"));
+        mockMvc.perform(
+                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
+                                .header("X-User-Token", jwt(adminId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"decision\":\"\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.error").value("Validation"))
+                .andExpect(jsonPath("$.message").value("Validation Error"))
+                .andExpect(jsonPath("$.errors.decision").value("must not be blank"));
+        mockMvc.perform(
+                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
+                                .header("X-User-Token", jwt(adminId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"decision\":\" \"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.error").value("Validation"))
+                .andExpect(jsonPath("$.message").value("Validation Error"))
+                .andExpect(jsonPath("$.errors.decision").value("must not be blank"));
+    }
+
+    @Test
+    @DisplayName("Issue reproduction without user token returns 422")
+    void dedupResolveIssueReproductionReturns422() throws Exception {
+        mockMvc.perform(
+                        post("/api/registration/v1/admin/places/dedup/999999999/resolve")
+                                .contextPath("/api/registration")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.error").value("Validation"))
+                .andExpect(jsonPath("$.message").value("Validation Error"))
+                .andExpect(jsonPath("$.errors.decision").value("must not be blank"))
+                .andExpect(
+                        jsonPath("$.path")
+                                .value(
+                                        "/api/registration/v1/admin/places/dedup/999999999/resolve"));
+    }
+
+    @Test
+    @DisplayName("Unknown dedup decision returns 422")
+    void dedupResolveUnknownDecisionReturns422() throws Exception {
+        Long adminId = insertAdminUser("Admin Unknown", "54000000000802", "10987654302");
+        Long candidateId = insertPendingDedupCandidate("Unknown A", "Unknown B");
+        mockMvc.perform(
+                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
+                                .header("X-User-Token", jwt(adminId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"decision\":\"NOPE\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(
+                        jsonPath("$.message")
+                                .value("Dedup decision must be MERGE or KEEP_SEPARATE"));
+    }
+
+    @Test
+    @DisplayName("Unknown dedup candidate returns 404")
+    void dedupResolveUnknownCandidateReturns404() throws Exception {
+        Long adminId = insertAdminUser("Admin Missing", "54000000000803", "10987654303");
+        mockMvc.perform(
+                        post("/v1/admin/places/dedup/999999999/resolve")
+                                .header("X-User-Token", jwt(adminId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"decision\":\"MERGE\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Dedup candidate was not found"));
+    }
+
+    private Long insertAdminUser(String name, String phone, String cpf) {
+        Long userId = insertUser(name, phone, cpf);
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'ADMIN'",
+                userId);
+        return userId;
+    }
+
+    private Long insertPendingDedupCandidate(String leftName, String rightName) {
+        long a = insertPlace(leftName, -29.40, -50.90, false, false, null);
+        long b = insertPlace(rightName, -29.40, -50.90, false, false, null);
+        long low = Math.min(a, b);
+        long high = Math.max(a, b);
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO registration.place_dedup_candidate "
+                        + "(place_a_id, place_b_id, place_low_id, place_high_id, score, state) "
+                        + "VALUES (?, ?, ?, ?, 0.70, 'PENDING_REVIEW') RETURNING id",
+                Long.class,
+                a,
+                b,
+                low,
+                high);
+    }
+
+    @Test
     @DisplayName("CURATOR role without an active curator row is forbidden")
     void curatorRoleWithoutActiveRowIsForbidden() throws Exception {
         Long userId = insertUser("Role Only", "54000000000991", "10987654321");

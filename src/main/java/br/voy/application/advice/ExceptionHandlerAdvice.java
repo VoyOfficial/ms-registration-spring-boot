@@ -192,7 +192,10 @@ public class ExceptionHandlerAdvice {
         if (UNPROCESSABLE_VALIDATION_PATHS.contains(path)) {
             return true;
         }
-        return path.startsWith("/v1/curators/places/");
+        if (path.startsWith("/v1/curators/places/")) {
+            return true;
+        }
+        return path.startsWith("/v1/admin/places/dedup/") && path.endsWith("/resolve");
     }
 
     private ResponseEntity<StandardError> keyedAuthError(

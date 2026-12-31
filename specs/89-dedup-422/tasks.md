@@ -24,8 +24,8 @@
 
 **Purpose**: branch e artefatos já presentes; só conferir o ambiente de prova
 
-- [ ] T001 Confirm branch `fix/89-dedup-422` and read `specs/89-dedup-422/plan.md` and `specs/89-dedup-422/checks.md`
-- [ ] T002 Confirm Postgres IT env (`IT_DATASOURCE_URL`, `IT_DATASOURCE_NO_ADMIN_URL`, `IT_DATASOURCE_USERNAME`, `IT_DATASOURCE_PASSWORD`) and databases `voy_nearby_v2_it` / `voy_login_noadmin`
+- [X] T001 Confirm branch `fix/89-dedup-422` and read `specs/89-dedup-422/plan.md` and `specs/89-dedup-422/checks.md`
+- [X] T002 Confirm Postgres IT env (`IT_DATASOURCE_URL`, `IT_DATASOURCE_NO_ADMIN_URL`, `IT_DATASOURCE_USERNAME`, `IT_DATASOURCE_PASSWORD`) and databases `voy_nearby_v2_it` / `voy_login_noadmin`
 
 ---
 
@@ -33,8 +33,8 @@
 
 **Purpose**: o 422 já existe no advice; o furo é só o path de dedup
 
-- [ ] T003 Read `src/main/java/br/voy/application/advice/ExceptionHandlerAdvice.java` (`usesUnprocessableValidation`, lista exata, prefixo `/v1/curators/places/`)
-- [ ] T004 Confirm no Flyway change: do not edit `src/main/resources/db/migration/V1`–`V46` and do not add V47
+- [X] T003 Read `src/main/java/br/voy/application/advice/ExceptionHandlerAdvice.java` (`usesUnprocessableValidation`, lista exata, prefixo `/v1/curators/places/`)
+- [X] T004 Confirm no Flyway change: do not edit `src/main/resources/db/migration/V1`–`V46` and do not add V47
 
 **Checkpoint**: Foundation ready — user story implementation can begin
 
@@ -48,13 +48,13 @@
 
 ### Tests for User Story 1
 
-- [ ] T005 [P] [US1] Add `dedupResolveBlankDecisionReturns422` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` covering `{}`, `{"decision":""}` and `{"decision":" "}` with admin JWT, asserting 422, `Validation`, `Validation Error` and `errors.decision`
-- [ ] T006 [P] [US1] Add `dedupResolveIssueReproductionReturns422` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` posting `/api/registration/v1/admin/places/dedup/999999999/resolve` with `.contextPath("/api/registration")`, body `{}`, no `X-User-Token`, asserting 422 and `$.path`
-- [ ] T007 [P] [US1] Add `blankDecisionReturns422` and `blankDecisionWithContextPathReturns422` in `src/test/java/br/voy/application/controller/PlaceDedupAdminControllerTest.java` (context-path proof uses `.contextPath("/api/registration")`)
+- [X] T005 [P] [US1] Add `dedupResolveBlankDecisionReturns422` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` covering `{}`, `{"decision":""}` and `{"decision":" "}` with admin JWT, asserting 422, `Validation`, `Validation Error` and `errors.decision`
+- [X] T006 [P] [US1] Add `dedupResolveIssueReproductionReturns422` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` posting `/api/registration/v1/admin/places/dedup/999999999/resolve` with `.contextPath("/api/registration")`, body `{}`, no `X-User-Token`, asserting 422 and `$.path`
+- [X] T007 [P] [US1] Add `blankDecisionReturns422` and `blankDecisionWithContextPathReturns422` in `src/test/java/br/voy/application/controller/PlaceDedupAdminControllerTest.java` (context-path proof uses `.contextPath("/api/registration")`)
 
 ### Implementation for User Story 1
 
-- [ ] T008 [US1] Treat `/v1/admin/places/dedup/` + `/resolve` as 422 in `usesUnprocessableValidation` in `src/main/java/br/voy/application/advice/ExceptionHandlerAdvice.java` after stripping `/api/registration`; keep the existing set and curator prefix; no new handler
+- [X] T008 [US1] Treat `/v1/admin/places/dedup/` + `/resolve` as 422 in `usesUnprocessableValidation` in `src/main/java/br/voy/application/advice/ExceptionHandlerAdvice.java` after stripping `/api/registration`; keep the existing set and curator prefix; no new handler
 
 **Checkpoint**: US1 independently testable against Flyway Postgres
 
@@ -68,17 +68,17 @@
 
 ### Tests for User Story 2
 
-- [ ] T009 [P] [US2] Add `dedupResolveUnknownDecisionReturns422` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` for `{"decision":"NOPE"}` asserting 422 `dedup.decision.invalid`
-- [ ] T010 [P] [US2] Add `dedupResolveUnknownCandidateReturns404` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` with admin JWT and valid `MERGE`
-- [ ] T011 [P] [US2] Keep `dedupResolveHttp` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` covering 401/403/200/409
-- [ ] T012 [P] [US2] Add `blankCuratorBodyReturns422` in `src/test/java/br/voy/application/controller/CuratorPlaceControllerTest.java` for `POST /v1/curators/places` with `{}`
-- [ ] T013 [P] [US2] Assert `responses.422` on `/v1/admin/places/dedup/{id}/resolve` POST in `src/test/java/br/voy/infrastructure/config/openapi/OpenApiDocsSmokeTest.java`
-- [ ] T014 [P] [US2] Re-run existing 422 proofs: `AuthControllerTest#invalidLoginBodyReturns422`, `UserControllerTest#dontShouldToRegistryUser`, `AdminCuratorControllerTest#invalidCuratorBodyReturns422`, `TripadvisorMappingIT`
-- [ ] T015 [P] [US2] Re-run `PlaceControllerTest#dontShouldToRegistryRecommendationPlaceWhenToReceiveInvalidRequest` expecting 400
+- [X] T009 [P] [US2] Add `dedupResolveUnknownDecisionReturns422` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` for `{"decision":"NOPE"}` asserting 422 `dedup.decision.invalid`
+- [X] T010 [P] [US2] Add `dedupResolveUnknownCandidateReturns404` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` with admin JWT and valid `MERGE`
+- [X] T011 [P] [US2] Keep `dedupResolveHttp` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` covering 401/403/200/409
+- [X] T012 [P] [US2] Add `blankCuratorBodyReturns422` in `src/test/java/br/voy/application/controller/CuratorPlaceControllerTest.java` for `POST /v1/curators/places` with `{}`
+- [X] T013 [P] [US2] Assert `responses.422` on `/v1/admin/places/dedup/{id}/resolve` POST in `src/test/java/br/voy/infrastructure/config/openapi/OpenApiDocsSmokeTest.java`
+- [X] T014 [P] [US2] Re-run existing 422 proofs: `AuthControllerTest#invalidLoginBodyReturns422`, `UserControllerTest#dontShouldToRegistryUser`, `AdminCuratorControllerTest#invalidCuratorBodyReturns422`, `TripadvisorMappingIT`
+- [X] T015 [P] [US2] Re-run `PlaceControllerTest#dontShouldToRegistryRecommendationPlaceWhenToReceiveInvalidRequest` expecting 400
 
 ### Implementation for User Story 2
 
-- [ ] T016 [US2] Leave `PlaceDedupResolveService`, `DedupResolveRequest`, JWT filters and Tripadvisor mapping untouched
+- [X] T016 [US2] Leave `PlaceDedupResolveService`, `DedupResolveRequest`, JWT filters and Tripadvisor mapping untouched
 
 **Checkpoint**: US1 and US2 both hold
 
@@ -86,10 +86,10 @@
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T017 Write `docs/changes/2026-12-31-dedup-resolve-validation-422.md` with problem, solution, impact, validation and issue 89
-- [ ] T018 Confirm `ExceptionHandlerAdvice.java` stays ≤ 1000 lines and production diff has no explanatory comment or javadoc
-- [ ] T019 Confirm `git diff origin/develop...HEAD -- src/main/resources/db/migration` is empty and `src/main/java` besides the advice is unchanged
-- [ ] T020 Run `./mvnw clean verify` with the IT datasource env vars and record Surefire/Failsafe counts
+- [X] T017 Write `docs/changes/2026-12-31-dedup-resolve-validation-422.md` with problem, solution, impact, validation and issue 89
+- [X] T018 Confirm `ExceptionHandlerAdvice.java` stays ≤ 1000 lines and production diff has no explanatory comment or javadoc
+- [X] T019 Confirm `git diff origin/develop...HEAD -- src/main/resources/db/migration` is empty and `src/main/java` besides the advice is unchanged
+- [X] T020 Run `./mvnw clean verify` with the IT datasource env vars and record Surefire/Failsafe counts
 
 ---
 
