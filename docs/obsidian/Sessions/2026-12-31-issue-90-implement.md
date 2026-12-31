@@ -21,9 +21,16 @@ Rodar `/speckit.tasks` e `/speckit.implement` em `fix/90-sp-recommendations` a p
 - [x] Porta `findActiveRecommendedPlacesWithinBoundingBox` sem foto; default `List.of()`
 - [x] Probe no teto; seed off → 404; seed on → `finish`; loop de expansão permanece; fotos só na página
 - [x] ITs Postgres/Flyway: SP 404, Gramado 200, orgânicos SP, foto da página, porta sem `place_photos`
-- [x] `GetRecommendedPlacesServiceTest` retargetado, 1204 linhas
+- [x] Stubs retargetados; `GetRecommendedPlacesServiceTest` em 965 linhas depois do corte de duplicação
 - [x] `./mvnw clean verify`: Surefire 584/0/0/0, Failsafe 60/0/0/2
 - [x] Sem migration; #93 não implementada
+- [x] Push em `fix/90-sp-recommendations` até `193e69e`
+
+## Commits
+
+- `452b796` — `specs/90-sp-recommendations/tasks.md`
+- `2a6622b` — probe vazio, porta sem foto, ITs Postgres
+- `193e69e` — duplicação do range abaixo do gate jscpd (`generatePlaceListB` reusa `generatePlaceList`; fixture de setup)
 
 ## Arquivos
 
@@ -34,8 +41,15 @@ Rodar `/speckit.tasks` e `/speckit.implement` em `fix/90-sp-recommendations` a p
 | `src/main/java/br/voy/domain/service/GetRecommendedPlacesService.java` | Probe, loop sem foto, hidratação da página |
 | `src/main/java/br/voy/infrastructure/repository/jpa/PlaceJpaRepository.java` | Query de patrocínio ativo |
 | `src/main/java/br/voy/infrastructure/repository/relational/RelationalPlaceRepository.java` | Porta sem foto |
+| `src/test/java/br/voy/testsupport/RecommendedPlacesServiceFixture.java` | Setup compartilhado dos testes de recomendação |
 | Testes novos e retarget de stubs | C1–C13 |
 | `docs/changes/2026-12-31-recommendations-empty-path.md` | Registro da mudança |
+
+## Desvios
+
+- `setup-tasks.sh` pede `spec.md`; as tarefas saíram do plano lean e dos checks.
+- Probe não vazio ainda roda o loop a partir do raio inicial, para preservar quem entra na lista.
+- Expansão continua sem teto no `range` pedido (#93).
 
 ## Próximo passo
 
