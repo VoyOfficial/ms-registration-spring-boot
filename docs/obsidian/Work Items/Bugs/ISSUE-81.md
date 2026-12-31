@@ -17,6 +17,7 @@ A base própria passa a ter lugares OSM, FSQ OS, Cadastur e curadores. Os jobs d
 ## Sessions
 
 - [[2026-12-31-issue-81-open-data-base-lean-plan]]
+- [[2026-12-31-issue-81-open-data-base-lean-checks]]
 
 ## Relacionado
 
