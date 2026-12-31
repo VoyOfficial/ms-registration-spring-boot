@@ -3,7 +3,7 @@
 > Formato: `/speckit.lean-plan` (Problem · Flow · Impact · Relations · Surface · Landing · Criteria).
 > Base: issue #87, QA de 31/12/2026 contra produção no Render, `develop` @ `6fcf079`.
 > Branch: `fix/87-pagesize-range-validation`. Slug: `specs/87-pagesize-range-validation/`.
-> Feedforward: Work Item `ISSUE-87` não existe. Sessão anterior desta issue não existe. Parent: nenhum. `.graphify/GRAPH_REPORT.md` ausente.
+> Feedforward: Work Item `ISSUE-87` existe. Sessão anterior: lean-plan desta issue. Parent: nenhum. `.graphify/GRAPH_REPORT.md` ausente.
 > Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`.
 > Irmãs #80–#99 correm em paralelo. #85, #86, #90 e #93 também tocam `GetRecommendedPlacesService`. Esta entrega fica na camada de request.
 
@@ -24,8 +24,8 @@ Verdade desejada: `pageSize` presente e menor que 1, e `range` presente e negati
 1. Cliente chama `GET /api/registration/v1/places/recommendations` com `latitude` e `longitude` obrigatórios e, opcionalmente, `range`, `pageSize`, `nextPageToken`. Com `REQUIRE_API_TOKEN=true`, o filtro de API token segue **401** antes desta regra.
 2. `latitude` ou `longitude` ausente continua **400** (`MissingServletRequestParameterException`). Formato não numérico continua **400** (`NumberFormatException`).
 3. `pageSize` omitido continua `defaultValue = "5"`. `range` omitido continua `null` e o serviço aplica o raio padrão.
-4. Com `@Validated` em `PlaceController`, `pageSize` presente passa por `@Min(1)` e `range` presente passa por `@DecimalMin("0")`. `null` em `range` permanece válido.
-5. Violação vira `ConstraintViolationException`. `ExceptionHandlerAdvice` responde **400** com `DefaultResponse`, mensagem i18n da restrição. O use case **não** é chamado.
+4. Com `@Validated` em `PlaceController`, `pageSize` presente passa por `@Min(value = 1, message = "{error.places.recommendation.page.size.invalid}")` e `range` presente passa por `@DecimalMin(value = "0", message = "{error.places.recommendation.range.invalid}")`. `null` em `range` permanece válido. `InternalizationConfig` já liga o `MessageSource` ao validator.
+5. Violação vira `javax.validation.ConstraintViolationException`. `ExceptionHandlerAdvice` responde **400** com `DefaultResponse`, mensagem i18n já resolvida da restrição. O use case **não** é chamado. Sem `message = "{chave}"` nas anotações, o Bean Validation devolve o texto padrão em inglês e o critério 4 falha.
 6. Valores válidos seguem o fluxo atual: `GetRecommendedPlacesUseCase` → `GetRecommendedPlacesService` → `PlaceRepository` → **200** com `NearbyPlacesResponse`, **404** se a primeira página vier vazia, **400** se `pageSize > maxPageSize` ou `range > limitMaxBoundingBox`.
 
 ## Impact
@@ -60,11 +60,12 @@ Quem mergear depois rebaseia `PlaceController` e `ExceptionHandlerAdvice` se #85
 
 | Peça | Reuso vs criação |
 | --- | --- |
-| `PlaceController.getRecommendedPlaces` | **Editar** — `@Min` / `@DecimalMin` nos params já existentes |
+| `PlaceController.getRecommendedPlaces` | **Editar** — `@Min` / `@DecimalMin` nos params já existentes, cada um com `message = "{chave i18n}"` |
 | `PlaceController` | **Editar** — `@Validated` na classe |
 | `ExceptionHandlerAdvice` | **Editar** — **400** `DefaultResponse` para `ConstraintViolationException` |
 | `messages.properties` | **Editar** — duas chaves novas |
-| Bean Validation (`spring-boot-starter-validation`) | **Reuso** — já no `pom.xml` |
+| Bean Validation (`spring-boot-starter-validation`) | **Reuso** — já no `pom.xml`; Boot 2.7.9 |
+| `InternalizationConfig.validatorFactoryBean` | **Reuso** — `ValidationMessageSource` já aponta para `messages.properties` |
 | `DefaultResponse` | **Reuso** — envelope **400** de recomendações |
 | `PlacePageSizeExceededException` / `PlaceSearchRangeExceededException` | **Reuso** — tetos máximos intactos |
 | `InvalidDiscoverRadiusException` | **Reuso de padrão** — **400** + chave i18n; não copiar a exceção |
@@ -105,8 +106,8 @@ OpenAPI: a descrição do **400** de `GET /v1/places/recommendations` passa a ci
 
 **application**
 
-- `controller/PlaceController.java` — `@Validated`; `@Min(1)` em `pageSize`; `@DecimalMin("0")` em `range`; descrição OpenAPI do 400
-- `advice/ExceptionHandlerAdvice.java` — handler **400** de `ConstraintViolationException`
+- `controller/PlaceController.java` — `@Validated`; `@Min(value = 1, message = "{error.places.recommendation.page.size.invalid}")` em `pageSize`; `@DecimalMin(value = "0", message = "{error.places.recommendation.range.invalid}")` em `range`; descrição OpenAPI do 400
+- `advice/ExceptionHandlerAdvice.java` — handler **400** de `javax.validation.ConstraintViolationException`
 
 **infrastructure**
 
@@ -118,11 +119,11 @@ OpenAPI: a descrição do **400** de `GET /v1/places/recommendations` passa a ci
 
 **testes** (prova HTTP contra Postgres real + Flyway via `NearbyV2PostgresSupport` / `IT_DATASOURCE_*`; H2 e Mockito sozinhos não fecham a issue)
 
-- `RecommendedPlacesQueryValidationHttpPostgresTest` — **criar**. `@SpringBootTest` + MockMvc + `NearbyV2PostgresSupport.recreateAndMigrate()`. Casos: `pageSize=0`, `pageSize=-5`, `range=-1` → **400** e mensagem i18n; `pageSize` omitido, `pageSize=1`, `range=0`, `range` omitido → **200** quando houver seed; use case não precisa ser mockado
+- `RecommendedPlacesQueryValidationHttpPostgresTest` — **criar**. `@SpringBootTest` + `@AutoConfigureMockMvc` + `@DynamicPropertySource` com `NearbyV2PostgresSupport.register(registry)` + `recreateAndMigrate()`. `src/test/resources/application.yaml` aponta para H2 com Flyway desligado; sem `register()`, a prova HTTP cai no H2 e o critério 6 falha. Coordenadas do seed Flyway V21 em Gramado (ex.: `-29.37855`, `-50.8744` ou as do QA `-29.3746`, `-50.8764`). Casos: `pageSize=0`, `pageSize=-5`, `range=-1` → **400**, `DefaultResponse.message` com o texto i18n resolvido e sem lista padrão; `pageSize` omitido, `pageSize=1`, `range=0`, `range` omitido → **200** com o seed V21; `pageSize=51` e `range=100` continuam **400** com as chaves atuais; use case não precisa ser mockado
 - `PlaceControllerTest` — **não editar** (918 linhas; teto 1000)
 - `GetRecommendedPlacesServiceTest` — **não editar** (já 1206 linhas; serviço intocado)
 - `RecommendedPlacesIntegrationTest` — **não** é a prova desta issue (H2)
-- `OpenApiDocsSmokeTest` — **Editar** — 400 cita as chaves novas
+- `OpenApiDocsSmokeTest` — **Editar** — o 400 de recomendações passa a afirmar `error.places.recommendation.page.size.invalid` e `error.places.recommendation.range.invalid`, além das chaves atuais
 - `./mvnw clean verify` verde com `IT_DATASOURCE_*`
 
 **fora do Landing**
@@ -142,10 +143,10 @@ OpenAPI: a descrição do **400** de `GET /v1/places/recommendations` passa a ci
 1. `GET /v1/places/recommendations` com `pageSize=0` ou `pageSize` negativo responde **400** e não devolve a lista padrão.
 2. O mesmo GET com `range` negativo responde **400** e não aplica o raio padrão.
 3. `pageSize` omitido, `pageSize=1`, `range` omitido e `range=0` continuam aceitos. `pageSize` acima do máximo e `range` acima do teto continuam **400** com as chaves atuais.
-4. A recusa de mínimo usa as chaves `error.places.recommendation.page.size.invalid` e `error.places.recommendation.range.invalid`, envelope `DefaultResponse`.
+4. A recusa de mínimo usa as chaves `error.places.recommendation.page.size.invalid` e `error.places.recommendation.range.invalid` via `message = "{chave}"` nas anotações, envelope `DefaultResponse` com o texto resolvido.
 5. `GetRecommendedPlacesService` permanece intocado. #85, #86, #90 e #93 não entram neste diff.
-6. A prova HTTP roda contra Postgres migrado pelo Flyway (`NearbyV2PostgresSupport` / `IT_DATASOURCE_*`). H2, `RecommendedPlacesIntegrationTest` e Mockito sozinhos não fecham o critério.
-7. OpenAPI do 400 de recomendações cita as duas chaves novas. `OpenApiDocsSmokeTest` cobre isso.
+6. A prova HTTP roda contra Postgres migrado pelo Flyway (`NearbyV2PostgresSupport.register` + `recreateAndMigrate` / `IT_DATASOURCE_*`). H2, `RecommendedPlacesIntegrationTest` e Mockito sozinhos não fecham o critério.
+7. OpenAPI do 400 de recomendações cita as duas chaves novas. `OpenApiDocsSmokeTest` afirma essas duas chaves.
 8. Nenhuma migration V1–V46 é editada. Esta issue não adiciona migration.
 9. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas.
 10. `./mvnw clean verify` verde com `IT_DATASOURCE_*`.
@@ -184,7 +185,7 @@ Marlon pediu execução autônoma. Cada item lista opções, a recomendação e 
 - B) Reusar `page.size.exceeded` e `out.of.range`.
 - C) Mensagem padrão do Bean Validation, sem i18n.
 
-**Recomendação: A.** As chaves atuais falam de teto máximo. C viola a regra de i18n. **Adotada: A.**
+**Recomendação: A.** As chaves atuais falam de teto máximo. C viola a regra de i18n. As anotações levam `message = "{chave}"` para o `ValidationMessageSource` resolver o texto. **Adotada: A.**
 
 ### D5 — `range=0`
 
@@ -206,7 +207,7 @@ Marlon pediu execução autônoma. Cada item lista opções, a recomendação e 
 - B) Deixar o 500 padrão do Boot 2.7.
 - C) Handler genérico **400** `StandardError`.
 
-**Recomendação: A.** Sem handler, `@Validated` em `@RequestParam` no Boot 2.7 tende a 500. O envelope precisa continuar `DefaultResponse`. **Adotada: A.**
+**Recomendação: A.** Sem handler, `@Validated` em `@RequestParam` no Boot 2.7.9 tende a 500. O envelope precisa continuar `DefaultResponse`. O tipo é `javax.validation.ConstraintViolationException`. **Adotada: A.**
 
 ### D8 — Prova de regressão do serviço
 
@@ -224,4 +225,4 @@ Marlon pediu execução autônoma. Cada item lista opções, a recomendação e 
 
 ## Próximo passo
 
-Implementação numa sessão nova: ler este plano e `checks.md`, aplicar o Landing, provar C1–C10. Sem `/speckit.lean-checks` nesta conversa de plano, salvo os checks já pedidos para `/speckit.verify`.
+Implementação numa sessão nova: ler este plano e `checks.md`, aplicar o Landing, provar C1–C10. Depois, `/speckit.verify` numa sessão que não implementou este código.
