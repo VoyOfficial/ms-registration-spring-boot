@@ -19,7 +19,7 @@ Cada lugar físico aparece uma vez nas listas públicas. Nomes em idiomas difere
 - [[2026-12-31-issue-95-lean-plan]]
 - [[2026-12-31-issue-95-lean-checks]]
 - [[2026-12-31-issue-95-implement]]
-- [[2026-12-31-issue-95-lean-checks]]
+- [[2026-12-31-issue-95-review-fixes]]
 
 ## Relacionado
 

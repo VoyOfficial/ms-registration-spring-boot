@@ -21,8 +21,23 @@ Rodar `/speckit.tasks` e `/speckit.implement` em `fix/95-duplicate-places` a par
 - [x] Matcher publicado inclusive `GOOGLE`; upsert preserva nome; busca oculta absorvido
 - [x] Cura assíncrona após ready, só pares da regra de endereço
 - [x] `DuplicatePlacesDedupIT` no Postgres Flyway
-- [x] `./mvnw clean verify` verde: Surefire 597/0/0/0, Failsafe 68/0/0/2
+- [x] Commit `b864596` — `./mvnw clean verify` verde: Surefire 597/0/0/0, Failsafe 68/0/0/2
+
+## Arquivos
+
+| Arquivo | Mudanca |
+| --- | --- |
+| `specs/95-duplicate-places/tasks.md` | Tasks da implementação |
+| `src/main/java/br/voy/domain/service/PlaceAddressNormalizer.java` | Normalização de endereço |
+| `src/main/java/br/voy/domain/service/AddressDedupRule.java` | Regra de endereço + tipos |
+| `src/main/java/br/voy/domain/service/PublishedPlaceAddressMatcher.java` | Matcher publicado, inclusive GOOGLE |
+| `src/main/java/br/voy/domain/service/EntityResolutionService.java` | Score efetivo, resolveIncoming, heal |
+| `src/main/java/br/voy/domain/service/PlacePersistService.java` | findExisting por endereço |
+| `src/main/java/br/voy/domain/service/CurationService.java` | Casamento por endereço |
+| `src/main/java/br/voy/infrastructure/config/DedupHealOnStartup.java` | Cura após ready |
+| `src/main/java/br/voy/infrastructure/repository/jpa/PlaceJpaRepository.java` | Busca sem absorvido |
+| `src/test/java/br/voy/application/controller/DuplicatePlacesDedupIT.java` | IT Postgres |
 
 ## Próximo passo
 
-`/speckit.verify` numa sessão que não implementou este código. Sem pull request.
+Revisão independente de `b864596`. Sem pull request.
