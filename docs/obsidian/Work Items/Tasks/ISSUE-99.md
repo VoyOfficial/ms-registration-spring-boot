@@ -17,6 +17,7 @@ Alinhar o contrato do login à decisão da #72: o JWT de 1 hora sai no corpo `{ 
 ## Sessions
 
 - [[2026-12-31-issue-99-login-token-contract-lean-plan]]
+- [[2026-12-31-issue-99-login-token-contract-lean-checks]]
 
 ## Relacionado
 
