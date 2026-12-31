@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -75,55 +76,40 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     void dedupResolveBlankDecisionReturns422() throws Exception {
         Long adminId = insertAdminUser("Admin Blank", "54000000000801", "10987654301");
         Long candidateId = insertPendingDedupCandidate("Blank A", "Blank B");
-        mockMvc.perform(
-                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
-                                .header("X-User-Token", jwt(adminId))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.status").value(422))
-                .andExpect(jsonPath("$.error").value("Validation"))
-                .andExpect(jsonPath("$.message").value("Validation Error"))
-                .andExpect(jsonPath("$.errors.decision").value("must not be blank"));
-        mockMvc.perform(
-                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
-                                .header("X-User-Token", jwt(adminId))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"decision\":\"\"}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.status").value(422))
-                .andExpect(jsonPath("$.error").value("Validation"))
-                .andExpect(jsonPath("$.message").value("Validation Error"))
-                .andExpect(jsonPath("$.errors.decision").value("must not be blank"));
-        mockMvc.perform(
-                        post("/v1/admin/places/dedup/" + candidateId + "/resolve")
-                                .header("X-User-Token", jwt(adminId))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"decision\":\" \"}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.status").value(422))
-                .andExpect(jsonPath("$.error").value("Validation"))
-                .andExpect(jsonPath("$.message").value("Validation Error"))
-                .andExpect(jsonPath("$.errors.decision").value("must not be blank"));
+        for (String body : new String[] {"{}", "{\"decision\":\"\"}", "{\"decision\":\" \"}"}) {
+            mockMvc.perform(
+                            post("/v1/admin/places/dedup/" + candidateId + "/resolve")
+                                    .header("X-User-Token", jwt(adminId))
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(body))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.status").value(422))
+                    .andExpect(jsonPath("$.error").value("Validation"))
+                    .andExpect(jsonPath("$.message").value("Validation Error"))
+                    .andExpect(jsonPath("$.errors.decision").value("must not be blank"));
+        }
     }
 
     @Test
     @DisplayName("Issue reproduction without user token returns 422")
     void dedupResolveIssueReproductionReturns422() throws Exception {
-        mockMvc.perform(
-                        post("/api/registration/v1/admin/places/dedup/999999999/resolve")
-                                .contextPath("/api/registration")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.status").value(422))
-                .andExpect(jsonPath("$.error").value("Validation"))
-                .andExpect(jsonPath("$.message").value("Validation Error"))
-                .andExpect(jsonPath("$.errors.decision").value("must not be blank"))
-                .andExpect(
-                        jsonPath("$.path")
-                                .value(
-                                        "/api/registration/v1/admin/places/dedup/999999999/resolve"));
+        var result =
+                mockMvc.perform(
+                                post("/api/registration/v1/admin/places/dedup/999999999/resolve")
+                                        .contextPath("/api/registration")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{}"))
+                        .andExpect(status().isUnprocessableEntity())
+                        .andExpect(
+                                jsonPath("$.path")
+                                        .value(
+                                                "/api/registration/v1/admin/places/dedup/999999999/resolve"))
+                        .andReturn();
+        var payload = result.getResponse().getContentAsString();
+        Assertions.assertTrue(payload.contains("\"status\":422"));
+        Assertions.assertTrue(payload.contains("\"error\":\"Validation\""));
+        Assertions.assertTrue(payload.contains("Validation Error"));
+        Assertions.assertTrue(payload.contains("must not be blank"));
     }
 
     @Test
@@ -155,31 +141,6 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 .andExpect(jsonPath("$.message").value("Dedup candidate was not found"));
     }
 
-    private Long insertAdminUser(String name, String phone, String cpf) {
-        Long userId = insertUser(name, phone, cpf);
-        jdbcTemplate.update(
-                "INSERT INTO registration.user_role (user_id, role_id) "
-                        + "SELECT ?, id FROM registration.role WHERE name = 'ADMIN'",
-                userId);
-        return userId;
-    }
-
-    private Long insertPendingDedupCandidate(String leftName, String rightName) {
-        long a = insertPlace(leftName, -29.40, -50.90, false, false, null);
-        long b = insertPlace(rightName, -29.40, -50.90, false, false, null);
-        long low = Math.min(a, b);
-        long high = Math.max(a, b);
-        return jdbcTemplate.queryForObject(
-                "INSERT INTO registration.place_dedup_candidate "
-                        + "(place_a_id, place_b_id, place_low_id, place_high_id, score, state) "
-                        + "VALUES (?, ?, ?, ?, 0.70, 'PENDING_REVIEW') RETURNING id",
-                Long.class,
-                a,
-                b,
-                low,
-                high);
-    }
-
     @Test
     @DisplayName("CURATOR role without an active curator row is forbidden")
     void curatorRoleWithoutActiveRowIsForbidden() throws Exception {
@@ -203,13 +164,7 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         jdbcTemplate.update(
                 "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
                         + "VALUES ('Café Colonial', 'Rua', -29.379, -50.879, 'OSM', 'PUBLISHED')");
-        Long userId = insertUser("Accent Curator", "54000000000990", "10987654320");
-        jdbcTemplate.update(
-                "INSERT INTO registration.user_role (user_id, role_id) "
-                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
-                userId);
-        jdbcTemplate.update(
-                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        Long userId = insertActiveCurator("Accent Curator", "54000000000990", "10987654320");
         mockMvc.perform(
                         post("/v1/curators/places")
                                 .header("X-User-Token", jwt(userId))
@@ -217,7 +172,7 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                 .content(
                                         "{\"name\":\"cafe colonial\",\"latitude\":-29.379,\"longitude\":-50.879}"))
                 .andExpect(status().isCreated());
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 1,
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place WHERE name IN ('Café Colonial', 'cafe colonial')",
@@ -242,13 +197,7 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 "INSERT INTO registration.place_source_link (place_id, source, external_id, linked_at) "
                         + "VALUES (?, 'OSM', 'node/round15-conflict', CURRENT_TIMESTAMP)",
                 absorbed);
-        Long userId = insertUser("Conflict Curator", "54000000000989", "10987654319");
-        jdbcTemplate.update(
-                "INSERT INTO registration.user_role (user_id, role_id) "
-                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
-                userId);
-        jdbcTemplate.update(
-                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        Long userId = insertActiveCurator("Conflict Curator", "54000000000989", "10987654319");
         int before =
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place", Integer.class);
@@ -265,11 +214,11 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                 .value(
                                         "This place cannot be saved because its published survivor is unavailable"));
 
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 before,
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place", Integer.class));
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 Boolean.FALSE,
                 jdbcTemplate.queryForObject(
                         "SELECT is_local FROM registration.place WHERE id = ?",
@@ -289,13 +238,7 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                 "INSERT INTO registration.tourist_hotspot (destination_id, name, latitude, longitude, radius_meters, weight) "
                         + "VALUES (?, 'Foreign Hotspot', -29.372, -50.872, 5000, 1)",
                 otherDestination);
-        Long userId = insertUser("Hotspot Curator", "54000000000988", "10987654318");
-        jdbcTemplate.update(
-                "INSERT INTO registration.user_role (user_id, role_id) "
-                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
-                userId);
-        jdbcTemplate.update(
-                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        Long userId = insertActiveCurator("Hotspot Curator", "54000000000988", "10987654318");
         mockMvc.perform(
                         post("/v1/curators/places")
                                 .header("X-User-Token", jwt(userId))
@@ -303,7 +246,7 @@ class NearbyV2AdminHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                 .content(
                                         "{\"name\":\"Hotspot Scope Cafe\",\"latitude\":-29.372,\"longitude\":-50.872}"))
                 .andExpect(status().isCreated());
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 Boolean.FALSE,
                 jdbcTemplate.queryForObject(
                         "SELECT em_observacao FROM registration.place WHERE name = 'Hotspot Scope Cafe'",

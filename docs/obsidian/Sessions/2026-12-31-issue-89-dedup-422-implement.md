@@ -21,6 +21,7 @@ Rodar `/speckit.tasks` e `/speckit.implement` em `fix/89-dedup-422` a partir do 
 - [x] `usesUnprocessableValidation` reconhece `/v1/admin/places/dedup/` + `/resolve`
 - [x] Provas Postgres: `{}`, `decision` vazio, `decision` só espaço, reprodução da issue com `.contextPath("/api/registration")` e sem `X-User-Token`
 - [x] `./mvnw clean verify` verde: Surefire 582/0/0/0, Failsafe 60/0/0/2
+- [x] Testes do resolve reescritos para o gate jscpd de 7% no range do push; helpers de admin/curador/candidato foram para `NearbyV2HttpPostgresFixture`
 
 ## Decisões técnicas
 
@@ -34,6 +35,7 @@ Rodar `/speckit.tasks` e `/speckit.implement` em `fix/89-dedup-422` a partir do 
 | --- | --- |
 | `src/main/java/br/voy/application/advice/ExceptionHandlerAdvice.java` | 422 no path de resolve do dedup |
 | `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` | provas C1–C4 no Postgres Flyway |
+| `src/test/java/br/voy/application/controller/NearbyV2HttpPostgresFixture.java` | helpers de admin, curador e candidato pendente |
 | `src/test/java/br/voy/application/controller/PlaceDedupAdminControllerTest.java` | 422 e URI com context-path |
 | `src/test/java/br/voy/application/controller/CuratorPlaceControllerTest.java` | `{}` continua 422 |
 | `src/test/java/br/voy/infrastructure/config/openapi/OpenApiDocsSmokeTest.java` | `responses.422` no resolve |

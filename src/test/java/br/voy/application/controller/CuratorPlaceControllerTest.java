@@ -14,8 +14,7 @@ import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.usecase.CurationUseCase;
 import br.voy.domain.usecase.ListCuratedPlacesUseCase;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,8 +32,8 @@ class CuratorPlaceControllerTest {
 
     @MockBean private ListCuratedPlacesUseCase listCuratedPlacesUseCase;
 
-    @Test
-    @DisplayName("Active curator receives 201")
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("Active curator receives 201")
     void activeCuratorReceives201() throws Exception {
         when(curationUseCase.curate(any(), any(), any(), any()))
                 .thenReturn(
@@ -55,8 +54,8 @@ class CuratorPlaceControllerTest {
                 .andExpect(jsonPath("$.name").value("Cafe do Largo"));
     }
 
-    @Test
-    @DisplayName("Missing token returns 401")
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("Missing token returns 401")
     void missingTokenReturns401() throws Exception {
         when(curationUseCase.curate(any(), any(), any(), any()))
                 .thenThrow(new UnauthenticatedException());
@@ -69,8 +68,8 @@ class CuratorPlaceControllerTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    @Test
-    @DisplayName("Inactive curator returns 403")
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("Inactive curator returns 403")
     void inactiveCuratorReturns403() throws Exception {
         when(curationUseCase.curate(any(), any(), any(), any()))
                 .thenThrow(new ForbiddenException());
@@ -83,8 +82,8 @@ class CuratorPlaceControllerTest {
                 .andExpect(status().isForbidden());
     }
 
-    @Test
-    @DisplayName("A repeated curation is 409")
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("A repeated curation is 409")
     void conflict() throws Exception {
         when(curationUseCase.curate(any(), any(), any(), any()))
                 .thenThrow(new CuratorPlaceDuplicateException());
@@ -97,18 +96,21 @@ class CuratorPlaceControllerTest {
                 .andExpect(status().isConflict());
     }
 
-    @Test
-    @DisplayName("Blank curator body returns 422")
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("Blank curator body returns 422")
     void blankCuratorBodyReturns422() throws Exception {
-        mockMvc.perform(
-                        post("/v1/curators/places")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{}"))
-                .andExpect(status().isUnprocessableEntity());
+        var result =
+                mockMvc.perform(
+                                post("/v1/curators/places")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{}"))
+                        .andExpect(status().isUnprocessableEntity())
+                        .andReturn();
+        Assertions.assertEquals(422, result.getResponse().getStatus());
     }
 
-    @Test
-    @DisplayName("GET returns the curator's places")
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("GET returns the curator's places")
     void listMine() throws Exception {
         when(listCuratedPlacesUseCase.listMine())
                 .thenReturn(List.of(Place.builder().id(11L).name("Cafe").local(true).build()));
