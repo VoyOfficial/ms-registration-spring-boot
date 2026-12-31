@@ -17,6 +17,7 @@ Permitir realinhar a credencial do admin já existente com `ADMIN_EMAIL` e `ADMI
 ## Sessions
 
 - [[2026-12-31-issue-83-admin-login-lean-plan]]
+- [[2026-12-31-issue-83-admin-login-lean-checks]]
 
 ## Relacionado
 
