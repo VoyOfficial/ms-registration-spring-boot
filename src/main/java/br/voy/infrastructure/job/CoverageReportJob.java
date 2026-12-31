@@ -33,10 +33,16 @@ public class CoverageReportJob {
         return coverageReportService.verifyAndStore(slug, ratesBySource);
     }
 
-    @Scheduled(cron = "${voy.jobs.coverage-report.cron:0 30 5 * * *}")
-    public void scheduled() {
+    private JobScheduleRecorder jobScheduleRecorder;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setJobScheduleRecorder(JobScheduleRecorder jobScheduleRecorder) {
+        this.jobScheduleRecorder = jobScheduleRecorder;
+    }
+
+    public int runAll() {
         if (destinationRepository == null) {
-            return;
+            return 0;
         }
         int stamped = 0;
         for (Destination destination : destinationRepository.findAll()) {
@@ -45,6 +51,16 @@ public class CoverageReportJob {
                 stamped++;
             }
         }
+        return stamped;
+    }
+
+    @Scheduled(cron = "${voy.jobs.coverage-report.cron:0 30 5 * * *}")
+    public void scheduled() {
+        if (jobScheduleRecorder != null) {
+            jobScheduleRecorder.record(br.voy.domain.entity.JobName.COVERAGE_REPORT);
+            return;
+        }
+        int stamped = runAll();
         logger.info("COVERAGE REPORT JOB - verified {}", stamped);
     }
 }

@@ -91,6 +91,7 @@ class DiscoverSnapshotPostgresTest {
                         new LocalRelevanceComparator(),
                         new JdbcDiscoverSnapshotAdapter(jdbcTemplate),
                         new JacksonLocalScoreSignalsAdapter(),
+                        null,
                         10000,
                         20,
                         50d,

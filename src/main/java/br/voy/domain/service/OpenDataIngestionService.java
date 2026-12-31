@@ -32,6 +32,11 @@ public class OpenDataIngestionService {
     private final TransactionTemplate transactionTemplate;
     private final GeoJsonPolygonPort geoJsonPolygonPort;
     private final OwnBasePlaceMatcher ownBasePlaceMatcher;
+    private String lastError;
+
+    public String lastError() {
+        return lastError;
+    }
 
     public OpenDataIngestionService(
             PlaceRepository placeRepository, PlaceSourceLinkRepository linkRepository) {
@@ -100,11 +105,18 @@ public class OpenDataIngestionService {
             if (wanted != null && source.source() != wanted) {
                 continue;
             }
+            if (source.readsPerDestination()) {
+                continue;
+            }
             extracts.put(source.source(), source.readAll());
         }
         int created = 0;
         for (Destination destination : destinationRepository.findAll()) {
-            created += ingestDestination(destination, extracts);
+            try {
+                created += ingestDestination(destination, extracts);
+            } catch (RuntimeException ex) {
+                lastError = ex.getMessage();
+            }
         }
         return created;
     }
@@ -143,6 +155,10 @@ public class OpenDataIngestionService {
         double buffer = destination.getBufferKm() == null ? 3d : destination.getBufferKm();
         int created = 0;
         for (OpenDataSourcePort source : sources) {
+            if (source.readsPerDestination()) {
+                created += ingest(source.readWithin(polygon, buffer), polygon, buffer);
+                continue;
+            }
             List<OpenPlaceRecord> records = extracts.getOrDefault(source.source(), List.of());
             created += ingest(filterWithin(records, polygon, buffer), polygon, buffer);
         }

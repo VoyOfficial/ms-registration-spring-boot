@@ -12,9 +12,15 @@ public class OpenDataSyncJob {
 
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
     private final OpenDataIngestionService openDataIngestionService;
+    private JobScheduleRecorder jobScheduleRecorder;
 
     public OpenDataSyncJob(OpenDataIngestionService openDataIngestionService) {
         this.openDataIngestionService = openDataIngestionService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setJobScheduleRecorder(JobScheduleRecorder jobScheduleRecorder) {
+        this.jobScheduleRecorder = jobScheduleRecorder;
     }
 
     public int run(String destinationSlug) {
@@ -22,9 +28,17 @@ public class OpenDataSyncJob {
         return created + openDataIngestionService.syncSource(destinationSlug, PlaceSource.FSQ_OS);
     }
 
+    public int runAll() {
+        return openDataIngestionService.syncAll();
+    }
+
     @Scheduled(cron = "${voy.jobs.open-data-sync.cron:0 0 3 * * *}")
     public void scheduled() {
-        int created = openDataIngestionService.syncAll();
+        if (jobScheduleRecorder != null) {
+            jobScheduleRecorder.record(br.voy.domain.entity.JobName.OPEN_DATA_SYNC);
+            return;
+        }
+        int created = runAll();
         logger.info("OPEN DATA SYNC JOB - created {}", created);
     }
 }

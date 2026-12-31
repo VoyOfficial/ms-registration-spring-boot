@@ -75,7 +75,26 @@ public class RelationalDestinationRepository implements DestinationRepository {
                         .coverageVerifiedAt(destination.getCoverageVerifiedAt())
                         .coverageRates(destination.getCoverageRates())
                         .build();
+        Destination saved = toDomain(destinationJpaRepository.save(model));
+        persistQuota(saved.getId(), destination);
         return toDomain(destinationJpaRepository.save(model));
+    }
+
+    private void persistQuota(Long destinationId, Destination destination) {
+        if (destinationId == null || destination.getDailyGoogleCalls() == null) {
+            return;
+        }
+        DestinationQuotaModel quota =
+                destinationQuotaJpaRepository
+                        .findByDestinationId(destinationId)
+                        .orElseGet(DestinationQuotaModel::new);
+        quota.setDestinationId(destinationId);
+        quota.setDailyGoogleCalls(destination.getDailyGoogleCalls());
+        quota.setPeakMultiplier(
+                destination.getPeakMultiplier() == null
+                        ? new java.math.BigDecimal("2.5")
+                        : destination.getPeakMultiplier());
+        destinationQuotaJpaRepository.save(quota);
     }
 
     private Destination toDomain(DestinationModel model) {

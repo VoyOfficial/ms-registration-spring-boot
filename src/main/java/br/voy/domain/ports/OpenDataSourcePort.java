@@ -12,6 +12,10 @@ public interface OpenDataSourcePort {
 
     List<OpenPlaceRecord> readAll();
 
+    default boolean readsPerDestination() {
+        return false;
+    }
+
     default List<OpenPlaceRecord> readWithin(GeoPolygon polygon, double bufferKm) {
         List<OpenPlaceRecord> inside = new ArrayList<>();
         for (OpenPlaceRecord record : readAll()) {

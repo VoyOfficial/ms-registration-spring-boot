@@ -39,6 +39,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     private final LocalRelevanceComparator localRelevanceComparator;
     private final DiscoverSnapshotPort snapshotPort;
     private final LocalScoreSignalsPort localScoreSignalsPort;
+    private final DestinationProvisionService destinationProvisionService;
     private final int defaultRadiusMeters;
     private final int pageSize;
     private final double maxRadiusKm;
@@ -56,6 +57,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             LocalRelevanceComparator localRelevanceComparator,
             DiscoverSnapshotPort snapshotPort,
             LocalScoreSignalsPort localScoreSignalsPort,
+            DestinationProvisionService destinationProvisionService,
             @Value("${voy.places.v2.default-radius-meters:10000}") int defaultRadiusMeters,
             @Value("${voy.services.places.nearbyPageSize:20}") int pageSize,
             @Value("${voy.services.places.limitMaxBoundingBox:50}") double maxRadiusKm,
@@ -70,6 +72,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         this.localRelevanceComparator = localRelevanceComparator;
         this.snapshotPort = snapshotPort;
         this.localScoreSignalsPort = localScoreSignalsPort;
+        this.destinationProvisionService = destinationProvisionService;
         this.defaultRadiusMeters = defaultRadiusMeters;
         this.pageSize = pageSize;
         this.maxRadiusKm = maxRadiusKm;
@@ -87,6 +90,10 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         }
         if (radius > maxRadiusKm * 1000d) {
             throw new PlaceSearchRangeExceededException(maxRadiusKm);
+        }
+        if (destinationProvisionService != null) {
+            destinationProvisionService.ensure(
+                    coordinates.getLatitude(), coordinates.getLongitude());
         }
         NearbyPaginationToken.QueryBinding binding =
                 NearbyPaginationToken.bindingOf(

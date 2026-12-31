@@ -15,6 +15,9 @@ import br.voy.domain.exception.InvalidCredentialsException;
 import br.voy.domain.exception.InvalidDiscoverPaginationTokenException;
 import br.voy.domain.exception.InvalidDiscoverRadiusException;
 import br.voy.domain.exception.InvalidUserException;
+import br.voy.domain.exception.JobAlreadyRunningException;
+import br.voy.domain.exception.JobRunMissingException;
+import br.voy.domain.exception.JobUnknownException;
 import br.voy.domain.exception.PlaceAlreadyExistsException;
 import br.voy.domain.exception.PlaceMissingException;
 import br.voy.domain.exception.PlacePageSizeExceededException;
@@ -760,5 +763,23 @@ public class ExceptionHandlerAdvice {
             DedupDecisionInvalidException exception, HttpServletRequest request) {
         return keyedAuthError(
                 request, HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable", exception.getMessage());
+    }
+
+    @ExceptionHandler(JobUnknownException.class)
+    public ResponseEntity<StandardError> unknownJob(
+            JobUnknownException exception, HttpServletRequest request) {
+        return keyedAuthError(request, HttpStatus.NOT_FOUND, "Not Found", exception.getMessage());
+    }
+
+    @ExceptionHandler(JobRunMissingException.class)
+    public ResponseEntity<StandardError> missingJobRun(
+            JobRunMissingException exception, HttpServletRequest request) {
+        return keyedAuthError(request, HttpStatus.NOT_FOUND, "Not Found", exception.getMessage());
+    }
+
+    @ExceptionHandler(JobAlreadyRunningException.class)
+    public ResponseEntity<StandardError> jobAlreadyRunning(
+            JobAlreadyRunningException exception, HttpServletRequest request) {
+        return keyedAuthError(request, HttpStatus.CONFLICT, "Conflict", exception.getMessage());
     }
 }

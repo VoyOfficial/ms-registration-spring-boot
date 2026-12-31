@@ -130,6 +130,12 @@ voy:
         min-score: 0.8
         minimum-sponsored: 5
   opendata:
+    live-enabled: ${VOY_OPENDATA_LIVE_ENABLED:true}
+    max-bytes: ${VOY_OPENDATA_MAX_BYTES:33554432}
+    user-agent: ${VOY_OPENDATA_USER_AGENT:voy-ms-registration}
+    overpass-url: ${VOY_OPENDATA_OVERPASS_URL:https://overpass-api.de/api/interpreter}
+    overpass-timeout-ms: ${VOY_OPENDATA_OVERPASS_TIMEOUT_MS:25000}
+    boundary-timeout-ms: ${VOY_OPENDATA_BOUNDARY_TIMEOUT_MS:8000}
     allowed-hosts: ${VOY_OPENDATA_ALLOWED_HOSTS:}
     osm:
       uri: ${VOY_OPENDATA_OSM_URI:}
@@ -166,6 +172,10 @@ voy:
       lockout: ${VOY_SIGNUP_RATE_LIMIT_LOCKOUT:15m}
   jobs:
     enabled: ${VOY_JOBS_ENABLED:false}
+    catch-up-enabled: ${VOY_JOBS_CATCH_UP_ENABLED:true}
+    catch-up-max-age: ${VOY_JOBS_CATCH_UP_MAX_AGE:20h}
+    lock-ttl: ${VOY_JOBS_LOCK_TTL:45m}
+    catch-up-provision-limit: ${VOY_JOBS_CATCH_UP_PROVISION_LIMIT:20}
     open-data-sync:
       cron: ${VOY_JOBS_OPEN_DATA_SYNC_CRON:0 0 3 * * *}
     cadastur-sync:

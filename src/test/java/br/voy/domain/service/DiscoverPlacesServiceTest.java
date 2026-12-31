@@ -49,6 +49,7 @@ class DiscoverPlacesServiceTest {
                         new LocalRelevanceComparator(),
                         new br.voy.testsupport.DiscoverSnapshotStore(),
                         new br.voy.testsupport.MapLocalScoreSignals(),
+                        null,
                         10000,
                         20,
                         50d,

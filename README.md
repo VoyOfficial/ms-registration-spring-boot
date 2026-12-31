@@ -105,6 +105,16 @@ docker-compose up -d
 | ADMIN_EMAIL          | Email do admin criado no bootstrap da subida. Sem esta variável e `ADMIN_INITIAL_PASSWORD`, o bootstrap não cria admin. |
 | ADMIN_INITIAL_PASSWORD | Senha inicial do admin do bootstrap. Gravada só como hash bcrypt. Sem ela e `ADMIN_EMAIL`, nada é criado. Precisa atender à política de senha forte; se falhar, o admin não é criado e um aviso é registrado sem o valor. |
 | VOY_JOBS_ENABLED     | Liga o agendamento Spring `@Scheduled` dos 8 jobs em lote. Default `false`. Ligar só em produção.        |
+| VOY_JOBS_CATCH_UP_ENABLED | Liga o catch-up do pipeline depois que o serviço acorda. Default `true`. |
+| VOY_JOBS_CATCH_UP_MAX_AGE | Idade máxima do último pipeline `SUCCEEDED` antes de um novo catch-up. Default `20h`. |
+| VOY_JOBS_LOCK_TTL | Tempo de vida do lock de jobs. Default `45m`. Lock expirado solta corrida `RUNNING` órfã. |
+| VOY_OPENDATA_LIVE_ENABLED | Liga OSM Overpass quando `VOY_OPENDATA_OSM_URI` está vazio. Default `true`. |
+| VOY_OPENDATA_MAX_BYTES | Teto de bytes por download de dados abertos. Default `33554432`. |
+| VOY_OPENDATA_OVERPASS_URL | URL do Overpass. Default `https://overpass-api.de/api/interpreter`. |
+| VOY_OPENDATA_ALLOWED_HOSTS | Hosts permitidos para URI HTTPS de arquivo. O host do Overpass entra sozinho no modo live. |
+| VOY_OPENDATA_OSM_URI | Extrato OSM. Vazio + live usa Overpass no bbox de cada destino. |
+| VOY_OPENDATA_FSQ_OS_URI | Extrato FSQ OS com latitude/longitude. Vazio não baixa o Parquet nacional. |
+| VOY_OPENDATA_CADASTUR_URI | Extrato Cadastur com latitude/longitude. O dump oficial do Ministério não traz coordenada e não é baixado. |
 | VOY_JOBS_OPEN_DATA_SYNC_CRON | Cron do `OpenDataSyncJob`. Default `0 0 3 * * *`.                                          |
 | VOY_JOBS_CADASTUR_SYNC_CRON | Cron do `CadasturSyncJob`. Default `0 30 3 * * *`.                                           |
 | VOY_JOBS_ENTITY_RESOLUTION_CRON | Cron do `EntityResolutionJob`. Default `0 0 4 * * *`.                                     |
@@ -131,6 +141,10 @@ O IP do cliente vem de `CF-Connecting-IP` quando o valor é um literal IPv4 ou I
 - pelo menos 1 caractere especial
 
 A API responde 422 e informa qual regra falhou. O login não reaplica a regra, para contas já existentes.
+
+## Jobs e dados abertos
+
+`POST /v1/admin/jobs/{jobName}/run` dispara um job ou `pipeline` e responde 202. `GET /v1/admin/jobs` lista a última corrida. Os dois exigem admin em `X-User-Token`. Cadastur e FSQ OS só entram na base com URI de extrato com coordenada.
 
 ## 📝Fazendo requisições - Insomnia
 
