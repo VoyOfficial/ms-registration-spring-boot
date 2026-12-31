@@ -21,7 +21,7 @@ Verdade desejada: `GET /v1/places/{placeId}` busca primeiro na base local, por i
 2. `PlaceController.getPlaceDetails` repassa o path ao `GetPlaceDetailsUseCase`. Sem regra de negócio no controller.
 3. `GetPlaceDetailsService` normaliza o path (trim). Path vazio → `PlaceMissingException` (**404**, chave `place.missing`).
 4. Resolução local, nesta ordem:
-   - Path só com dígitos: `PlaceRepository.findPlaceById`. Id interno ganha. Não consulta `google_place_id`, vínculo nem o Google com um número. Id interno inexistente → passo 9.
+   - Path só com dígitos ASCII `'0'`–`'9'`: `PlaceRepository.findPlaceById`. Id interno ganha. Não consulta `google_place_id`, vínculo nem o Google com um número. Id interno inexistente → passo 9. Dígitos Unicode que não são ASCII não contam como id interno.
    - Path não numérico: `findPlaceByGooglePlaceId`.
    - Senão: `PlaceSourceLinkRepository.findBySourceAndExternalId(GOOGLE, placeId)` e `findPlaceById` do `place_id` do vínculo. Cobre linha cujo `google_place_id` da coluna está vazio e o id Google vive só em `place_source_link`.
 5. Linha encontrada: `OwnBasePlaceMatcher.canonicalPublished` segue `merged_into_id` até o sobrevivente publicado. Ciclo, sobrevivente ausente ou `PENDING_REVIEW` → **404** `place.missing`, **sem** cair no Google. Linha publicada segue, inclusive fechada ou sem coordenada válida (`HardExclusionPolicy.hasValidCoordinates` falso, inclusive `(0,0)`): o detalhe de um id conhecido abre; as listas continuam aplicando `HardExclusionPolicy`.

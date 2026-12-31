@@ -10,7 +10,7 @@ Issue 84: `GET /v1/places/{placeId}` always called Google Places. Recommended Gr
 
 ## Solution
 
-`GetPlaceDetailsService` looks up a digit-only path as the internal id, otherwise `google_place_id`, otherwise the `GOOGLE` source link. A published local row, including a closed place or coordinates `(0,0)`, is mapped with `PlaceDetails.fromLocal` and stored gallery photos. Google is called only when a non-numeric path misses the database. Not found, zero results, and invalid request from that fallback become `PlaceMissingException`. The fallback does not persist.
+`GetPlaceDetailsService` looks up an ASCII digit-only path as the internal id, otherwise `google_place_id`, otherwise the `GOOGLE` source link. A published local row, including a closed place or coordinates `(0,0)`, is mapped with `PlaceDetails.fromLocal` and stored gallery photos. Google is called only when a non-numeric path misses the database. Not found, zero results, and invalid request from that fallback become `PlaceMissingException`. The fallback does not persist.
 
 Example: `GET /v1/places/ChIJSpaceAdvCanelaTest01` returns 200 from `registration.place` even when `GooglePlacesPort.getPlaceDetails` would throw not found.
 

@@ -54,6 +54,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
 @SpringBootTest
@@ -135,30 +136,11 @@ class PlaceControllerTest {
     void dontToGetNearbyPlacesWhenZeroResultsErrorOccurs() throws Exception {
 
         // scenario
-        var latitude = -29.366054;
-        var longitude = -50.877113;
-        var radius = 5000;
-        var placeType = "shopping_mall";
-        var nextPageToken = "AZose0kJX6a...";
-
         ZeroResultsException googleException = new ZeroResultsException("");
         NearbyPlacesZeroResultsApiClientException expectedException =
                 new NearbyPlacesZeroResultsApiClientException(googleException);
 
-        doThrow(expectedException)
-                .when(getNearbyPlacesService)
-                .getNearbyPlaces(any(), any(), any(), any());
-
-        // action - validation
-        mockMvc.perform(
-                        get(URL).contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("radius", String.valueOf(radius))
-                                .param("placeType", placeType)
-                                .param("nextPageToken", nextPageToken))
-                .andExpect(status().isNoContent());
+        expectNearbyError(expectedException, status().isNoContent());
     }
 
     @Test
@@ -166,30 +148,11 @@ class PlaceControllerTest {
     void dontToGetNearbyPlacesWhenRequestDeniedErrorOccurs() throws Exception {
 
         // scenario
-        var latitude = -29.366054;
-        var longitude = -50.877113;
-        var radius = 5000;
-        var placeType = "shopping_mall";
-        var nextPageToken = "AZose0kJX6a...";
-
         RequestDeniedException googleException = new RequestDeniedException("");
         RequestDeniedApiClientException expectedException =
                 new RequestDeniedApiClientException(googleException);
 
-        doThrow(expectedException)
-                .when(getNearbyPlacesService)
-                .getNearbyPlaces(any(), any(), any(), any());
-
-        // action - validation
-        mockMvc.perform(
-                        get(URL).contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("radius", String.valueOf(radius))
-                                .param("placeType", placeType)
-                                .param("nextPageToken", nextPageToken))
-                .andExpect(status().isForbidden());
+        expectNearbyError(expectedException, status().isForbidden());
     }
 
     @Test
@@ -197,30 +160,11 @@ class PlaceControllerTest {
     void dontToGetNearbyPlacesWhenInvalidRequestErrorOccurs() throws Exception {
 
         // scenario
-        var latitude = -29.366054;
-        var longitude = -50.877113;
-        var radius = 5000;
-        var placeType = "shopping_mall";
-        var nextPageToken = "AZose0kJX6a...";
-
         InvalidRequestException googleException = new InvalidRequestException("");
         NearbyPlaceInvalidRequestApiClientException expectedException =
                 new NearbyPlaceInvalidRequestApiClientException(googleException);
 
-        doThrow(expectedException)
-                .when(getNearbyPlacesService)
-                .getNearbyPlaces(any(), any(), any(), any());
-
-        // action - validation
-        mockMvc.perform(
-                        get(URL).contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("radius", String.valueOf(radius))
-                                .param("placeType", placeType)
-                                .param("nextPageToken", nextPageToken))
-                .andExpect(status().isUnprocessableEntity());
+        expectNearbyError(expectedException, status().isUnprocessableEntity());
     }
 
     @Test
@@ -228,30 +172,11 @@ class PlaceControllerTest {
     void dontToGetNearbyPlacesWhenOverQueryLimitErrorOccurs() throws Exception {
 
         // scenario
-        var latitude = -29.366054;
-        var longitude = -50.877113;
-        var radius = 5000;
-        var placeType = "shopping_mall";
-        var nextPageToken = "AZose0kJX6a...";
-
         OverQueryLimitException googleException = new OverQueryLimitException("");
         OverQueryLimitApiClientException expectedException =
                 new OverQueryLimitApiClientException(googleException);
 
-        doThrow(expectedException)
-                .when(getNearbyPlacesService)
-                .getNearbyPlaces(any(), any(), any(), any());
-
-        // action - validation
-        mockMvc.perform(
-                        get(URL).contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("radius", String.valueOf(radius))
-                                .param("placeType", placeType)
-                                .param("nextPageToken", nextPageToken))
-                .andExpect(status().isTooManyRequests());
+        expectNearbyError(expectedException, status().isTooManyRequests());
     }
 
     @Test
@@ -259,30 +184,11 @@ class PlaceControllerTest {
     void dontToGetNearbyPlacesWhenUnknownErrorOccurs() throws Exception {
 
         // scenario
-        var latitude = -29.366054;
-        var longitude = -50.877113;
-        var radius = 5000;
-        var placeType = "shopping_mall";
-        var nextPageToken = "AZose0kJX6a...";
-
         UnknownErrorException googleException = new UnknownErrorException("");
         UnknownErrorApiClientException expectedException =
                 new UnknownErrorApiClientException(googleException);
 
-        doThrow(expectedException)
-                .when(getNearbyPlacesService)
-                .getNearbyPlaces(any(), any(), any(), any());
-
-        // action - validation
-        mockMvc.perform(
-                        get(URL).contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("radius", String.valueOf(radius))
-                                .param("placeType", placeType)
-                                .param("nextPageToken", nextPageToken))
-                .andExpect(status().isInternalServerError());
+        expectNearbyError(expectedException, status().isInternalServerError());
     }
 
     @Test
@@ -290,29 +196,10 @@ class PlaceControllerTest {
     void dontToGetNearbyPlacesWhenApiExceptionOccurs() throws Exception {
 
         // scenario
-        var latitude = -29.366054;
-        var longitude = -50.877113;
-        var radius = 5000;
-        var placeType = "shopping_mall";
-        var nextPageToken = "AZose0kJX6a...";
-
         PlacesApiClientException expectedException =
                 new PlacesApiClientException(new RuntimeException());
 
-        doThrow(expectedException)
-                .when(getNearbyPlacesService)
-                .getNearbyPlaces(any(), any(), any(), any());
-
-        // action - validation
-        mockMvc.perform(
-                        get(URL).contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("radius", String.valueOf(radius))
-                                .param("placeType", placeType)
-                                .param("nextPageToken", nextPageToken))
-                .andExpect(status().isInternalServerError());
+        expectNearbyError(expectedException, status().isInternalServerError());
     }
 
     @Test
@@ -386,12 +273,71 @@ class PlaceControllerTest {
 
     private void expectMissingPlaceDetails(String placeId) throws Exception {
         doThrow(new PlaceMissingException()).when(getPlaceDetailsService).getPlaceDetails(any());
-        mockMvc.perform(
-                        get(URL + "/" + placeId)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON))
+        performDetails(placeId)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Place was not found"));
+    }
+
+    private void expectNearbyError(RuntimeException exception, ResultMatcher expectedStatus)
+            throws Exception {
+        doThrow(exception).when(getNearbyPlacesService).getNearbyPlaces(any(), any(), any(), any());
+        mockMvc.perform(
+                        get(URL).contentType(MediaType.APPLICATION_JSON)
+                                .accept(MediaType.APPLICATION_JSON)
+                                .param("latitude", "-29.366054")
+                                .param("longitude", "-50.877113")
+                                .param("radius", "5000")
+                                .param("placeType", "shopping_mall")
+                                .param("nextPageToken", "AZose0kJX6a..."))
+                .andExpect(expectedStatus);
+    }
+
+    private void expectDetailsError(
+            String placeId, RuntimeException exception, ResultMatcher expectedStatus)
+            throws Exception {
+        doThrow(exception).when(getPlaceDetailsService).getPlaceDetails(any());
+        performDetails(placeId).andExpect(expectedStatus);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions performDetails(String placeId)
+            throws Exception {
+        return mockMvc.perform(
+                get(URL + "/" + placeId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_JSON));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions performRecommendations(
+            String latitude, String longitude, String range, String pageSize, String nextPageToken)
+            throws Exception {
+        var request =
+                get(URL + "/recommendations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_JSON)
+                        .param("latitude", latitude)
+                        .param("longitude", longitude);
+        if (range != null) {
+            request.param("range", range);
+        }
+        if (pageSize != null) {
+            request.param("pageSize", pageSize);
+        }
+        if (nextPageToken != null) {
+            request.param("nextPageToken", nextPageToken);
+        }
+        return mockMvc.perform(request);
+    }
+
+    private static List<BusinessHours> weekHours() {
+        Interval interval = new Interval("12:00 AM", "11:59 PM");
+        return List.of(
+                new BusinessHours("Sunday", interval),
+                new BusinessHours("Monday", interval),
+                new BusinessHours("Tuesday", interval),
+                new BusinessHours("Wednesday", interval),
+                new BusinessHours("Thursday", interval),
+                new BusinessHours("Friday", interval),
+                new BusinessHours("Saturday", interval));
     }
 
     @Test
@@ -405,14 +351,7 @@ class PlaceControllerTest {
         OverQueryLimitApiClientException expectedException =
                 new OverQueryLimitApiClientException(googleException);
 
-        doThrow(expectedException).when(getPlaceDetailsService).getPlaceDetails(any());
-
-        // action - validation
-        mockMvc.perform(
-                        get(URL + "/" + placeId)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isTooManyRequests());
+        expectDetailsError(placeId, expectedException, status().isTooManyRequests());
     }
 
     @Test
@@ -426,14 +365,7 @@ class PlaceControllerTest {
         RequestDeniedApiClientException expectedException =
                 new RequestDeniedApiClientException(googleException);
 
-        doThrow(expectedException).when(getPlaceDetailsService).getPlaceDetails(any());
-
-        // action - validation
-        mockMvc.perform(
-                        get(URL + "/" + placeId)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isForbidden());
+        expectDetailsError(placeId, expectedException, status().isForbidden());
     }
 
     @Test
@@ -446,14 +378,7 @@ class PlaceControllerTest {
         PlacesApiClientException expectedException =
                 new PlacesApiClientException(new RuntimeException());
 
-        doThrow(expectedException).when(getPlaceDetailsService).getPlaceDetails(any());
-
-        // action - validation
-        mockMvc.perform(
-                        get(URL + "/" + placeId)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isInternalServerError());
+        expectDetailsError(placeId, expectedException, status().isInternalServerError());
     }
 
     @Test
@@ -593,15 +518,12 @@ class PlaceControllerTest {
                 .getRecommendedPlaces(latitude, longitude, range, pageSize, nextPageToken);
 
         // action - validation
-        mockMvc.perform(
-                        get(URL + "/recommendations")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("range", String.valueOf(range))
-                                .param("pageSize", String.valueOf(pageSize))
-                                .param("nextPageToken", nextPageToken))
+        performRecommendations(
+                        String.valueOf(latitude),
+                        String.valueOf(longitude),
+                        String.valueOf(range),
+                        String.valueOf(pageSize),
+                        nextPageToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.places").isNotEmpty())
                 .andExpect(jsonPath("$.places", hasSize(5)))
@@ -623,13 +545,12 @@ class PlaceControllerTest {
                 .when(placeRecommendationUseCase)
                 .getRecommendedPlaces(latitude, longitude, null, pageSize, "");
 
-        mockMvc.perform(
-                        get(URL + "/recommendations")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("pageSize", String.valueOf(pageSize)))
+        performRecommendations(
+                        String.valueOf(latitude),
+                        String.valueOf(longitude),
+                        null,
+                        String.valueOf(pageSize),
+                        null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nextPageToken").value(tokenFromService))
                 .andExpect(jsonPath("$.nextTokenPage").value(tokenFromService));
@@ -652,15 +573,12 @@ class PlaceControllerTest {
                 .getRecommendedPlaces(latitude, longitude, range, pageSize, nextPageToken);
 
         // action - validation
-        mockMvc.perform(
-                        get(URL + "/recommendations")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("range", String.valueOf(range))
-                                .param("pageSize", String.valueOf(pageSize))
-                                .param("nextPageToken", nextPageToken))
+        performRecommendations(
+                        String.valueOf(latitude),
+                        String.valueOf(longitude),
+                        String.valueOf(range),
+                        String.valueOf(pageSize),
+                        nextPageToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.places").isNotEmpty())
                 .andExpect(jsonPath("$.places", hasSize(5)))
@@ -682,13 +600,12 @@ class PlaceControllerTest {
                 .getRecommendedPlaces(latitude, longitude, range, 5, "");
 
         // action - validation
-        mockMvc.perform(
-                        get(URL + "/recommendations")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("range", String.valueOf(range)))
+        performRecommendations(
+                        String.valueOf(latitude),
+                        String.valueOf(longitude),
+                        String.valueOf(range),
+                        null,
+                        null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.places").isNotEmpty());
     }
@@ -707,12 +624,8 @@ class PlaceControllerTest {
                 .getRecommendedPlaces(latitude, longitude, null, 5, "");
 
         // action - validation
-        mockMvc.perform(
-                        get(URL + "/recommendations")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude)))
+        performRecommendations(
+                        String.valueOf(latitude), String.valueOf(longitude), null, null, null)
                 .andExpect(status().isNotFound());
     }
 
@@ -730,14 +643,12 @@ class PlaceControllerTest {
                 .when(placeRecommendationUseCase)
                 .getRecommendedPlaces(latitude, longitude, null, pageSize, nextPageToken);
 
-        mockMvc.perform(
-                        get(URL + "/recommendations")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("nextPageToken", nextPageToken)
-                                .param("pageSize", String.valueOf(pageSize)))
+        performRecommendations(
+                        String.valueOf(latitude),
+                        String.valueOf(longitude),
+                        null,
+                        String.valueOf(pageSize),
+                        nextPageToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.places").isEmpty())
                 .andExpect(jsonPath("$.nextTokenPage").doesNotExist());
@@ -759,14 +670,12 @@ class PlaceControllerTest {
                 .getRecommendedPlaces(latitude, longitude, null, pageSize, nextPageToken);
 
         // action - validation
-        mockMvc.perform(
-                        get(URL + "/recommendations")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON)
-                                .param("latitude", String.valueOf(latitude))
-                                .param("longitude", String.valueOf(longitude))
-                                .param("nextPageToken", nextPageToken)
-                                .param("pageSize", String.valueOf(pageSize)))
+        performRecommendations(
+                        String.valueOf(latitude),
+                        String.valueOf(longitude),
+                        null,
+                        String.valueOf(pageSize),
+                        nextPageToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.places").isNotEmpty());
     }
@@ -794,19 +703,6 @@ class PlaceControllerTest {
     }
 
     private static PlaceDetails createPlaceGoogleDetails(String placeId) {
-
-        Interval interval = new Interval("12:00 AM", "11:59 PM");
-
-        BusinessHours sunday = new BusinessHours("Sunday", interval);
-        BusinessHours monday = new BusinessHours("Monday", interval);
-        BusinessHours tuesday = new BusinessHours("Tuesday", interval);
-        BusinessHours wednesday = new BusinessHours("Wednesday", interval);
-        BusinessHours thursday = new BusinessHours("Thursday", interval);
-        BusinessHours friday = new BusinessHours("Friday", interval);
-        BusinessHours saturday = new BusinessHours("Saturday", interval);
-
-        List<BusinessHours> businessHours =
-                List.of(sunday, monday, tuesday, wednesday, thursday, friday, saturday);
 
         var images = new String[] {"image1", "image2"};
 
@@ -863,18 +759,7 @@ class PlaceControllerTest {
 
     private br.voy.domain.entity.PlaceDetails createPlaceDetails(String placeId) {
 
-        Interval interval = new Interval("12:00 AM", "11:59 PM");
-
-        BusinessHours sunday = new BusinessHours("Sunday", interval);
-        BusinessHours monday = new BusinessHours("Monday", interval);
-        BusinessHours tuesday = new BusinessHours("Tuesday", interval);
-        BusinessHours wednesday = new BusinessHours("Wednesday", interval);
-        BusinessHours thursday = new BusinessHours("Thursday", interval);
-        BusinessHours friday = new BusinessHours("Friday", interval);
-        BusinessHours saturday = new BusinessHours("Saturday", interval);
-
-        List<BusinessHours> businessHours =
-                List.of(sunday, monday, tuesday, wednesday, thursday, friday, saturday);
+        List<BusinessHours> businessHours = weekHours();
 
         return br.voy.domain.entity.PlaceDetails.builder()
                 .googlePlaceId(placeId)

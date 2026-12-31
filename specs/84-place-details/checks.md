@@ -9,7 +9,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [x] C1: `GET /v1/places/{googlePlaceId}` de um lugar publicado na base local responde **200** com nome, endereço, coordenadas, `googlePlaceId` e `id` interno aditivo, sem chamar `GooglePlacesPort`. Linha publicada fechada ou sem coordenada válida também abre **200**.
   - Prova: `./mvnw test -Dtest=GetPlaceDetailsServiceTest,PlaceControllerTest,PlaceDetailsHttpPostgresTest`
 
-- [x] C2: Os `googlePlaceId` do seed de recomendações V21/V22 ainda presentes em `place`, inclusive `ChIJSpaceAdvCanelaTest01` enquanto a linha existir, abrem **200** pelo banco mesmo quando o mock do Google lança not found.
+- [x] C2: Cada `googlePlaceId` esperado do seed de recomendações V21/V22, inclusive `ChIJSpaceAdvCanelaTest01`, existe em `place` e abre **200** pelo banco mesmo quando o mock do Google lança not found.
   - Prova: `./mvnw test -Dtest=PlaceDetailsHttpPostgresTest`
 
 - [x] C3: `GET /v1/places/{id}` com id interno publicado responde **200**. Id interno inexistente responde **404** `place.missing`, não **422**, e não consulta o Google.

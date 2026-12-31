@@ -122,6 +122,20 @@ class GetPlaceDetailsServiceTest {
     }
 
     @Test
+    @DisplayName("Must to treat non ASCII digits as external id")
+    void mustToTreatNonAsciiDigitsAsExternalId() {
+        String key = "\u0661\u0662";
+        stubExternalMiss(key);
+        when(googlePlacesPort.getPlaceDetails(key))
+                .thenThrow(new PlaceDetailsNotFoundApiClientException());
+
+        assertThrows(PlaceMissingException.class, () -> service.getPlaceDetails(key));
+
+        verify(placeRepository, never()).findPlaceById(anyLong());
+        verify(googlePlacesPort).getPlaceDetails(key);
+    }
+
+    @Test
     @DisplayName("Don't should call Google when local place is pending review")
     void dontShouldCallGoogleWhenLocalPlaceIsPendingReview() {
         Place pending =

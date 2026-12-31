@@ -109,7 +109,8 @@ public class GetPlaceDetailsService implements GetPlaceDetailsUseCase {
 
     private static boolean isNumeric(String key) {
         for (int i = 0; i < key.length(); i++) {
-            if (!Character.isDigit(key.charAt(i))) {
+            char digit = key.charAt(i);
+            if (digit < '0' || digit > '9') {
                 return false;
             }
         }

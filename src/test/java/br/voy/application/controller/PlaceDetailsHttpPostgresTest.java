@@ -1,6 +1,7 @@
 package br.voy.application.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -11,7 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.voy.domain.entity.PlaceDetails;
+import br.voy.domain.exception.googlePlaces.PlaceDetailsInvalidRequestApiClientException;
 import br.voy.domain.exception.googlePlaces.PlaceDetailsNotFoundApiClientException;
+import br.voy.domain.exception.googlePlaces.PlaceDetailsZeroResultsApiClientException;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
 import java.util.List;
@@ -74,9 +77,7 @@ class PlaceDetailsHttpPostgresTest {
                             "SELECT COUNT(*) FROM registration.place WHERE google_place_id = ?",
                             Integer.class,
                             googlePlaceId);
-            if (count == null || count == 0) {
-                continue;
-            }
+            assertTrue(count != null && count > 0);
             Long id =
                     jdbcTemplate.queryForObject(
                             "SELECT id FROM registration.place WHERE google_place_id = ?",
@@ -100,6 +101,26 @@ class PlaceDetailsHttpPostgresTest {
     void dontShouldReturn404WhenGoogleMissesAnUnknownGooglePlaceId() throws Exception {
         expectMissing("ChIJ-unknown-84");
         verify(googlePlacesPort).getPlaceDetails("ChIJ-unknown-84");
+    }
+
+    @Test
+    @DisplayName("Don't should return 404 when Google returns zero results")
+    void dontShouldReturn404WhenGoogleReturnsZeroResults() throws Exception {
+        doThrow(new PlaceDetailsZeroResultsApiClientException())
+                .when(googlePlacesPort)
+                .getPlaceDetails("ChIJ-zero-84");
+        expectMissing("ChIJ-zero-84");
+        verify(googlePlacesPort).getPlaceDetails("ChIJ-zero-84");
+    }
+
+    @Test
+    @DisplayName("Don't should return 404 when Google returns invalid request")
+    void dontShouldReturn404WhenGoogleReturnsInvalidRequest() throws Exception {
+        doThrow(new PlaceDetailsInvalidRequestApiClientException())
+                .when(googlePlacesPort)
+                .getPlaceDetails("ChIJ-invalid-84");
+        expectMissing("ChIJ-invalid-84");
+        verify(googlePlacesPort).getPlaceDetails("ChIJ-invalid-84");
     }
 
     @Test
