@@ -20,7 +20,7 @@ Rodar `/speckit.lean-plan` para a #88 em `fix/88-auth-before-validation` a parti
 - [x] Contexto de auth: decisões da #72 (L3/L4/L6/L9/L13), #73 (A–G) e #75 (senha forte). Work Item `ISSUE-88` e sessão anterior desta issue não existiam.
 - [x] `specs/88-auth-before-validation/plan.md` com Problem, Flow, Impact, Relations, Surface, Landing, Criteria e decisões A–H adotadas
 - [x] `specs/88-auth-before-validation/checks.md` com C1–C14 para `/speckit.verify`
-- [x] Commit `c9f5956` e push de `fix/88-auth-before-validation`
+- [x] Commit `c9f5956` (plano e checks) e `8619c5e` (sessão Obsidian); push de `fix/88-auth-before-validation`
 
 ## Decisões técnicas
 
