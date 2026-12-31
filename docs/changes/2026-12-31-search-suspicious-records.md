@@ -18,6 +18,8 @@ A Google hit that loses that group is not inserted. A hit that wins the group, o
 
 When the database page is short, search collapses the combined eligible set (database plus Google) before filling page slots. Every `googlePlaceId` in a collapsed group is marked shown on the page where the survivor appears, so hit order cannot leave the loser on page 1 and the survivor on page 2.
 
+Paging uses `shownPlaceIds` instead of an offset into a list that can change between pages. Page 2 returns unseen survivors first, including database leftovers and Google page-1 leftovers that were persisted, and only then advances Google's next-page token.
+
 ## Impact
 
 Search no longer lets a low-volume rating outrank a confident rating, and it no longer returns two published rows with the same normalized name within 50 m of the survivor. Nearby, discover, recommendations, LocalScore, and Flyway migrations are unchanged. The HTTP query contract stays the same.

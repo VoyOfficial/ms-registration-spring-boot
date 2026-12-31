@@ -28,6 +28,7 @@ Corrigir a regressão de paginação apontada na revisão de `eb01e00`. A págin
 | `src/main/java/br/voy/domain/service/SearchPlacesService.java` | Paginação por ids já mostrados |
 | `src/test/java/br/voy/domain/service/SearchPlacesServiceTest.java` | Membership da página 2 |
 | `src/test/java/br/voy/application/controller/SearchSuspiciousRecordsHttpPostgresTest.java` | Provas HTTP Postgres da página 2 |
+| `docs/changes/2026-12-31-search-suspicious-records.md` | Paginação por leftovers |
 | `specs/97-suspicious-records/checks.md` | Provas C4 |
 
 ## Relacionado

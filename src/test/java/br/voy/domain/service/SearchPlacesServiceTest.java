@@ -685,18 +685,15 @@ class SearchPlacesServiceTest {
         // validation
         assertEquals(20, firstPage.getPlaces().size());
         assertTrue(idsOf(secondPage).contains("gp-g2-0"));
-        assertTrue(
-                idsOf(firstPage).stream().filter(id -> id.startsWith("gp-g1-")).count() < 20
-                        || idsOf(secondPage).stream().anyMatch(id -> id.startsWith("gp-g1-")));
-        for (String leftover : idsOf(googlePageOnePlaces(googlePageOne))) {
+        int leftovers = 0;
+        for (Place googlePlace : googlePageOne) {
+            String leftover = googlePlace.getGooglePlaceId();
             if (!idsOf(firstPage).contains(leftover)) {
+                leftovers++;
                 assertTrue(idsOf(secondPage).contains(leftover));
             }
         }
-    }
-
-    private static NearbyPlaces googlePageOnePlaces(List<Place> places) {
-        return new NearbyPlaces(places, null);
+        assertTrue(leftovers > 0);
     }
 
     @Test

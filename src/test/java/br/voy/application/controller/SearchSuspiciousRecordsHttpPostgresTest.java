@@ -142,7 +142,7 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
         List<String> secondIds = ids(second);
         assertTrue(secondIds.stream().noneMatch("gp-low"::equals));
         assertTrue(ids(firstBody.path("places")).stream().noneMatch("gp-low"::equals));
-        assertTrue(secondIds.contains("gp-extra-19") || secondIds.size() > 0);
+        assertTrue(secondIds.stream().anyMatch(id -> id.startsWith("gp-extra-")));
     }
 
     @Test
@@ -286,8 +286,8 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
 
         // validation
         assertEquals(20, firstBody.path("places").size());
+        assertTrue(ids(second).contains("gp-db-20"));
         assertTrue(ids(second).contains("gp-google"));
-        assertTrue(ids(second).stream().anyMatch(id -> id.startsWith("gp-db-")));
     }
 
     @Test
@@ -355,12 +355,15 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
         // validation
         assertEquals(20, firstBody.path("places").size());
         assertTrue(ids(second).contains("gp-g2-0"));
+        int leftovers = 0;
         for (int index = 0; index < 20; index++) {
             String leftover = "gp-g1-" + index;
             if (!ids(firstBody.path("places")).contains(leftover)) {
+                leftovers++;
                 assertTrue(ids(second).contains(leftover));
             }
         }
+        assertTrue(leftovers > 0);
     }
 
     @Test
