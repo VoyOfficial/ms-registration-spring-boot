@@ -4,7 +4,7 @@ Snapshot curto para o startup. Uma linha por item. Sem URL.
 
 ## Active
 
-- [[ISSUE-87]] — `GET /v1/places/recommendations` recusa `pageSize < 1` e `range` negativo com 400. Branch `fix/87-pagesize-range-validation` em `bb42793`. Lean-plan e checks C1–C10. Session: [[2026-12-31-issue-87-pagesize-range-validation-lean-plan]]. Sem pull request.
+- [[ISSUE-87]] — `GET /v1/places/recommendations` recusa `pageSize < 1` e `range` negativo com 400. Branch `fix/87-pagesize-range-validation`. Lean-plan e checks C1–C10. Session: [[2026-12-31-issue-87-pagesize-range-validation-lean-plan]]. Sem pull request.
 - [[ISSUE-75]] — política de senha forte no cadastro, na criação de curador e no bootstrap do admin. Branch `feat/75-strong-password-policy` em `17d9a66`, com `develop` (`1e38ec8`, #73) mesclado. Lean-checks C1–C12. Session: [[2026-12-25-issue-75-lean-checks-after-develop-merge]]. Sem pull request.
 - [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent lean-checks after the develop merge reconfirmed C1–C16 with no Criteria gap. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-24-issue-67-lean-checks-after-develop-merge]].
 - Harness token budget: always-on unico, glob de Java so playbook + convencoes, startup sem sessao/grafo. Branch `cursor/harness-token-budget-7cf4`.
