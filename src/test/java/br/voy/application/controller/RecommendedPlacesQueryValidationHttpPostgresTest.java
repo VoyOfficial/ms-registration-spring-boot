@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -57,6 +58,7 @@ class RecommendedPlacesQueryValidationHttpPostgresTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.places").doesNotExist())
                 .andExpect(jsonPath("$.message").value("o tamanho da página deve ser no mínimo 1"));
+        Mockito.verifyNoInteractions(googlePlacesPort);
     }
 
     @Test
@@ -66,6 +68,7 @@ class RecommendedPlacesQueryValidationHttpPostgresTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.places").doesNotExist())
                 .andExpect(jsonPath("$.message").value("o tamanho da página deve ser no mínimo 1"));
+        Mockito.verifyNoInteractions(googlePlacesPort);
     }
 
     @Test
@@ -75,6 +78,7 @@ class RecommendedPlacesQueryValidationHttpPostgresTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.places").doesNotExist())
                 .andExpect(jsonPath("$.message").value("o raio de busca não pode ser negativo"));
+        Mockito.verifyNoInteractions(googlePlacesPort);
     }
 
     @Test
