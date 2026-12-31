@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -34,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -487,31 +487,52 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("Should expand bounding box when initial radius has insufficient places")
     void shouldExpandBoundingBoxWhenInitialRadiusHasInsufficientPlaces() {
-        List<Place> singlePlace = generatePlaceList().subList(0, 1);
+        // cenary
+        List<Place> probeSponsor = generatePlaceList().subList(0, 1);
+        List<Place> belowMinimum = generatePlaceList().subList(0, 2);
         List<Place> fullList = generatePlaceList();
-
         when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
-                .thenReturn(singlePlace)
+                .thenReturn(probeSponsor)
+                .thenReturn(belowMinimum)
                 .thenReturn(fullList);
 
+        // action
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
-        assertNotNull(response.getPlaces());
-        verify(placeRepository, atLeast(2))
-                .findActiveRecommendedPlacesWithinBoundingBox(any(BoundingBox.class), any());
+        // validation
+        assertEquals(5, response.getPlaces().size());
+        assertProbeThenExpandedRadii();
     }
 
     @Test
     @DisplayName("Should expand radius when the first bounding box is empty")
     void shouldExpandRadiusWhenFirstBoundingBoxIsEmpty() {
+        // cenary
+        List<Place> probeSponsor = generatePlaceList().subList(0, 1);
+        List<Place> fullList = generatePlaceList();
         when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
-                .thenReturn(generatePlaceList());
+                .thenReturn(probeSponsor)
+                .thenReturn(List.of())
+                .thenReturn(fullList);
 
+        // action
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 
+        // validation
         assertFalse(response.isEmpty());
-        verify(placeRepository, atLeast(2))
-                .findActiveRecommendedPlacesWithinBoundingBox(any(BoundingBox.class), any());
+        assertProbeThenExpandedRadii();
+    }
+
+    private void assertProbeThenExpandedRadii() {
+        ArgumentCaptor<BoundingBox> boxes = ArgumentCaptor.forClass(BoundingBox.class);
+        verify(placeRepository, times(3))
+                .findActiveRecommendedPlacesWithinBoundingBox(boxes.capture(), any());
+        List<BoundingBox> captured = boxes.getAllValues();
+        double probeSpan = captured.get(0).getMaxLat() - captured.get(0).getMinLat();
+        double firstLoopSpan = captured.get(1).getMaxLat() - captured.get(1).getMinLat();
+        double expandedSpan = captured.get(2).getMaxLat() - captured.get(2).getMinLat();
+        assertTrue(probeSpan > firstLoopSpan);
+        assertTrue(expandedSpan > firstLoopSpan);
     }
 
     @Test

@@ -69,8 +69,11 @@ class RecommendedPlacesEmptyPathHttpPostgresTest {
         List<Integer> rankings = new ArrayList<>();
         List<Double> distances = new ArrayList<>();
         for (JsonNode place : places) {
+            JsonNode rankingNode = place.path("ranking");
             rankings.add(
-                    place.path("ranking").isMissingNode() ? null : place.path("ranking").asInt());
+                    rankingNode.isMissingNode() || rankingNode.isNull()
+                            ? null
+                            : rankingNode.asInt());
             String distance = place.path("distanceFromUserLocation").asText("");
             distances.add(
                     distance.isBlank() ? 0d : Double.parseDouble(distance.replace(" km", "")));
@@ -81,8 +84,10 @@ class RecommendedPlacesEmptyPathHttpPostgresTest {
             if (previous == null && current == null) {
                 assertTrue(distances.get(i - 1) <= distances.get(i));
             } else if (previous == null) {
-                assertTrue(current != null);
-            } else if (current != null) {
+                assertTrue(current == null);
+            } else if (current == null) {
+                assertTrue(previous != null);
+            } else {
                 assertTrue(previous <= current);
                 if (previous.equals(current)) {
                     assertTrue(distances.get(i - 1) <= distances.get(i));
@@ -94,18 +99,40 @@ class RecommendedPlacesEmptyPathHttpPostgresTest {
     @Test
     @DisplayName("Organic Sao Paulo places with photos stay out when seed is disabled")
     void organicSaoPauloPlacesStayOutWhenSeedDisabled() throws Exception {
+        // cenary
         insertOrganicSaoPauloPlaces(50);
+        Long windowlessId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place "
+                                + "(name, address, city, state, latitude, longitude, status, origin, visibility, google_place_id) "
+                                + "VALUES ('SP Windowless', 'Rua', 'Sao Paulo', 'SP', -23.5614, -46.6559, TRUE, 'GOOGLE', 'PUBLISHED', 'ChIJSpWindowless90') "
+                                + "RETURNING id",
+                        Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place_photos (place_id, photo_reference, image_base64, height, width) "
+                        + "VALUES (?, 'windowless-photo-90', decode('YWJj', 'base64'), 10, 10)",
+                windowlessId);
+
+        // action
         mockMvc.perform(
                         get("/v1/places/recommendations")
                                 .param("latitude", "-23.5614")
                                 .param("longitude", "-46.6559"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("não encontrado"));
+
+        // validation
         Integer organic =
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place WHERE google_place_id LIKE 'ChIJSpOrganic90%'",
                         Integer.class);
         assertEquals(50, organic);
+        Integer windowless =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE id = ? AND status = TRUE AND end_recommendation IS NULL",
+                        Integer.class,
+                        windowlessId);
+        assertEquals(1, windowless);
     }
 
     @Test

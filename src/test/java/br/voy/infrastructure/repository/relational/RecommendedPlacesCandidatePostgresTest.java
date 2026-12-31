@@ -47,6 +47,17 @@ class RecommendedPlacesCandidatePostgresTest {
                 "INSERT INTO registration.place_photos (place_id, photo_reference, image_base64, height, width) "
                         + "VALUES (?, 'cand-org', decode('YWJj', 'base64'), 10, 10)",
                 organicId);
+        Long windowlessId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place "
+                                + "(name, address, city, state, latitude, longitude, status, origin, visibility, google_place_id) "
+                                + "VALUES ('SP Windowless Candidate', 'Rua', 'Sao Paulo', 'SP', -23.5614, -46.6559, TRUE, 'GOOGLE', 'PUBLISHED', 'ChIJSpWindowlessCand90') "
+                                + "RETURNING id",
+                        Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place_photos (place_id, photo_reference, image_base64, height, width) "
+                        + "VALUES (?, 'cand-windowless', decode('YWJj', 'base64'), 10, 10)",
+                windowlessId);
         Long sponsorId =
                 jdbcTemplate.queryForObject(
                         "SELECT id FROM registration.place WHERE google_place_id = 'ChIJsdUuyRc1GZURg7Hy1kfaAeU'",
@@ -62,6 +73,8 @@ class RecommendedPlacesCandidatePostgresTest {
                 placeRepository.findActiveRecommendedPlacesWithinBoundingBox(
                         saoPaulo, LocalDate.now());
         assertTrue(saoPauloCandidates.stream().noneMatch(place -> organicId.equals(place.getId())));
+        assertTrue(
+                saoPauloCandidates.stream().noneMatch(place -> windowlessId.equals(place.getId())));
 
         BoundingBox gramado = GeoCalculator.boundingBox(-29.37855, -50.8744, 50d, 6371d);
         List<Place> gramadoCandidates =

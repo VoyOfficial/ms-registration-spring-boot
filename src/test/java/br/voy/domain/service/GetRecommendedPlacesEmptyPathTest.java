@@ -102,6 +102,9 @@ class GetRecommendedPlacesEmptyPathTest {
         assertThrows(
                 RecommendedPlacesNotFoundException.class,
                 () -> service.getRecommendedPlaces(-23.5614, -46.6559, null));
+
+        verify(placeRepository, times(1))
+                .findActiveRecommendedPlacesWithinBoundingBox(any(), any());
     }
 
     @Test
