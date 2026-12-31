@@ -17,9 +17,11 @@ As listas `GET /v1/places/recommendations` e `GET /v1/places/discover` devolvem 
 ## Sessions
 
 - [[2026-12-31-issue-98-missing-photos-lean-plan]]
+- [[2026-12-31-issue-98-missing-photos-lean-checks]]
 
 ## Relacionado
 
 - [[ISSUE-67]]
 - [[ISSUE-59]]
 - [[Modules/place]]
+- Issue GitHub #92
