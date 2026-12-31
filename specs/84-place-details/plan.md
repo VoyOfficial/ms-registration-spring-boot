@@ -3,7 +3,7 @@
 > Formato: `/speckit.lean-plan` (Problem · Flow · Impact · Relations · Surface · Landing · Criteria).
 > Base: issue #84 (QA 31/12/2026 contra produção no Render, `develop` @6fcf079). Spec da V2: `specs/67-v2-nearby-local-first/`. Issues fechadas #67, #72, #73, #75 e comentários de decisão (`7654957975`, `7912476936`, `7912608991`, `7912609407`, `7912610275`, `7912610676`; L1–L14 da #72; A–G da #73). A #75 não tem comentário de decisão; o critério aceito está em `specs/75-strong-password-policy/`.
 > Branch: `fix/84-place-details`. Slug: `specs/84-place-details/plan.md`.
-> Feedforward: Work Item `ISSUE-84` não existia. Sessão anterior da #84 não existia. Parent: nenhum. `.graphify/GRAPH_REPORT.md` ausente.
+> Feedforward desta conferência: Work Item `ISSUE-84`; sessão anterior `2026-12-31-issue-84-place-details-lean-plan`. Parent: nenhum. `.graphify/GRAPH_REPORT.md` ausente.
 > Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`.
 > Irmãs do mesmo QA (#80–#99) correm em paralelo. Este plano fica só no detalhe `GET /v1/places/{placeId}`. Overlap explícito com #96 (registro de teste) e #98 (fotos ausentes).
 
@@ -21,15 +21,15 @@ Verdade desejada: `GET /v1/places/{placeId}` busca primeiro na base local, por i
 2. `PlaceController.getPlaceDetails` repassa o path ao `GetPlaceDetailsUseCase`. Sem regra de negócio no controller.
 3. `GetPlaceDetailsService` normaliza o path (trim). Path vazio → `PlaceMissingException` (**404**, chave `place.missing`).
 4. Resolução local, nesta ordem:
-   - Path só com dígitos: `PlaceRepository.findPlaceById`. Id interno ganha. Não consulta o Google com um número.
-   - Senão, ou se o id interno não existir: `findPlaceByGooglePlaceId`.
-   - Senão: `PlaceSourceLinkRepository.findBySourceAndExternalId(GOOGLE, placeId)` e `findPlaceById` do `place_id` do vínculo.
-5. Linha encontrada: `OwnBasePlaceMatcher.canonicalPublished` segue `merged_into_id` até o sobrevivente publicado. Ciclo, sobrevivente ausente ou `PENDING_REVIEW` → **404** `place.missing`. Linha publicada segue, inclusive fechada ou sem coordenada válida: o detalhe de um id conhecido abre; as listas continuam aplicando `HardExclusionPolicy`.
-6. Hit local: monta `PlaceDetails` com os campos já gravados em `place` (`googlePlaceId`, `name`, `about`, `contact`, `rating`, `userRatingsTotal`, `address`, `latitude`, `longitude`, `permanentlyClosed`). Galeria: `findAllPlacePhotoById`. Sem foto gravada, `photos` é lista vazia. `businessHours` é lista vazia: V16 deixou de persistir horário, e este plano não recria essa tabela. `PlaceDetailsResponse.toPlaceDetailsResponse` passa a tratar `businessHours` nulo como lista vazia, para o hit local não virar 500.
+   - Path só com dígitos: `PlaceRepository.findPlaceById`. Id interno ganha. Não consulta `google_place_id`, vínculo nem o Google com um número. Id interno inexistente → passo 9.
+   - Path não numérico: `findPlaceByGooglePlaceId`.
+   - Senão: `PlaceSourceLinkRepository.findBySourceAndExternalId(GOOGLE, placeId)` e `findPlaceById` do `place_id` do vínculo. Cobre linha cujo `google_place_id` da coluna está vazio e o id Google vive só em `place_source_link`.
+5. Linha encontrada: `OwnBasePlaceMatcher.canonicalPublished` segue `merged_into_id` até o sobrevivente publicado. Ciclo, sobrevivente ausente ou `PENDING_REVIEW` → **404** `place.missing`, **sem** cair no Google. Linha publicada segue, inclusive fechada ou sem coordenada válida (`HardExclusionPolicy.hasValidCoordinates` falso, inclusive `(0,0)`): o detalhe de um id conhecido abre; as listas continuam aplicando `HardExclusionPolicy`.
+6. Hit local: monta `PlaceDetails` com os campos já gravados em `place` (`id`, `googlePlaceId`, `name`, `about`, `contact`, `rating`, `userRatingsTotal`, `address`, `latitude`, `longitude`, `permanentlyClosed`). Galeria: `findAllPlacePhotoById` no id do sobrevivente publicado. Sem foto gravada, `photos` é lista vazia. `businessHours` é lista vazia: V16 deixou de persistir horário, e este plano não recria essa tabela. `Place.businessHours` é um único valor e não alimenta a lista do detalhe. `PlaceDetailsResponse.toPlaceDetailsResponse` passa a tratar `businessHours` nulo como lista vazia, para o hit local não virar 500.
 7. Hit local **não** chama `GooglePlacesPort`. O seed cujo id o Google recusa abre pelo banco. Quota, TTL e revalidação mensal da #67 ficam no job, não neste GET.
 8. Miss local e path **não** numérico: `googlePlacesPort.getPlaceDetails(placeId)`, o mesmo fallback de leitura de hoje. Sucesso → **200**. `PlaceDetailsNotFoundApiClientException`, `PlaceDetailsZeroResultsApiClientException` e `PlaceDetailsInvalidRequestApiClientException` viram **404** `place.missing`. **429**, **403** e **500** do Google permanecem. Este GET não persiste o resultado do Google.
 9. Miss local e path numérico: **404** `place.missing`, sem Google. É o caso do QA `GET /v1/places/3` quando o id não existe, e também quando existe e o passo 4 já teria achado.
-10. Resposta **200** continua `PlaceDetailsResponse` (`googlePlaceId`, `name`, `about`, `contact`, `businessHours`, `rating`, `userRatingsTotal`, `photos`, `address`, `latitude`, `longitude`). Campo `id` interno entra como aditivo. `googlePlaceId` pode vir nulo em lugar OSM/FSQ/Cadastur/curador sem vínculo Google.
+10. Resposta **200** continua `PlaceDetailsResponse` (`googlePlaceId`, `name`, `about`, `contact`, `businessHours`, `rating`, `userRatingsTotal`, `principalPhoto`, `photos`, `address`, `latitude`, `longitude`). Campo `id` interno entra como aditivo no hit local. `googlePlaceId` pode vir nulo em lugar OSM/FSQ/Cadastur/curador sem vínculo Google.
 
 ## Impact
 
@@ -46,7 +46,7 @@ Verdade desejada: `GET /v1/places/{placeId}` busca primeiro na base local, por i
 - Contrato de campos já existentes em `PlaceDetailsResponse`. Galeria continua só no detalhe; listas continuam com a foto principal.
 - Login (#72), rate limit (#73), senha forte (#75), JWT, `API_ACCESS_TOKEN`.
 - Jobs V2, ingestão OSM/FSQ/Cadastur, LocalScore, quota por destino, TTL de 30 dias, revalidação mensal.
-- Schema: nenhuma migration. V1–V46 intactas. Sem V47 nesta issue.
+- Schema: nenhuma migration. V1–V46 intactas. Sem V47 nesta issue. Se uma irmã adicionar V47+ em paralelo, o detalhe continua lendo o schema já existente.
 - App mobile.
 
 **Overlap com irmãs (fora deste Landing)**
@@ -85,8 +85,8 @@ Path: id interno decimal (`3`) ou id externo (`googlePlaceId`, inclusive o do se
 
 | Status | Quando |
 | --- | --- |
-| 200 | Linha local pública encontrada, ou miss local e o Google devolve o lugar. Corpo `PlaceDetailsResponse`. |
-| 404 | Lugar inexistente na base e no Google; path numérico inexistente; `PENDING_REVIEW`; cadeia de fusão sem sobrevivente publicado; Google not found / zero results / invalid request depois do miss local. Chave `place.missing` (`Place was not found`). |
+| 200 | Linha local pública encontrada (inclusive fechada ou sem coordenada válida), ou miss local e o Google devolve o lugar. Corpo `PlaceDetailsResponse`. Hit local inclui `id` aditivo. |
+| 404 | Lugar inexistente na base e no Google; path numérico inexistente; `PENDING_REVIEW`; cadeia de fusão sem sobrevivente publicado; Google not found / zero results / invalid request depois do miss local. Linha local não publicável não cai no Google. Chave `place.missing` (`Place was not found`). |
 | 401 | `REQUIRE_API_TOKEN=true` e Bearer ausente ou inválido. Igual hoje. |
 | 429 / 403 / 500 | Só no fallback Google, com o mapeamento atual (`OverQueryLimit`, `RequestDenied`, erro inesperado). |
 
@@ -118,15 +118,15 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 - `docs/changes/2026-12-31-place-details-local-first.md`
 
-**testes** (Postgres real + Flyway, `IT_DATASOURCE_*` / `NearbyV2PostgresSupport` ou `PostgresItSupport`; H2 e Mockito sozinhos não fecham a issue)
+**testes** (Postgres real + Flyway, `IT_DATASOURCE_*` / `NearbyV2PostgresSupport` ou `PostgresItSupport`; provas HTTP em `./mvnw test -Dtest=PlaceDetailsHttpPostgresTest`; H2 e Mockito sozinhos não fecham a issue)
 
-- `GetPlaceDetailsServiceTest` — hit por `googlePlaceId` não chama Google; hit por id interno; hit por vínculo `GOOGLE`; miss local chama Google; miss numérico não chama Google; `PENDING_REVIEW` → `PlaceMissingException`; absorvida resolve o sobrevivente publicado; Google not found no miss → `PlaceMissingException`
+- `GetPlaceDetailsServiceTest` — hit por `googlePlaceId` não chama Google; hit por id interno; hit por vínculo `GOOGLE` quando a coluna está vazia; miss local chama Google; miss numérico não chama Google nem `findPlaceByGooglePlaceId`; `PENDING_REVIEW` → `PlaceMissingException` sem Google; absorvida resolve o sobrevivente publicado; cadeia sem sobrevivente → `PlaceMissingException` sem Google; linha publicada fechada ou `(0,0)` ainda devolve detalhe; Google not found / zero results / invalid request no miss → `PlaceMissingException`; 429/403/500 do Google no miss permanecem; fallback Google não chama `savePlace`
 - `PlaceDetailsResponseTest` — `businessHours` nulo não quebra; `id` serializa; chave da API continua fora da URL da foto
-- `PlaceControllerTest` — 200/404 com use case mockado; 422 antigo deixa de ser o contrato do id interno
-- `PlaceDetailsHttpPostgresTest` (novo) — MockMvc + Postgres migrado até V46: cada `google_place_id` do seed V21/V22 de recomendação, inclusive `ChIJSpaceAdvCanelaTest01`, responde **200** com `GooglePlacesPort` mockado para falhar se chamado; `GET /v1/places/{id}` do mesmo seed responde **200**; id interno inexistente **404**; `googlePlaceId` inventado com Google mock em not found **404**; linha `PENDING_REVIEW` **404**; linha OSM sem `google_place_id` abre pelo id interno; galeria gravada aparece no detalhe; galeria vazia devolve `photos: []` sem chamar download de foto
-- `OpenApiDocsSmokeTest` — 404 no detalhe
+- `PlaceControllerTest` — 200/404 com use case mockado (`PlaceMissingException`); os casos atuais de zero results **204** e invalid request **422** do detalhe passam a **404** `place.missing`. O arquivo tem 918 linhas: reescrever os testes existentes, sem acrescentar bateria nova. Qualquer caso HTTP extra vai para `PlaceDetailsHttpPostgresTest`. O arquivo fica ≤ 1000 linhas
+- `PlaceDetailsHttpPostgresTest` (novo, Surefire, mesmo padrão de `NearbyV2*HttpPostgresTest`) — MockMvc + Postgres migrado pelo Flyway até a última versão presente (`NearbyV2PostgresSupport` ou `PostgresItSupport`; `IT_DATASOURCE_*`). Failsafe **não** executa `*HttpPostgresTest`. Cada `google_place_id` do seed V21/V22 ainda presente em `place`, inclusive `ChIJSpaceAdvCanelaTest01` enquanto a linha existir, responde **200** com `GooglePlacesPort` mockado para falhar se chamado; `GET /v1/places/{id}` do mesmo seed responde **200** com `id`; id interno inexistente **404** sem Google; `googlePlaceId` inventado com Google mock em not found **404**; linha `PENDING_REVIEW` **404** sem Google; absorvida com sobrevivente publicado devolve o sobrevivente; cadeia sem sobrevivente **404**; vínculo `GOOGLE` com coluna `google_place_id` vazia abre **200**; linha OSM sem `google_place_id` abre pelo id interno com `googlePlaceId` nulo; linha publicada fechada ou `(0,0)` abre **200**; galeria gravada aparece no detalhe; galeria vazia devolve `photos: []` sem chamar download de foto; `businessHours` sai `[]`; fallback Google de miss não grava linha nova em `place`
+- `OpenApiDocsSmokeTest` — 404 no detalhe; deixa de exigir 204/422 neste GET
 - `ArchitectureFitnessTest` verde
-- `./mvnw clean verify` verde
+- `./mvnw clean verify` verde com `IT_DATASOURCE_*`
 
 **fora do Landing**
 
@@ -137,24 +137,24 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 - Migration Flyway, inclusive V47
 - Edição de V1–V46
 - Comentário ou javadoc que explique comportamento
-- Arquivo com mais de 1000 linhas (`PlaceController` hoje 528; `ExceptionHandlerAdvice` 764, e este plano não precisa editá-lo)
+- Arquivo com mais de 1000 linhas (`PlaceController` hoje 528; `PlaceControllerTest` hoje 918; `ExceptionHandlerAdvice` 764, e este plano não precisa editá-lo)
 - Segredo em código ou migration
 
 ## Criteria
 
-1. `GET /v1/places/{googlePlaceId}` de um lugar publicado na base local responde **200** com nome, endereço, coordenadas e `googlePlaceId`, sem chamar `GooglePlacesPort`.
-2. Os `googlePlaceId` do seed de recomendações V21/V22, inclusive `ChIJSpaceAdvCanelaTest01` enquanto a linha existir, abrem **200** pelo banco mesmo quando o mock do Google lança not found.
-3. `GET /v1/places/{id}` com id interno publicado responde **200**. Id interno inexistente responde **404** `place.missing`, não **422**.
-4. Path que não é id interno nem `google_place_id` ainda resolve pelo vínculo `place_source_link` (`source=GOOGLE`).
-5. Miss local de path não numérico consulta o Google. Sucesso → **200**. Not found, zero results ou invalid request → **404** `place.missing`. 429/403/500 do Google permanecem.
-6. Linha `PENDING_REVIEW` e cadeia `merged_into_id` sem sobrevivente publicado respondem **404**. Absorvida com sobrevivente publicado devolve o sobrevivente.
+1. `GET /v1/places/{googlePlaceId}` de um lugar publicado na base local responde **200** com nome, endereço, coordenadas, `googlePlaceId` e `id` interno aditivo, sem chamar `GooglePlacesPort`. Linha publicada fechada ou sem coordenada válida também abre **200**.
+2. Os `googlePlaceId` do seed de recomendações V21/V22 ainda presentes em `place`, inclusive `ChIJSpaceAdvCanelaTest01` enquanto a linha existir, abrem **200** pelo banco mesmo quando o mock do Google lança not found.
+3. `GET /v1/places/{id}` com id interno publicado responde **200**. Id interno inexistente responde **404** `place.missing`, não **422**, e não consulta o Google.
+4. Path que não é id interno nem `google_place_id` ainda resolve pelo vínculo `place_source_link` (`source=GOOGLE`), inclusive com a coluna `google_place_id` vazia.
+5. Miss local de path não numérico consulta o Google. Sucesso → **200**. Not found, zero results ou invalid request → **404** `place.missing`. 429/403/500 do Google permanecem. O fallback não persiste o lugar.
+6. Linha `PENDING_REVIEW` e cadeia `merged_into_id` sem sobrevivente publicado respondem **404** sem chamar o Google. Absorvida com sobrevivente publicado devolve o sobrevivente.
 7. Hit local devolve a galeria já gravada em `place_photos`. Sem foto, `photos` é lista vazia. Este GET não baixa foto nova.
-8. `businessHours` ausente no hit local sai como lista vazia, sem 500. `PlaceDetailsResponse` aceita `businessHours` nulo.
+8. `businessHours` ausente no hit local sai como lista vazia, sem 500. `PlaceDetailsResponse` aceita `businessHours` nulo. `id` aditivo serializa no hit local.
 9. OpenAPI do detalhe documenta id interno ou `googlePlaceId` e **404**. `./mvnw test -Dtest=ArchitectureFitnessTest,ApiDocumentationValidatorTest,OpenApiDocsSmokeTest` verde.
-10. ITs da issue contra Postgres migrado pelo Flyway (V1–V46). Mockito ou H2 sozinhos não fecham o critério.
+10. Provas HTTP da issue contra Postgres migrado pelo Flyway até a última versão presente, no Surefire (`*HttpPostgresTest`). Mockito ou H2 sozinhos não fecham o critério. Failsafe não executa `PlaceDetailsHttpPostgresTest`.
 11. Nenhuma migration V1–V46 é editada. Esta issue não adiciona migration. #96 continua dona da remoção do registro de teste.
 12. Nearby, discover, search e recommendations permanecem com o contrato atual. Esta issue não baixa foto para lista (#98).
-13. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas.
+13. Código de produção novo ou editado não traz comentário nem javadoc que explique comportamento. Nenhum arquivo do Landing passa de 1000 linhas, inclusive `PlaceControllerTest`.
 14. `./mvnw clean verify` verde com `IT_DATASOURCE_*`.
 
 ## Decisões acordadas
@@ -175,7 +175,7 @@ Marlon pediu execução autônoma. Cada ponto aberto lista opções, a recomenda
 - Opção 2: dígitos → id interno; senão `google_place_id`; senão vínculo `GOOGLE`.
 - Opção 3: dois endpoints, um para id interno e outro para Google.
 
-**Adotado: opção 2.** O QA chama os dois formatos no mesmo path. Id interno ganha quando o path é só dígitos. Place Id do Google não é só dígitos.
+**Adotado: opção 2.** O QA chama os dois formatos no mesmo path. Id interno ganha quando o path é só dígitos. Path numérico inexistente responde 404 sem lookup de `google_place_id` e sem Google. Place Id do Google não é só dígitos.
 
 ### C. Hit local e chamada ao Google
 
@@ -250,4 +250,4 @@ Marlon pediu execução autônoma. Cada ponto aberto lista opções, a recomenda
 
 ## Próximo passo
 
-Revisão de `specs/84-place-details/plan.md` e `specs/84-place-details/checks.md`. Implementação numa sessão nova com `/speckit.lean-checks`. Sem pull request neste passo.
+Implementação numa sessão nova com `/speckit.lean-checks`. Sem código de produção e sem pull request neste passo.

@@ -17,6 +17,7 @@ tags: [bug, place, details]
 ## Sessions
 
 - [[2026-12-31-issue-84-place-details-lean-plan]]
+- [[2026-12-31-issue-84-place-details-lean-checks]]
 
 ## Relacionado
 
