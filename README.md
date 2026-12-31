@@ -132,6 +132,10 @@ O IP do cliente vem de `CF-Connecting-IP` quando o valor é um literal IPv4 ou I
 
 A API responde 422 e informa qual regra falhou. O login não reaplica a regra, para contas já existentes.
 
+## Login
+
+`POST /v1/auth/login` com email e senha válidos responde 200 e devolve o JWT de 1 hora no corpo, campo `token`. A resposta não traz o cabeçalho `X-User-Token`. Nas chamadas seguintes, envie esse valor no cabeçalho de pedido `X-User-Token`. Com `REQUIRE_API_TOKEN=true`, `Authorization: Bearer` continua exclusivo do `API_ACCESS_TOKEN`.
+
 ## 📝Fazendo requisições - Insomnia
 
 Essa aplicação tem um workspace com todas as requisições disponíveis configurado no aplicativo **Insomnia**, clicando no

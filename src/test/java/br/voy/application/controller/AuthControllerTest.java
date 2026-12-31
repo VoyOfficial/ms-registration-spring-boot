@@ -40,7 +40,9 @@ class AuthControllerTest {
                                 .content(
                                         "{\"email\":\"ada@voy.test\",\"password\":\"secret-pass\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").value("jwt-token"));
+                .andExpect(jsonPath("$.token").value("jwt-token"))
+                .andExpect(header().doesNotExist("X-User-Token"))
+                .andExpect(header().doesNotExist("Authorization"));
     }
 
     @Test
@@ -55,7 +57,9 @@ class AuthControllerTest {
                                 .content(
                                         "{\"email\":\"ada@voy.test\",\"password\":\"wrong-pass\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("Invalid email or password"));
+                .andExpect(jsonPath("$.message").value("Invalid email or password"))
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(header().doesNotExist("X-User-Token"));
     }
 
     @Test
@@ -65,7 +69,9 @@ class AuthControllerTest {
                         post("/v1/auth/login")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(header().doesNotExist("X-User-Token"));
     }
 
     @Test
@@ -81,6 +87,8 @@ class AuthControllerTest {
                                         "{\"email\":\"ada@voy.test\",\"password\":\"secret-pass\"}"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().string("Retry-After", "42"))
-                .andExpect(jsonPath("$.message").value("Too many attempts. Try again later."));
+                .andExpect(jsonPath("$.message").value("Too many attempts. Try again later."))
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(header().doesNotExist("X-User-Token"));
     }
 }

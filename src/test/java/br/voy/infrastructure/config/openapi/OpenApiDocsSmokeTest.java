@@ -168,6 +168,11 @@ class OpenApiDocsSmokeTest {
                 .contains("special character");
 
         JsonNode loginPost = paths.path("/v1/auth/login").path("post");
+        JsonNode loginOk = loginPost.path("responses").path("200");
+        assertThat(loginPost.path("responses").has("200")).isTrue();
+        assertThat(loginOk.toString()).contains("LoginResponse");
+        assertThat(schemas.path("LoginResponse").path("properties").has("token")).isTrue();
+        assertThat(loginOk.path("headers").has("X-User-Token")).isFalse();
         assertThat(loginPost.path("responses").has("401")).isTrue();
         assertThat(loginPost.path("responses").has("422")).isTrue();
         assertThat(loginPost.path("responses").has("429")).isTrue();

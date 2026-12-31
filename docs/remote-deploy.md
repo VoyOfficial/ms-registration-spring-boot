@@ -85,6 +85,11 @@ Configure the same `API_ACCESS_TOKEN` on the mobile/BFF client and send it on ev
 Authorization: Bearer <API_ACCESS_TOKEN>
 ```
 
+Login is `POST $BASE/v1/auth/login`. A successful response returns the one-hour user JWT
+in the JSON body field `token`. Read `body.token` (`AxiosAdapter` exposes only the body).
+On later calls send that value in request header `X-User-Token`. Do not put the user JWT
+in `Authorization`; that header stays the API access token.
+
 Example paths the app should call:
 
 - `GET $BASE/v1/places/recommendations?latitude=…&longitude=…`
