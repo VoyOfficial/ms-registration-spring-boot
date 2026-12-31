@@ -82,153 +82,103 @@ class PlaceDetailsHttpPostgresTest {
                             "SELECT id FROM registration.place WHERE google_place_id = ?",
                             Long.class,
                             googlePlaceId);
-            mockMvc.perform(get("/v1/places/" + googlePlaceId))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.googlePlaceId").value(googlePlaceId))
-                    .andExpect(jsonPath("$.id").value(id.intValue()))
-                    .andExpect(jsonPath("$.name").isNotEmpty())
-                    .andExpect(jsonPath("$.address").isNotEmpty())
-                    .andExpect(jsonPath("$.latitude").isNumber())
-                    .andExpect(jsonPath("$.longitude").isNumber())
-                    .andExpect(jsonPath("$.businessHours").isArray())
-                    .andExpect(jsonPath("$.photos").isArray());
-            mockMvc.perform(get("/v1/places/" + id))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.id").value(id.intValue()))
-                    .andExpect(jsonPath("$.googlePlaceId").value(googlePlaceId));
+            expectSeedDetails(googlePlaceId, id);
+            expectInternalId(id, googlePlaceId);
         }
-        verify(googlePlacesPort, never()).getPlaceDetails(anyString());
+        verifyGoogleNotCalled();
     }
 
     @Test
     @DisplayName("Don't should return 404 for missing internal id without calling Google")
     void dontShouldReturn404ForMissingInternalIdWithoutCallingGoogle() throws Exception {
-        mockMvc.perform(get("/v1/places/9999991"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Place was not found"));
-        verify(googlePlacesPort, never()).getPlaceDetails(anyString());
+        expectMissing("9999991");
+        verifyGoogleNotCalled();
     }
 
     @Test
     @DisplayName("Don't should return 404 when Google misses an unknown googlePlaceId")
     void dontShouldReturn404WhenGoogleMissesAnUnknownGooglePlaceId() throws Exception {
-        mockMvc.perform(get("/v1/places/ChIJ-unknown-84"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Place was not found"));
+        expectMissing("ChIJ-unknown-84");
         verify(googlePlacesPort).getPlaceDetails("ChIJ-unknown-84");
     }
 
     @Test
     @DisplayName("Don't should return 404 for pending review without calling Google")
     void dontShouldReturn404ForPendingReviewWithoutCallingGoogle() throws Exception {
-        jdbcTemplate.update(
-                "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility) "
-                        + "VALUES ('Pending 84', 'Rua', -29.37, -50.87, 'OSM', 'ChIJ-pending-84', 'PENDING_REVIEW')");
-        mockMvc.perform(get("/v1/places/ChIJ-pending-84"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Place was not found"));
-        verify(googlePlacesPort, never()).getPlaceDetails(anyString());
+        insertPlace("Pending 84", "ChIJ-pending-84", "OSM", "PENDING_REVIEW", null, false);
+        expectMissing("ChIJ-pending-84");
+        verifyGoogleNotCalled();
     }
 
     @Test
     @DisplayName("Must to return published survivor for absorbed googlePlaceId")
     void mustToReturnPublishedSurvivorForAbsorbedGooglePlaceId() throws Exception {
         Long survivorId =
-                jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility) "
-                                + "VALUES ('Survivor 84', 'Rua', -29.37, -50.87, 'OSM', 'ChIJ-survivor-84', 'PUBLISHED') RETURNING id",
-                        Long.class);
-        jdbcTemplate.update(
-                "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility, merged_into_id) "
-                        + "VALUES ('Absorbed 84', 'Rua', -29.37, -50.87, 'OSM', 'ChIJ-absorbed-84', 'PUBLISHED', ?)",
-                survivorId);
-        mockMvc.perform(get("/v1/places/ChIJ-absorbed-84"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(survivorId.intValue()))
-                .andExpect(jsonPath("$.name").value("Survivor 84"));
-        verify(googlePlacesPort, never()).getPlaceDetails(anyString());
+                insertPlace("Survivor 84", "ChIJ-survivor-84", "OSM", "PUBLISHED", null, false);
+        insertPlace("Absorbed 84", "ChIJ-absorbed-84", "OSM", "PUBLISHED", survivorId, false);
+        expectOkName("ChIJ-absorbed-84", survivorId, "Survivor 84");
+        verifyGoogleNotCalled();
     }
 
     @Test
     @DisplayName("Don't should return 404 when merge chain has no survivor")
     void dontShouldReturn404WhenMergeChainHasNoSurvivor() throws Exception {
         Long hiddenSurvivor =
-                jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility) "
-                                + "VALUES ('Hidden Survivor 84', 'Rua', -29.37, -50.87, 'OSM', 'ChIJ-hidden-survivor-84', 'PENDING_REVIEW') RETURNING id",
-                        Long.class);
-        jdbcTemplate.update(
-                "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility, merged_into_id) "
-                        + "VALUES ('Broken 84', 'Rua', -29.37, -50.87, 'OSM', 'ChIJ-broken-84', 'PUBLISHED', ?)",
-                hiddenSurvivor);
-        mockMvc.perform(get("/v1/places/ChIJ-broken-84"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Place was not found"));
-        verify(googlePlacesPort, never()).getPlaceDetails(anyString());
+                insertPlace(
+                        "Hidden Survivor 84",
+                        "ChIJ-hidden-survivor-84",
+                        "OSM",
+                        "PENDING_REVIEW",
+                        null,
+                        false);
+        insertPlace("Broken 84", "ChIJ-broken-84", "OSM", "PUBLISHED", hiddenSurvivor, false);
+        expectMissing("ChIJ-broken-84");
+        verifyGoogleNotCalled();
     }
 
     @Test
     @DisplayName("Must to open Google source link when google_place_id column is empty")
     void mustToOpenGoogleSourceLinkWhenGooglePlaceIdColumnIsEmpty() throws Exception {
-        Long id =
-                jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
-                                + "VALUES ('Linked 84', 'Rua', -29.37, -50.87, 'OSM', 'PUBLISHED') RETURNING id",
-                        Long.class);
+        Long id = insertPlace("Linked 84", null, "OSM", "PUBLISHED", null, false);
         jdbcTemplate.update(
                 "INSERT INTO registration.place_source_link (place_id, source, external_id) VALUES (?, 'GOOGLE', 'ChIJ-link-84')",
                 id);
-        mockMvc.perform(get("/v1/places/ChIJ-link-84"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(id.intValue()))
-                .andExpect(jsonPath("$.name").value("Linked 84"));
-        verify(googlePlacesPort, never()).getPlaceDetails(anyString());
+        expectOkName("ChIJ-link-84", id, "Linked 84");
+        verifyGoogleNotCalled();
     }
 
     @Test
     @DisplayName("Must to open OSM place by internal id with null googlePlaceId")
     void mustToOpenOsmPlaceByInternalIdWithNullGooglePlaceId() throws Exception {
-        Long id =
-                jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, visibility) "
-                                + "VALUES ('OSM 84', 'Rua', -29.37, -50.87, 'OSM', 'PUBLISHED') RETURNING id",
-                        Long.class);
+        Long id = insertPlace("OSM 84", null, "OSM", "PUBLISHED", null, false);
         mockMvc.perform(get("/v1/places/" + id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id.intValue()))
                 .andExpect(jsonPath("$.name").value("OSM 84"))
                 .andExpect(jsonPath("$.googlePlaceId").doesNotExist());
-        verify(googlePlacesPort, never()).getPlaceDetails(anyString());
+        verifyGoogleNotCalled();
     }
 
     @Test
     @DisplayName("Must to open published closed place and zero coordinates")
     void mustToOpenPublishedClosedPlaceAndZeroCoordinates() throws Exception {
-        jdbcTemplate.update(
-                "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility, permanently_closed) "
-                        + "VALUES ('Closed 84', 'Rua', 0, 0, 'GOOGLE', 'ChIJ-closed-84', 'PUBLISHED', TRUE)");
+        insertPlace("Closed 84", "ChIJ-closed-84", "GOOGLE", "PUBLISHED", null, true);
         mockMvc.perform(get("/v1/places/ChIJ-closed-84"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Closed 84"));
-        verify(googlePlacesPort, never()).getPlaceDetails(anyString());
+        verifyGoogleNotCalled();
     }
 
     @Test
     @DisplayName("Must to return stored gallery and empty photos without downloading")
     void mustToReturnStoredGalleryAndEmptyPhotosWithoutDownloading() throws Exception {
         Long withPhoto =
-                jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility) "
-                                + "VALUES ('Photo 84', 'Rua', -29.37, -50.87, 'GOOGLE', 'ChIJ-photo-84', 'PUBLISHED') RETURNING id",
-                        Long.class);
+                insertPlace("Photo 84", "ChIJ-photo-84", "GOOGLE", "PUBLISHED", null, false);
         jdbcTemplate.update(
                 "INSERT INTO registration.place_photos (place_id, photo_reference, height, width) VALUES (?, 'ref-84', 0, 0)",
                 withPhoto);
         Long withoutPhoto =
-                jdbcTemplate.queryForObject(
-                        "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility) "
-                                + "VALUES ('No Photo 84', 'Rua', -29.37, -50.87, 'GOOGLE', 'ChIJ-nophoto-84', 'PUBLISHED') RETURNING id",
-                        Long.class);
+                insertPlace("No Photo 84", "ChIJ-nophoto-84", "GOOGLE", "PUBLISHED", null, false);
 
         mockMvc.perform(get("/v1/places/ChIJ-photo-84"))
                 .andExpect(status().isOk())
@@ -237,7 +187,7 @@ class PlaceDetailsHttpPostgresTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.photos").isEmpty())
                 .andExpect(jsonPath("$.businessHours").isEmpty());
-        verify(googlePlacesPort, never()).getPlaceDetails(anyString());
+        verifyGoogleNotCalled();
     }
 
     @Test
@@ -270,5 +220,65 @@ class PlaceDetailsHttpPostgresTest {
                         "SELECT COUNT(*) FROM registration.place", Integer.class);
         assertEquals(before, after);
         verify(googlePlacesPort).getPlaceDetails("ChIJ-fallback-84");
+    }
+
+    private Long insertPlace(
+            String name,
+            String googlePlaceId,
+            String origin,
+            String visibility,
+            Long mergedIntoId,
+            boolean closed) {
+        double latitude = closed ? 0d : -29.37d;
+        double longitude = closed ? 0d : -50.87d;
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO registration.place (name, address, latitude, longitude, origin, google_place_id, visibility, merged_into_id, permanently_closed) "
+                        + "VALUES (?, 'Rua', ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                Long.class,
+                name,
+                latitude,
+                longitude,
+                origin,
+                googlePlaceId,
+                visibility,
+                mergedIntoId,
+                closed);
+    }
+
+    private void expectSeedDetails(String googlePlaceId, Long id) throws Exception {
+        mockMvc.perform(get("/v1/places/" + googlePlaceId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.googlePlaceId").value(googlePlaceId))
+                .andExpect(jsonPath("$.id").value(id.intValue()))
+                .andExpect(jsonPath("$.name").isNotEmpty())
+                .andExpect(jsonPath("$.address").isNotEmpty())
+                .andExpect(jsonPath("$.latitude").isNumber())
+                .andExpect(jsonPath("$.longitude").isNumber())
+                .andExpect(jsonPath("$.businessHours").isArray())
+                .andExpect(jsonPath("$.photos").isArray());
+    }
+
+    private void expectInternalId(Long id, String googlePlaceId) throws Exception {
+        mockMvc.perform(get("/v1/places/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.intValue()))
+                .andExpect(jsonPath("$.googlePlaceId").value(googlePlaceId));
+    }
+
+    private void expectOkName(String pathId, Long id, String name) throws Exception {
+        mockMvc.perform(get("/v1/places/" + pathId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.intValue()))
+                .andExpect(jsonPath("$.name").value(name));
+    }
+
+    private void expectMissing(String pathId) throws Exception {
+        mockMvc.perform(get("/v1/places/" + pathId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Place was not found"));
+    }
+
+    private void verifyGoogleNotCalled() {
+        verify(googlePlacesPort, never()).getPlaceDetails(anyString());
     }
 }

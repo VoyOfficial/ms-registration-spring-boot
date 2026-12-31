@@ -204,65 +204,64 @@ class GetPlaceDetailsServiceTest {
     @Test
     @DisplayName("Don't should map Google not found on local miss to PlaceMissingException")
     void dontShouldMapGoogleNotFoundOnLocalMissToPlaceMissingException() {
-        stubExternalMiss("ChIJ-missing");
-        when(googlePlacesPort.getPlaceDetails("ChIJ-missing"))
-                .thenThrow(new PlaceDetailsNotFoundApiClientException());
-
-        assertThrows(PlaceMissingException.class, () -> service.getPlaceDetails("ChIJ-missing"));
+        assertGoogleFailure(
+                "ChIJ-missing",
+                new PlaceDetailsNotFoundApiClientException(),
+                PlaceMissingException.class);
     }
 
     @Test
     @DisplayName("Don't should map Google zero results on local miss to PlaceMissingException")
     void dontShouldMapGoogleZeroResultsOnLocalMissToPlaceMissingException() {
-        stubExternalMiss("ChIJ-zero");
-        when(googlePlacesPort.getPlaceDetails("ChIJ-zero"))
-                .thenThrow(new PlaceDetailsZeroResultsApiClientException());
-
-        assertThrows(PlaceMissingException.class, () -> service.getPlaceDetails("ChIJ-zero"));
+        assertGoogleFailure(
+                "ChIJ-zero",
+                new PlaceDetailsZeroResultsApiClientException(),
+                PlaceMissingException.class);
     }
 
     @Test
     @DisplayName("Don't should map Google invalid request on local miss to PlaceMissingException")
     void dontShouldMapGoogleInvalidRequestOnLocalMissToPlaceMissingException() {
-        stubExternalMiss("ChIJ-invalid");
-        when(googlePlacesPort.getPlaceDetails("ChIJ-invalid"))
-                .thenThrow(new PlaceDetailsInvalidRequestApiClientException());
-
-        assertThrows(PlaceMissingException.class, () -> service.getPlaceDetails("ChIJ-invalid"));
+        assertGoogleFailure(
+                "ChIJ-invalid",
+                new PlaceDetailsInvalidRequestApiClientException(),
+                PlaceMissingException.class);
     }
 
     @Test
     @DisplayName("Don't should keep Google over query limit on local miss")
     void dontShouldKeepGoogleOverQueryLimitOnLocalMiss() {
-        stubExternalMiss("ChIJ-quota");
-        when(googlePlacesPort.getPlaceDetails("ChIJ-quota"))
-                .thenThrow(new OverQueryLimitApiClientException());
-
-        assertThrows(
-                OverQueryLimitApiClientException.class,
-                () -> service.getPlaceDetails("ChIJ-quota"));
+        assertGoogleFailure(
+                "ChIJ-quota",
+                new OverQueryLimitApiClientException(),
+                OverQueryLimitApiClientException.class);
     }
 
     @Test
     @DisplayName("Don't should keep Google request denied on local miss")
     void dontShouldKeepGoogleRequestDeniedOnLocalMiss() {
-        stubExternalMiss("ChIJ-denied");
-        when(googlePlacesPort.getPlaceDetails("ChIJ-denied"))
-                .thenThrow(new RequestDeniedApiClientException());
-
-        assertThrows(
-                RequestDeniedApiClientException.class,
-                () -> service.getPlaceDetails("ChIJ-denied"));
+        assertGoogleFailure(
+                "ChIJ-denied",
+                new RequestDeniedApiClientException(),
+                RequestDeniedApiClientException.class);
     }
 
     @Test
     @DisplayName("Don't should keep Google unexpected error on local miss")
     void dontShouldKeepGoogleUnexpectedErrorOnLocalMiss() {
-        stubExternalMiss("ChIJ-error");
-        when(googlePlacesPort.getPlaceDetails("ChIJ-error"))
-                .thenThrow(new PlacesApiClientException("Unexpected Error"));
+        assertGoogleFailure(
+                "ChIJ-error",
+                new PlacesApiClientException("Unexpected Error"),
+                PlacesApiClientException.class);
+    }
 
-        assertThrows(PlacesApiClientException.class, () -> service.getPlaceDetails("ChIJ-error"));
+    private void assertGoogleFailure(
+            String googlePlaceId,
+            RuntimeException failure,
+            Class<? extends RuntimeException> expected) {
+        stubExternalMiss(googlePlaceId);
+        when(googlePlacesPort.getPlaceDetails(googlePlaceId)).thenThrow(failure);
+        assertThrows(expected, () -> service.getPlaceDetails(googlePlaceId));
     }
 
     @Test

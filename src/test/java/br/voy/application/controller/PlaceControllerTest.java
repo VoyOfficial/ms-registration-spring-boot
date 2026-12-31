@@ -361,15 +361,7 @@ class PlaceControllerTest {
         // scenario
         var placeId = "ChIJq6qq6oZJGZURlUgeg2eJ3b0";
 
-        doThrow(new PlaceMissingException()).when(getPlaceDetailsService).getPlaceDetails(any());
-
-        // action - validation
-        mockMvc.perform(
-                        get(URL + "/" + placeId)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Place was not found"));
+        expectMissingPlaceDetails(placeId);
     }
 
     @Test
@@ -379,15 +371,7 @@ class PlaceControllerTest {
         // scenario
         var placeId = "ChIJq6qq6oZJGZURlUgeg2eJ3b0";
 
-        doThrow(new PlaceMissingException()).when(getPlaceDetailsService).getPlaceDetails(any());
-
-        // action - validation
-        mockMvc.perform(
-                        get(URL + "/" + placeId)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Place was not found"));
+        expectMissingPlaceDetails(placeId);
     }
 
     @Test
@@ -397,9 +381,11 @@ class PlaceControllerTest {
         // scenario
         var placeId = "3";
 
-        doThrow(new PlaceMissingException()).when(getPlaceDetailsService).getPlaceDetails(any());
+        expectMissingPlaceDetails(placeId);
+    }
 
-        // action - validation
+    private void expectMissingPlaceDetails(String placeId) throws Exception {
+        doThrow(new PlaceMissingException()).when(getPlaceDetailsService).getPlaceDetails(any());
         mockMvc.perform(
                         get(URL + "/" + placeId)
                                 .contentType(MediaType.APPLICATION_JSON)

@@ -52,27 +52,7 @@ public class PlaceDetails {
 
     public static PlaceDetails toPlaceDetailsByGoogle(
             com.google.maps.model.PlaceDetails placeDetails) {
-
-        String about = getAbout(placeDetails);
-        String contact = getContact(placeDetails);
-
-        List<BusinessHours> businessHoursList =
-                BusinessHours.toBusinessHoursList(placeDetails.openingHours);
-
-        return PlaceDetails.builder()
-                .googlePlaceId(placeDetails.placeId)
-                .name(placeDetails.name)
-                .about(about)
-                .contact(contact)
-                .businessHours(businessHoursList)
-                .rating(placeDetails.rating)
-                .userRatingsTotal(placeDetails.userRatingsTotal)
-                .address(placeDetails.formattedAddress)
-                .latitude(placeDetails.geometry.location.lat)
-                .longitude(placeDetails.geometry.location.lng)
-                .businessStatus(placeDetails.businessStatus)
-                .permanentlyClosed(closedStatus(placeDetails))
-                .build();
+        return toPlaceDetailsByGoogleAndPhotos(placeDetails, null);
     }
 
     public static PlaceDetails toPlaceDetailsByGoogleAndPhotos(
