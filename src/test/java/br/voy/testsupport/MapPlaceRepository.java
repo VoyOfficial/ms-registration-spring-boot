@@ -105,11 +105,7 @@ public class MapPlaceRepository implements PlaceRepository {
         }
         List<Place> matched = new ArrayList<>();
         for (Place place : places.values()) {
-            if (place.getMergedIntoId() != null) {
-                continue;
-            }
-            if (place.getVisibility() != null
-                    && place.getVisibility() != PlaceVisibility.PUBLISHED) {
+            if (!publishedInBox(place, boundingBox)) {
                 continue;
             }
             if (place.isPermanentlyClosed()) {
@@ -123,12 +119,6 @@ public class MapPlaceRepository implements PlaceRepository {
             }
             if (place.getStartRecommendation() != null
                     && place.getStartRecommendation().isAfter(today)) {
-                continue;
-            }
-            if (place.getLatitude() < boundingBox.getMinLat()
-                    || place.getLatitude() > boundingBox.getMaxLat()
-                    || place.getLongitude() < boundingBox.getMinLon()
-                    || place.getLongitude() > boundingBox.getMaxLon()) {
                 continue;
             }
             matched.add(place);
@@ -154,25 +144,28 @@ public class MapPlaceRepository implements PlaceRepository {
                         latitude, longitude, radiusMeters / 1000d, 6371d);
         List<Place> matched = new ArrayList<>();
         for (Place place : places.values()) {
-            if (place.getMergedIntoId() != null) {
-                continue;
-            }
-            if (place.getVisibility() != null
-                    && place.getVisibility() != PlaceVisibility.PUBLISHED) {
+            if (!publishedInBox(place, box)) {
                 continue;
             }
             if (place.getOrigin() == br.voy.domain.entity.PlaceOrigin.GOOGLE) {
                 continue;
             }
-            if (place.getLatitude() < box.getMinLat()
-                    || place.getLatitude() > box.getMaxLat()
-                    || place.getLongitude() < box.getMinLon()
-                    || place.getLongitude() > box.getMaxLon()) {
-                continue;
-            }
             matched.add(place);
         }
         return matched;
+    }
+
+    private boolean publishedInBox(Place place, BoundingBox box) {
+        if (place.getMergedIntoId() != null) {
+            return false;
+        }
+        if (place.getVisibility() != null && place.getVisibility() != PlaceVisibility.PUBLISHED) {
+            return false;
+        }
+        return place.getLatitude() >= box.getMinLat()
+                && place.getLatitude() <= box.getMaxLat()
+                && place.getLongitude() >= box.getMinLon()
+                && place.getLongitude() <= box.getMaxLon();
     }
 
     @Override
