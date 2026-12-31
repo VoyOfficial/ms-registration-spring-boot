@@ -43,6 +43,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import javax.servlet.http.HttpServletRequest;
+import javax.validation.ConstraintViolation;
+import javax.validation.ConstraintViolationException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -279,10 +281,7 @@ public class ExceptionHandlerAdvice {
         switch (path) {
             case "v1/places/recommendations" -> {
                 logger.warn("Exception Handler - Number Format Exception");
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(
-                                new DefaultResponse<>(
-                                        "latitude e/ou longitude no formato errado", null));
+                return badRequest("latitude e/ou longitude no formato errado");
             }
             case "/v1/users/{userId}" -> {
                 logger.warn("Exception Handler - Number Format Exception");
@@ -307,8 +306,7 @@ public class ExceptionHandlerAdvice {
             }
             default -> {
                 logger.warn("Exception Handler - Number Format Exception");
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(new DefaultResponse<>("formato errado", null));
+                return badRequest("formato errado");
             }
         }
     }
@@ -624,8 +622,7 @@ public class ExceptionHandlerAdvice {
                         PlaceSearchRangeExceededException.MESSAGE_KEY,
                         new Object[] {String.valueOf(ex.getLimitKm())},
                         LocaleContextHolder.getLocale());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new DefaultResponse<>(message, null));
+        return badRequest(message);
     }
 
     @ExceptionHandler(PlacePageSizeExceededException.class)
@@ -636,8 +633,18 @@ public class ExceptionHandlerAdvice {
                         PlacePageSizeExceededException.MESSAGE_KEY,
                         new Object[] {ex.getMaxPageSize()},
                         LocaleContextHolder.getLocale());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new DefaultResponse<>(message, null));
+        return badRequest(message);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public final ResponseEntity<DefaultResponse<String>> handleConstraintViolationException(
+            ConstraintViolationException ex) {
+        var message =
+                ex.getConstraintViolations().stream()
+                        .map(ConstraintViolation::getMessage)
+                        .findFirst()
+                        .orElse(ex.getMessage());
+        return badRequest(message);
     }
 
     @ExceptionHandler(ResponseStatusException.class)
@@ -653,8 +660,7 @@ public class ExceptionHandlerAdvice {
             handleMissingServletRequestParameterException(
                     MissingServletRequestParameterException ex) {
         // log.error(ex.getMessage());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new DefaultResponse<>(ex.getMessage(), null));
+        return badRequest(ex.getMessage());
     }
 
     @ExceptionHandler(DataAccessResourceFailureException.class)
@@ -683,8 +689,11 @@ public class ExceptionHandlerAdvice {
                         InvalidDiscoverRadiusException.MESSAGE_KEY,
                         null,
                         LocaleContextHolder.getLocale());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new DefaultResponse<>(message, null));
+        return badRequest(message);
+    }
+
+    private static ResponseEntity<DefaultResponse<String>> badRequest(String message) {
+        return ResponseEntity.badRequest().body(new DefaultResponse<>(message, null));
     }
 
     @ExceptionHandler(InvalidDiscoverPaginationTokenException.class)
