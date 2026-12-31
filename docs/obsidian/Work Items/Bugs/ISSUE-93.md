@@ -17,9 +17,12 @@ tags: [bug, place, recommendations]
 ## Sessions
 
 - [[2026-12-31-issue-93-recommendations-radius-lean-plan]]
+- [[2026-12-31-issue-93-recommendations-radius-lean-checks]]
 
 ## Relacionado
 
 - [[ISSUE-67]]
 - [[ISSUE-66]]
+- [[ISSUE-87]]
+- [[ISSUE-90]]
 - [[Modules/place]]
