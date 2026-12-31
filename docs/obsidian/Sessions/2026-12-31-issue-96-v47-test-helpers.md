@@ -19,6 +19,8 @@ Registrar `064f50ed` em `fix/96-test-record`: o setup de merge dos testes de mig
 - [x] `insertPhoto` e `moveTestIdOntoSurvivor` nos casos de sobrevivente real e identidade V21
 - [x] `mergedIntoWhere` para leitura de `merged_into_id` por id ou `google_place_id`
 - [x] Revisão de segurança em PR #103 em `064f50ed`: sem achados
+- [x] Gate jscpd do push: 0% de duplicação no arquivo de teste
+- [x] Sessão e `CURRENT_WORK.md` atualizados depois do commit `064f50e`
 
 ## Arquivos
 
