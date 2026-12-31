@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -56,7 +55,6 @@ public class GetRecommendedPlacesServiceTest {
     public void setup() {
         MockitoAnnotations.openMocks(this);
         ReflectionTestUtils.setField(placeService, "INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM", 10.0);
-        ReflectionTestUtils.setField(placeService, "INCREMENTAL_BOUNDING_BOX_RADIUS_KM", 5.0);
         ReflectionTestUtils.setField(placeService, "MAX_PLACE_SIZE_LIST", 5);
         ReflectionTestUtils.setField(placeService, "LIMIT_MAX_BOUNDING_BOX", 50);
         ReflectionTestUtils.setField(placeService, "EARTH_RADIUS_KM", 6371.0);
@@ -486,32 +484,29 @@ public class GetRecommendedPlacesServiceTest {
     }
 
     @Test
-    @DisplayName("Should expand bounding box when initial radius has insufficient places")
+    @DisplayName("Should keep a single bounding-box read when the first radius has few places")
     void shouldExpandBoundingBoxWhenInitialRadiusHasInsufficientPlaces() {
         List<Place> singlePlace = generatePlaceList().subList(0, 1);
-        List<Place> fullList = generatePlaceList();
 
         when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(singlePlace))
-                .thenReturn(Optional.of(fullList));
+                .thenReturn(Optional.of(singlePlace));
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
         assertNotNull(response.getPlaces());
-        verify(placeRepository, atLeast(2)).findPlacesWithinBoundingBox(any(BoundingBox.class));
+        verify(placeRepository, times(1)).findPlacesWithinBoundingBox(any(BoundingBox.class));
     }
 
     @Test
-    @DisplayName("Should expand radius when the first bounding box is empty")
+    @DisplayName("Should not expand radius when the first bounding box is empty")
     void shouldExpandRadiusWhenFirstBoundingBoxIsEmpty() {
         when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of()))
-                .thenReturn(Optional.of(generatePlaceList()));
+                .thenReturn(Optional.of(List.of()));
 
-        var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
-
-        assertFalse(response.isEmpty());
-        verify(placeRepository, atLeast(2)).findPlacesWithinBoundingBox(any(BoundingBox.class));
+        assertThrows(
+                RecommendedPlacesNotFoundException.class,
+                () -> placeService.getRecommendedPlaces(-29.35995, -50.84805, null));
+        verify(placeRepository, times(1)).findPlacesWithinBoundingBox(any(BoundingBox.class));
     }
 
     @Test

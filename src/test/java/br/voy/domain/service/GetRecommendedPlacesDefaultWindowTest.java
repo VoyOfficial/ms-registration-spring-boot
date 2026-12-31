@@ -47,7 +47,6 @@ class GetRecommendedPlacesDefaultWindowTest {
     @BeforeEach
     void setup() {
         ReflectionTestUtils.setField(placeService, "INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM", 10.0);
-        ReflectionTestUtils.setField(placeService, "INCREMENTAL_BOUNDING_BOX_RADIUS_KM", 5.0);
         ReflectionTestUtils.setField(placeService, "MAX_PLACE_SIZE_LIST", 5L);
         ReflectionTestUtils.setField(placeService, "LIMIT_MAX_BOUNDING_BOX", 50.0);
         ReflectionTestUtils.setField(placeService, "EARTH_RADIUS_KM", 6371.0);

@@ -18,6 +18,7 @@ tags: [bug, place, recommendations]
 
 - [[2026-12-31-issue-93-recommendations-radius-lean-plan]]
 - [[2026-12-31-issue-93-recommendations-radius-lean-checks]]
+- [[2026-12-31-issue-93-recommendations-radius-implement]]
 
 ## Relacionado
 
