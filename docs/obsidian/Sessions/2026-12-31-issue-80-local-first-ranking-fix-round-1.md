@@ -22,7 +22,9 @@ Corrigir os itens bloqueantes e de correção da verificação independente e da
 - [x] Tipos OSM/FSQ de visita entram na lista default
 - [x] Nearby aplica `VisitPlacePolicy` também com `placeType`
 - [x] Observação ordena não-rede antes de rede
-- [x] `./mvnw clean verify` verde: Surefire 590, Failsafe 60, 2 skipped
+- [x] Merge normal de `a615de0` com as provas HTTP e de detector mais fortes
+- [x] Merge normal de `a06258c` com as notas de sessão do lean-checks
+- [x] `./mvnw clean verify` verde depois do merge: Surefire 589, Failsafe 60, 2 skipped
 
 ## Relacionado
 

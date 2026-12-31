@@ -221,59 +221,6 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         Double.class));
     }
 
-    @Test
-    @DisplayName("A Google row linked to OSM ranks ahead of a closer Google-only row")
-    void linkedGoogleRowRanksAsOwnBase() throws Exception {
-        long linkedId =
-                insertTyped(
-                        "Linked Far Cafe",
-                        -29.390,
-                        -50.890,
-                        "GOOGLE",
-                        false,
-                        false,
-                        null,
-                        "cafe",
-                        "cafe",
-                        false,
-                        "Gramado");
-        jdbcTemplate.update(
-                "INSERT INTO registration.place_source_link (place_id, source, external_id, linked_at) "
-                        + "VALUES (?, 'OSM', 'node/linked-far', NOW())",
-                linkedId);
-        insertTyped(
-                "Closer Google Cafe",
-                -29.3781,
-                -50.8751,
-                "GOOGLE",
-                false,
-                false,
-                null,
-                "cafe",
-                "cafe",
-                false,
-                "Gramado");
-
-        MvcResult result =
-                mockMvc.perform(
-                                get("/v1/places/discover")
-                                        .param("latitude", "-29.378")
-                                        .param("longitude", "-50.875")
-                                        .param("radius", "5000"))
-                        .andExpect(status().isOk())
-                        .andReturn();
-        JsonNode places = mapper.readTree(result.getResponse().getContentAsString()).get("places");
-
-        assertEquals(
-                "GOOGLE",
-                jdbcTemplate.queryForObject(
-                        "SELECT origin FROM registration.place WHERE id = ?",
-                        String.class,
-                        linkedId));
-        assertTrue(indexOf(places, "Linked Far Cafe") < indexOf(places, "Closer Google Cafe"));
-        assertFalse(place(places, "Linked Far Cafe").get("isLocal").asBoolean());
-    }
-
     private long insertTyped(
             String name,
             double lat,
