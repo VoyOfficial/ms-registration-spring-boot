@@ -21,14 +21,15 @@ Rodar `/speckit.tasks` e `/speckit.implement` em `fix/87-pagesize-range-validati
 - [x] `@Validated` + `@Min` / `@DecimalMin` com `message = "{chave}"` em `PlaceController`
 - [x] `ConstraintViolationException` vira 400 `DefaultResponse`
 - [x] `RecommendedPlacesQueryValidationHttpPostgresTest` com `NearbyV2PostgresSupport.register` e `recreateAndMigrate`
-- [x] `./mvnw clean verify` verde: Surefire 584/0/0/0, Failsafe 60/0/0/2
+- [x] `./mvnw clean verify` verde: Surefire 589/0/0/0, Failsafe 60/0/0/2
+- [x] Gate jscpd do push: helper `badRequest` no advice e IT sem clone acima de 7%
 
 ## Arquivos
 
 | Arquivo | Mudanca |
 | --- | --- |
 | `src/main/java/br/voy/application/controller/PlaceController.java` | Validação de `pageSize` e `range`; OpenAPI 400 |
-| `src/main/java/br/voy/application/advice/ExceptionHandlerAdvice.java` | Handler 400 de `ConstraintViolationException` |
+| `src/main/java/br/voy/application/advice/ExceptionHandlerAdvice.java` | Handler 400 de `ConstraintViolationException`; helper `badRequest` |
 | `src/main/resources/messages.properties` | Duas chaves i18n |
 | `src/test/java/br/voy/application/controller/RecommendedPlacesQueryValidationHttpPostgresTest.java` | Prova HTTP Postgres C1–C4 e C6 |
 | `src/test/java/br/voy/infrastructure/config/openapi/OpenApiDocsSmokeTest.java` | 400 cita as chaves novas |

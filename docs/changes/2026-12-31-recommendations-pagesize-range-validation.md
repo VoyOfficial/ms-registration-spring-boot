@@ -28,7 +28,7 @@ IT_DATASOURCE_PASSWORD=password \
 ./mvnw clean verify
 ```
 
-Result on `fix/87-pagesize-range-validation`: BUILD SUCCESS. Surefire 584 tests, 0 failures, 0 errors, 0 skipped. Failsafe 60 tests, 0 failures, 0 errors, 2 skipped. `RecommendedPlacesQueryValidationHttpPostgresTest` ran 9 tests against Flyway-migrated Postgres.
+Result on `fix/87-pagesize-range-validation`: BUILD SUCCESS. Surefire 589 tests, 0 failures, 0 errors, 0 skipped. Failsafe 60 tests, 0 failures, 0 errors, 2 skipped. `RecommendedPlacesQueryValidationHttpPostgresTest` ran 14 tests against Flyway-migrated Postgres.
 
 ## References
 
