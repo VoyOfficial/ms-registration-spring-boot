@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
 import br.voy.testsupport.RecommendedPlacesTestData;
 import javax.sql.DataSource;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,6 +39,8 @@ class RecommendedPlacesQueryValidationHttpPostgresTest {
     @Autowired private MockMvc mockMvc;
 
     @Autowired private DataSource dataSource;
+
+    @MockBean private GooglePlacesPort googlePlacesPort;
 
     @Test
     @DisplayName("Don't should accept pageSize 0 on recommendations")
