@@ -25,6 +25,7 @@ Seed `V21__seed_default_recommended_places.sql`. V22 só alonga a janela. Testes
 - [[2026-12-31-issue-96-implement]]
 - [[2026-12-31-issue-96-merge-survivor-fix]]
 - [[2026-12-31-issue-96-seed-survivor-rehome]]
+- [[2026-12-31-issue-96-v47-test-helpers]]
 
 ## Relacionado
 
