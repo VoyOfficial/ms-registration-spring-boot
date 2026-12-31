@@ -76,6 +76,41 @@ class PlaceAddressNormalizerTest {
         assertFalse(
                 PlaceAddressNormalizer.sameStreetAndDoor(
                         "Rua Madre Veronica, 100", "Rua Veronica, 100"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor("Rua Sao Pedro, 100", "Rua Pedro, 100"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor("Rua São Pedro, 100", "Rua Pedro, 100"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor("Rua Dom Pedro, 100", "Rua Pedro, 100"));
+        assertFalse(PlaceAddressNormalizer.sameStreetAndDoor("Gramado, 100", "Gramado, 100"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua das Flores, 100", "Travessa das Flores, 100"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Praca das Flores, 100", "Rua das Flores, 100"));
+    }
+
+    @Test
+    @DisplayName("Short street tokens and normalized titles keep street identity")
+    void shortTokensAndTitlesKeepStreetIdentity() {
+        // cenary
+        // action
+        // validation
+        assertTrue(PlaceAddressNormalizer.sameStreetAndDoor("Rua da Paz, 10", "Rua da Paz, 10"));
+        assertTrue(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Av. Borges de Medeiros, 2659", "Avenida Borges de Medeiros, 2659"));
+        assertTrue(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Estr. Profa. Elvira Apolo Benetti, 1699",
+                        "Estrada Profa Elvira Apolo Benetti, 1699"));
+        assertTrue(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua Dr. Silva, 50", "Rua Doutor Silva, 50"));
+        assertTrue(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua Sao Pedro, 100", "Rua São Pedro, 100"));
     }
 
     @Test
@@ -117,5 +152,9 @@ class PlaceAddressNormalizerTest {
         assertFalse(
                 PlaceAddressNormalizer.sameStreetAndDoor(
                         "Rua das Flores 100 apto 12", "Rua das Flores 200 apto 12"));
+        assertEquals("100", PlaceAddressNormalizer.doorNumber("Rua das Flores, sala 2, 100"));
+        assertTrue(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua das Flores, sala 2, 100", "Rua das Flores, 100"));
     }
 }

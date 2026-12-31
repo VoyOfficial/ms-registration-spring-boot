@@ -160,6 +160,44 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
     @Test
     @DisplayName("V21 seed shape stays separate from a Google twin that only has generic types")
     void v21SeedDoesNotMergeWithGenericGoogleTwin() {
+        // cenary
+        long seedId =
+                insertAddressed(
+                        "v21 blank seed",
+                        "Av. Borges de Medeiros, 2659 - Centro, Gramado - RS, 95670-000",
+                        -29.37855,
+                        -50.8744,
+                        null,
+                        null);
+        long twin =
+                insertAddressed(
+                        "v21 google twin",
+                        "Avenida Borges de Medeiros, 2659",
+                        -29.37855,
+                        -50.8744,
+                        null,
+                        "establishment,point_of_interest");
+
+        // action
+        entityResolutionService.resolveOutstanding();
+
+        // validation
+        assertNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        twin));
+        assertNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        seedId));
+    }
+
+    @Test
+    @DisplayName("Heal merges a blank V21 seed with a Google twin that has a specific type")
+    void healMergesBlankSeedWithSpecificGoogleTwin() throws Exception {
+        // cenary
         Long seedId =
                 jdbcTemplate.queryForObject(
                         "SELECT id FROM registration.place WHERE google_place_id = 'ChIJsdUuyRc1GZURg7Hy1kfaAeU'",
@@ -179,27 +217,44 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
                         "SELECT longitude FROM registration.place WHERE id = ?",
                         Double.class,
                         seedId);
+        String category =
+                jdbcTemplate.queryForObject(
+                        "SELECT category FROM registration.place WHERE id = ?",
+                        String.class,
+                        seedId);
+        String googleTypes =
+                jdbcTemplate.queryForObject(
+                        "SELECT google_types FROM registration.place WHERE id = ?",
+                        String.class,
+                        seedId);
+        assertTrue(category == null || category.isBlank());
+        assertTrue(googleTypes == null || googleTypes.isBlank());
         long twin =
                 insertAddressed(
-                        "v21 google twin",
+                        "v21 specific google twin",
                         address,
                         lat,
                         lon,
                         null,
-                        "establishment,point_of_interest");
+                        "establishment,point_of_interest,tourist_attraction");
 
-        entityResolutionService.resolveOutstanding();
+        // action
+        ReflectionTestUtils.setField(dedupHealOnStartup, "healOnStartup", true);
+        dedupHealOnStartup.onReady();
 
-        assertNull(
-                jdbcTemplate.queryForObject(
-                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
-                        Long.class,
-                        twin));
-        assertNull(
-                jdbcTemplate.queryForObject(
-                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
-                        Long.class,
-                        seedId));
+        // validation
+        Long merged = null;
+        for (int attempt = 0; attempt < 50 && merged == null; attempt++) {
+            merged =
+                    jdbcTemplate.queryForObject(
+                            "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                            Long.class,
+                            twin);
+            if (merged == null) {
+                Thread.sleep(100);
+            }
+        }
+        assertEquals(seedId, merged);
     }
 
     @Test

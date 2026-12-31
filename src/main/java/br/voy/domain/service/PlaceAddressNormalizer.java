@@ -14,7 +14,6 @@ import java.util.regex.Pattern;
 public final class PlaceAddressNormalizer {
 
     private static final Pattern CEP = Pattern.compile("\\b\\d{5}-?\\d{3}\\b");
-    private static final Pattern NUMBER = Pattern.compile("\\b(\\d{1,6})\\b");
     private static final Pattern COMPLEMENT =
             Pattern.compile(
                     "\\b(sala|loja|apto|apartamento|bloco|conjunto|andar)\\s*([a-z0-9]+)\\b");
@@ -31,6 +30,8 @@ public final class PlaceAddressNormalizer {
                     "centro",
                     "bairro",
                     "vila");
+    private static final Set<String> STREET_KINDS =
+            Set.of("avenida", "rua", "travessa", "alameda", "rodovia", "estrada", "praca", "largo");
     private static final Set<String> CONNECTORS =
             Set.of("de", "da", "do", "das", "dos", "e", "del");
     private static final Set<String> COMPLEMENT_KINDS =
@@ -50,7 +51,14 @@ public final class PlaceAddressNormalizer {
         if (complementsConflict(leftParsed.complements, rightParsed.complements)) {
             return false;
         }
-        return streetIdentity(leftParsed.streetTokens, rightParsed.streetTokens);
+        if (streetKindsConflict(leftParsed.streetKind, rightParsed.streetKind)) {
+            return false;
+        }
+        return streetIdentity(
+                leftParsed.streetTokens,
+                rightParsed.streetTokens,
+                leftParsed.streetKind,
+                rightParsed.streetKind);
     }
 
     public static String doorNumber(String address) {
@@ -66,7 +74,7 @@ public final class PlaceAddressNormalizer {
         Map<String, String> complements = complements(folded);
         String door = door(withoutCep, folded);
         Set<String> street = streetTokens(folded, door, complements);
-        return new Parsed(door, street, complements);
+        return new Parsed(door, street, complements, streetKind(street));
     }
 
     private static String fold(String address) {
@@ -103,8 +111,41 @@ public final class PlaceAddressNormalizer {
         if ("rod".equals(token) || "rodovia".equals(token)) {
             return "rodovia";
         }
+        if ("estr".equals(token) || "estrada".equals(token)) {
+            return "estrada";
+        }
+        if ("pc".equals(token) || "pca".equals(token) || "praca".equals(token)) {
+            return "praca";
+        }
         if ("ap".equals(token) || "apto".equals(token) || "apartamento".equals(token)) {
             return "apto";
+        }
+        if ("dr".equals(token) || "doutor".equals(token)) {
+            return "doutor";
+        }
+        if ("dra".equals(token) || "doutora".equals(token)) {
+            return "doutora";
+        }
+        if ("prof".equals(token) || "professor".equals(token)) {
+            return "professor";
+        }
+        if ("profa".equals(token) || "professora".equals(token)) {
+            return "professora";
+        }
+        if ("pref".equals(token) || "prefeito".equals(token)) {
+            return "prefeito";
+        }
+        if ("prefa".equals(token) || "prefeita".equals(token)) {
+            return "prefeita";
+        }
+        if ("sto".equals(token) || "santo".equals(token)) {
+            return "santo";
+        }
+        if ("sta".equals(token) || "santa".equals(token)) {
+            return "santa";
+        }
+        if ("s".equals(token) || "sao".equals(token)) {
+            return "sao";
         }
         return token;
     }
@@ -112,7 +153,7 @@ public final class PlaceAddressNormalizer {
     private static String door(String withoutCep, String folded) {
         int comma = withoutCep.indexOf(',');
         if (comma >= 0 && comma < withoutCep.length() - 1) {
-            String afterComma = firstNumber(fold(withoutCep.substring(comma + 1)));
+            String afterComma = lastStreetDoor(fold(withoutCep.substring(comma + 1)));
             if (!afterComma.isEmpty()) {
                 return afterComma;
             }
@@ -137,14 +178,6 @@ public final class PlaceAddressNormalizer {
             door = token;
         }
         return door;
-    }
-
-    private static String firstNumber(String folded) {
-        Matcher matcher = NUMBER.matcher(folded);
-        if (matcher.find()) {
-            return matcher.group(1);
-        }
-        return "";
     }
 
     private static Map<String, String> complements(String folded) {
@@ -187,10 +220,27 @@ public final class PlaceAddressNormalizer {
         return tokens;
     }
 
-    private static boolean streetIdentity(Set<String> left, Set<String> right) {
+    private static String streetKind(Set<String> tokens) {
+        for (String token : tokens) {
+            if (STREET_KINDS.contains(token)) {
+                return token;
+            }
+        }
+        return "";
+    }
+
+    private static boolean streetKindsConflict(String left, String right) {
+        return !left.isEmpty() && !right.isEmpty() && !left.equals(right);
+    }
+
+    private static boolean streetIdentity(
+            Set<String> left, Set<String> right, String leftKind, String rightKind) {
         Set<String> leftCore = core(left);
         Set<String> rightCore = core(right);
-        return !leftCore.isEmpty() && leftCore.equals(rightCore);
+        if (leftCore.isEmpty() || !leftCore.equals(rightCore)) {
+            return false;
+        }
+        return !leftKind.isEmpty() || !rightKind.isEmpty();
     }
 
     private static Set<String> core(Set<String> tokens) {
@@ -199,9 +249,7 @@ public final class PlaceAddressNormalizer {
             if (STREET_TYPES.contains(token) || CONNECTORS.contains(token)) {
                 continue;
             }
-            if (token.length() >= 4) {
-                core.add(token);
-            }
+            core.add(token);
         }
         return core;
     }
@@ -221,15 +269,21 @@ public final class PlaceAddressNormalizer {
         final String door;
         final Set<String> streetTokens;
         final Map<String, String> complements;
+        final String streetKind;
 
-        Parsed(String door, Set<String> streetTokens, Map<String, String> complements) {
+        Parsed(
+                String door,
+                Set<String> streetTokens,
+                Map<String, String> complements,
+                String streetKind) {
             this.door = door;
             this.streetTokens = streetTokens;
             this.complements = complements;
+            this.streetKind = streetKind;
         }
 
         static Parsed empty() {
-            return new Parsed("", Set.of(), Map.of());
+            return new Parsed("", Set.of(), Map.of(), "");
         }
     }
 }

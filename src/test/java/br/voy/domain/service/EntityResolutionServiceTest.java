@@ -189,7 +189,7 @@ class EntityResolutionServiceTest {
                         "eternal love spring",
                         "Rua das Flores, 100",
                         null,
-                        "tourist_attraction");
+                        "establishment,point_of_interest,tourist_attraction");
 
         assertTrue(service.score(seed, google) >= 0.85d);
     }
