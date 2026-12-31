@@ -55,6 +55,9 @@ public class JdbcLoginAttemptAdapter implements LoginAttemptPort, SignupAttemptP
             "DELETE FROM registration.login_attempt WHERE scope = ? AND attempt_key = ? "
                     + "AND (locked_until IS NULL OR locked_until <= NOW())";
 
+    private static final String CLEAR_EMAIL_LOCK =
+            "DELETE FROM registration.login_attempt WHERE scope = ? AND attempt_key = ?";
+
     private static final String PURGE_EXPIRED_LOCKS =
             "DELETE FROM registration.login_attempt WHERE ctid IN ("
                     + "SELECT ctid FROM registration.login_attempt "
@@ -131,6 +134,15 @@ public class JdbcLoginAttemptAdapter implements LoginAttemptPort, SignupAttemptP
             return;
         }
         jdbcTemplate.update(RESET_EMAIL, SCOPE_EMAIL, email);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void clearEmailLock(String email) {
+        if (email == null || email.isBlank()) {
+            return;
+        }
+        jdbcTemplate.update(CLEAR_EMAIL_LOCK, SCOPE_EMAIL, email);
     }
 
     @Override

@@ -1,6 +1,7 @@
 package br.voy.domain.repository;
 
 import br.voy.domain.entity.RoleName;
+import java.util.Optional;
 
 public interface RoleRepository {
 
@@ -9,4 +10,6 @@ public interface RoleRepository {
     boolean hasRole(Long userId, RoleName role);
 
     long countUsers(RoleName role);
+
+    Optional<Long> findSingleUserId(RoleName role);
 }

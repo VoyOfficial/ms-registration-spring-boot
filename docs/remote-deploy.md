@@ -15,8 +15,17 @@ sponsored registry, and OpenAPI against a real base URL.
 4. Set `API_ACCESS_TOKEN` to a long random secret (blueprint already sets
    `REQUIRE_API_TOKEN=true`). Without this value the API returns **503** on
    `/v1/**`. Clients must send `Authorization: Bearer <API_ACCESS_TOKEN>`.
-5. Wait for the first deploy (Flyway runs V1–V21, including the Gramado/Canela
+5. Set `JWT_HMAC_SECRET` (at least 32 bytes), `ADMIN_EMAIL` and
+   `ADMIN_INITIAL_PASSWORD` in the Dashboard. Leave `ADMIN_PASSWORD_RESET`
+   unset or `false` after the admin exists.
+6. Wait for the first deploy (Flyway runs V1–V21, including the Gramado/Canela
    recommendation seed). Free web services may cold-start after idle time.
+
+To rotate the admin password or email on Render: set the new `ADMIN_EMAIL` and
+`ADMIN_INITIAL_PASSWORD`, set `ADMIN_PASSWORD_RESET=true`, restart, confirm
+`POST /api/registration/v1/auth/login` returns 200, then set
+`ADMIN_PASSWORD_RESET=false` and restart again. Do not put the password in a
+migration or in application logs.
 
 Base URL shape:
 
@@ -47,6 +56,10 @@ stable shared env.
 | `PAGINATION_SECRET_KEY` | Required HMAC key for pagination tokens. No default; the old built-in value is rejected. Nearby tokens expire after 30 minutes (`PAGINATION_TOKEN_TTL_SECONDS`). |
 | `REQUIRE_API_TOKEN` | `true` on public hosts (Render). Default `false` locally |
 | `API_ACCESS_TOKEN` | Shared Bearer secret for `/v1/**` when require is on |
+| `JWT_HMAC_SECRET` | HMAC-SHA256 secret for the user JWT. Required, at least 32 bytes |
+| `ADMIN_EMAIL` | Admin email used at bootstrap. Alone it does not rewrite an existing admin |
+| `ADMIN_INITIAL_PASSWORD` | Admin password stored as bcrypt. Alone it does not rewrite an existing hash |
+| `ADMIN_PASSWORD_RESET` | Default `false`. Set `true`, restart, log in, then set `false` and restart |
 | `API_PORT` | Default `8080` |
 | `MANAGEMENT_PORT` | Default `2022`. Set equal to `API_PORT` on single-port hosts |
 | `PROFILE_ACTIVE` | `dev` for remote integration |

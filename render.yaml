@@ -46,6 +46,14 @@ services:
         value: "true"
       - key: API_ACCESS_TOKEN
         sync: false
+      - key: JWT_HMAC_SECRET
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false
+      - key: ADMIN_PASSWORD_RESET
+        sync: false
       - key: ENABLE_MOCK_SERVICES
         value: "false"
       - key: FLYWAY_ENABLE

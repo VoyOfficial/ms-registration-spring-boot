@@ -154,6 +154,7 @@ voy:
     admin:
       email: ""
       initial-password: ""
+      password-reset: false
     login-rate-limit:
       enabled: true
       email-max-failures: 5
