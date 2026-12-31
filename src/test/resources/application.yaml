@@ -100,6 +100,8 @@ voy:
     dedup:
       auto-merge: 0.85
       review-min: 0.65
+      address-match-meters: 50
+      heal-on-startup: false
     google:
       ttl-days: 30
     local-score:

@@ -51,7 +51,9 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
             "SELECT p FROM PlaceModel p WHERE (p.latitude = 0 OR p.latitude IS NULL) AND (p.longitude = 0 OR p.longitude IS NULL) AND p.mergedIntoId IS NULL AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED')")
     List<PlaceModel> findPlacesWithMissingCoordinates();
 
-    List<PlaceModel> findByNameContainingIgnoreCase(String name);
+    @Query(
+            "SELECT p FROM PlaceModel p WHERE LOWER(p.name) LIKE LOWER(CONCAT('%', :name, '%')) AND p.mergedIntoId IS NULL")
+    List<PlaceModel> findByNameContainingIgnoreCase(@Param("name") String name);
 
     @Query(
             "SELECT p FROM PlaceModel p WHERE p.localScore > :minScore AND p.local = true AND (p.permanentlyClosed IS NULL OR p.permanentlyClosed = false) AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') AND p.mergedIntoId IS NULL")

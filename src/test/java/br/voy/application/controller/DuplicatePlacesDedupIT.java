@@ -1,0 +1,386 @@
+package br.voy.application.controller;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import br.voy.domain.entity.NearbyPlaces;
+import br.voy.domain.entity.Place;
+import br.voy.domain.entity.PlaceOrigin;
+import br.voy.domain.ports.CurrentUserPort;
+import br.voy.domain.service.CurationService;
+import br.voy.domain.service.EntityResolutionService;
+import br.voy.domain.service.PlacePersistService;
+import br.voy.infrastructure.config.DedupHealOnStartup;
+import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest(properties = {"voy.jobs.enabled=false", "voy.places.dedup.heal-on-startup=false"})
+@AutoConfigureMockMvc
+class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        NearbyV2PostgresSupport.register(registry);
+    }
+
+    static {
+        NearbyV2PostgresSupport.recreateAndMigrate();
+    }
+
+    @Autowired private EntityResolutionService entityResolutionService;
+    @Autowired private PlacePersistService placePersistService;
+    @Autowired private CurationService curationService;
+    @Autowired private DedupHealOnStartup dedupHealOnStartup;
+
+    @MockBean private CurrentUserPort currentUserPort;
+
+    @Test
+    @DisplayName("Job merges a cross-language pair on the migrated schema")
+    void jobMergesCrossLanguagePairOnMigratedSchema() {
+        long older =
+                insertAddressed(
+                        "fonte job local",
+                        "Rua Job Merge, 100",
+                        -29.501,
+                        -51.001,
+                        "tourist_attraction",
+                        null);
+        long newer =
+                insertAddressed(
+                        "job love spring",
+                        "Rua Job Merge, 100",
+                        -29.501,
+                        -51.001,
+                        "tourist_attraction",
+                        null);
+
+        entityResolutionService.resolveOutstanding();
+
+        assertEquals(
+                older,
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        newer));
+        assertNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        older));
+    }
+
+    @Test
+    @DisplayName("Discover lists the survivor once")
+    void discoverListsSurvivorOnce() throws Exception {
+        insertAddressed(
+                "fonte discover local",
+                "Rua Discover Merge, 110",
+                -29.521,
+                -51.021,
+                "tourist_attraction",
+                null);
+        insertAddressed(
+                "discover love spring",
+                "Rua Discover Merge, 110",
+                -29.521,
+                -51.021,
+                "tourist_attraction",
+                null);
+        entityResolutionService.resolveOutstanding();
+
+        MvcResult page =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.521")
+                                        .param("longitude", "-51.021")
+                                        .param("radius", "400"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String body = page.getResponse().getContentAsString();
+        assertTrue(body.contains("fonte discover local"));
+        assertFalse(body.contains("discover love spring"));
+    }
+
+    @Test
+    @DisplayName("Search omits the absorbed name")
+    void searchOmitsAbsorbedName() throws Exception {
+        when(googlePlacesPort.textSearch(anyString(), any(), any(), any(), any()))
+                .thenReturn(new NearbyPlaces(List.of(), null));
+        insertAddressed(
+                "fonte search local",
+                "Rua Search Merge, 120",
+                -29.541,
+                -51.041,
+                "tourist_attraction",
+                null);
+        insertAddressed(
+                "search love spring",
+                "Rua Search Merge, 120",
+                -29.541,
+                -51.041,
+                "tourist_attraction",
+                null);
+        entityResolutionService.resolveOutstanding();
+
+        MvcResult page =
+                mockMvc.perform(
+                                post("/v1/places/search")
+                                        .param("place", "search love spring")
+                                        .param("latitude", "-29.541")
+                                        .param("longitude", "-51.041")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{}"))
+                        .andReturn();
+        String body = page.getResponse().getContentAsString();
+        assertFalse(body.contains("search love spring"));
+    }
+
+    @Test
+    @DisplayName("Same number with disjoint specific types stays separate")
+    void sameNumberDisjointSpecificTypesStaySeparate() {
+        long left =
+                insertAddressed(
+                        "shop alpha",
+                        "Rua Type Split, 130",
+                        -29.561,
+                        -51.061,
+                        null,
+                        "clothing_store");
+        long right =
+                insertAddressed(
+                        "kitchen beta",
+                        "Rua Type Split, 130",
+                        -29.561,
+                        -51.061,
+                        null,
+                        "restaurant");
+
+        entityResolutionService.resolveOutstanding();
+
+        assertNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        left));
+        assertNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        right));
+    }
+
+    @Test
+    @DisplayName("Upsert does not insert a second row for a translated name")
+    void upsertDoesNotInsertSecondRow() {
+        long stored =
+                insertAddressed(
+                        "fonte upsert local",
+                        "Rua Upsert Merge, 140",
+                        -29.581,
+                        -51.081,
+                        "tourist_attraction",
+                        null);
+        int before =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class);
+
+        Place saved =
+                placePersistService.upsertPreservingOrigin(
+                        Place.builder()
+                                .name("upsert love spring")
+                                .address("Rua Upsert Merge, 140")
+                                .category("tourist_attraction")
+                                .googlePlaceId("ChIJ-dup-upsert-95")
+                                .latitude(-29.581)
+                                .longitude(-51.081)
+                                .origin(PlaceOrigin.GOOGLE)
+                                .build());
+
+        assertEquals(stored, saved.getId());
+        assertEquals("fonte upsert local", saved.getName());
+        assertEquals(
+                before,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class));
+    }
+
+    @Test
+    @DisplayName("Curation links a cross-language name at the same address")
+    void curationLinksCrossLanguageSameAddress() {
+        long stored =
+                insertAddressed(
+                        "fonte curation local",
+                        "Rua Curation Merge, 150",
+                        -29.601,
+                        -51.101,
+                        "tourist_attraction",
+                        null);
+        Long userId = insertUser("Dedup Curator", "54000000000995", "10987654325");
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
+                userId);
+        jdbcTemplate.update(
+                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        when(currentUserPort.getCurrentUserId()).thenReturn(userId);
+        int before =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class);
+
+        Place saved =
+                curationService.curate(
+                        Place.builder()
+                                .name("curation love spring")
+                                .address("Rua Curation Merge, 150")
+                                .category("tourist_attraction")
+                                .latitude(-29.601)
+                                .longitude(-51.101)
+                                .build(),
+                        "LOCAL",
+                        "note",
+                        null);
+
+        assertEquals(stored, saved.getId());
+        assertEquals(
+                before,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class));
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE origin = 'CURATOR' AND name = 'curation love spring'",
+                        Integer.class));
+    }
+
+    @Test
+    @DisplayName("Automatic KEPT_SEPARATE is re-evaluated on the migrated schema")
+    void reevaluatesAutomaticKeptSeparate() {
+        long older =
+                insertAddressed(
+                        "fonte kept local",
+                        "Rua Kept Merge, 160",
+                        -29.621,
+                        -51.121,
+                        "tourist_attraction",
+                        null);
+        long newer =
+                insertAddressed(
+                        "kept love spring",
+                        "Rua Kept Merge, 160",
+                        -29.621,
+                        -51.121,
+                        "tourist_attraction",
+                        null);
+        long low = Math.min(older, newer);
+        long high = Math.max(older, newer);
+        Long candidateId =
+                jdbcTemplate.queryForObject(
+                        "INSERT INTO registration.place_dedup_candidate "
+                                + "(place_a_id, place_b_id, place_low_id, place_high_id, score, state) "
+                                + "VALUES (?, ?, ?, ?, 0.40, 'KEPT_SEPARATE') RETURNING id",
+                        Long.class,
+                        older,
+                        newer,
+                        low,
+                        high);
+
+        entityResolutionService.resolveOutstanding();
+
+        assertEquals(
+                older,
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        newer));
+        assertEquals(
+                candidateId,
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM registration.place_dedup_candidate WHERE place_low_id = ? AND place_high_id = ?",
+                        Long.class,
+                        low,
+                        high));
+        assertEquals(
+                "MERGED",
+                jdbcTemplate.queryForObject(
+                        "SELECT state FROM registration.place_dedup_candidate WHERE id = ?",
+                        String.class,
+                        candidateId));
+    }
+
+    @Test
+    @DisplayName("Heal after ready merges address duplicates without blocking health")
+    void healOnStartupMergesExistingPairWithoutBlockingReady() throws Exception {
+        long older =
+                insertAddressed(
+                        "fonte heal local",
+                        "Rua Heal Merge, 170",
+                        -29.641,
+                        -51.141,
+                        "tourist_attraction",
+                        null);
+        long newer =
+                insertAddressed(
+                        "heal love spring",
+                        "Rua Heal Merge, 170",
+                        -29.641,
+                        -51.141,
+                        "tourist_attraction",
+                        null);
+
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.641")
+                                .param("longitude", "-51.141")
+                                .param("radius", "400"))
+                .andExpect(status().isOk());
+        assertFalse(ApplicationRunner.class.isAssignableFrom(DedupHealOnStartup.class));
+        dedupHealOnStartup.heal();
+
+        assertEquals(
+                older,
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        newer));
+    }
+
+    private long insertAddressed(
+            String name,
+            String address,
+            double lat,
+            double lon,
+            String category,
+            String googleTypes) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO registration.place "
+                        + "(name, address, latitude, longitude, origin, visibility, category, google_types, destination_id) "
+                        + "VALUES (?, ?, ?, ?, 'GOOGLE', 'PUBLISHED', ?, ?, "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
+                Long.class,
+                name,
+                address,
+                lat,
+                lon,
+                category,
+                googleTypes);
+    }
+}

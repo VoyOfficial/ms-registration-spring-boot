@@ -47,6 +47,10 @@ class PlacePersistServiceTest {
                 persistService,
                 "ownBasePlaceMatcher",
                 new OwnBasePlaceMatcher(placeRepository, linkRepository));
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                persistService,
+                "publishedPlaceAddressMatcher",
+                new PublishedPlaceAddressMatcher(placeRepository));
     }
 
     @Test
@@ -261,6 +265,99 @@ class PlacePersistServiceTest {
         assertThrows(
                 br.voy.domain.exception.PlacePersistenceConflictException.class,
                 () -> persistService.upsertPreservingOrigin(incoming));
+        verify(placeRepository, never()).savePlace(any(Place.class));
+    }
+
+    @Test
+    @DisplayName("Upsert keeps the stored name when the address matcher joins a translated name")
+    void upsertKeepsStoredNameOnAddressMatch() {
+        Place stored =
+                Place.builder()
+                        .id(21L)
+                        .name("fonte local")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .origin(PlaceOrigin.GOOGLE)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .googlePlaceId("ChIJ-stored")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        Place incoming =
+                Place.builder()
+                        .name("eternal love spring")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .googlePlaceId("ChIJ-incoming")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        when(placeRepository.findPlaceByGooglePlaceId("ChIJ-incoming"))
+                .thenReturn(Optional.empty());
+        when(linkRepository.findBySourceAndExternalId(PlaceSource.GOOGLE, "ChIJ-incoming"))
+                .thenReturn(Optional.empty());
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of());
+        when(placeRepository.findResolvablePlacesWithoutPhotosNear(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(stored));
+        when(placeRepository.savePlace(any(Place.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Place saved = persistService.upsertPreservingOrigin(incoming);
+
+        assertEquals(21L, saved.getId());
+        assertEquals("fonte local", saved.getName());
+        verify(placeRepository, never())
+                .savePlace(org.mockito.ArgumentMatchers.argThat(place -> place.getId() == null));
+    }
+
+    @Test
+    @DisplayName("saveIfAbsent does not insert a cross-language duplicate at the same address")
+    void saveIfAbsentDoesNotInsertCrossLanguageDuplicate() {
+        Place stored =
+                Place.builder()
+                        .id(22L)
+                        .name("fonte local")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .origin(PlaceOrigin.GOOGLE)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .googlePlaceId("ChIJ-stored-2")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        Place incoming =
+                Place.builder()
+                        .name("eternal love spring")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .googlePlaceId("ChIJ-incoming-2")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        when(placeRepository.findPlaceByGooglePlaceId("ChIJ-incoming-2"))
+                .thenReturn(Optional.empty());
+        when(linkRepository.findBySourceAndExternalId(PlaceSource.GOOGLE, "ChIJ-incoming-2"))
+                .thenReturn(Optional.empty());
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of());
+        when(placeRepository.findResolvablePlacesWithoutPhotosNear(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(stored));
+
+        persistService.saveIfAbsent(incoming);
+
         verify(placeRepository, never()).savePlace(any(Place.class));
     }
 
