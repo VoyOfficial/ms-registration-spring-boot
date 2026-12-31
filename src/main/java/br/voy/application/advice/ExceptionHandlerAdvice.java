@@ -43,6 +43,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import javax.servlet.http.HttpServletRequest;
+import javax.validation.ConstraintViolation;
+import javax.validation.ConstraintViolationException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -636,6 +638,18 @@ public class ExceptionHandlerAdvice {
                         PlacePageSizeExceededException.MESSAGE_KEY,
                         new Object[] {ex.getMaxPageSize()},
                         LocaleContextHolder.getLocale());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new DefaultResponse<>(message, null));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public final ResponseEntity<DefaultResponse<String>> handleConstraintViolationException(
+            ConstraintViolationException ex) {
+        var message =
+                ex.getConstraintViolations().stream()
+                        .map(ConstraintViolation::getMessage)
+                        .findFirst()
+                        .orElse(ex.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new DefaultResponse<>(message, null));
     }

@@ -31,10 +31,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Collections;
 import java.util.stream.Collectors;
 import javax.validation.Valid;
+import javax.validation.constraints.DecimalMin;
+import javax.validation.constraints.Min;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,6 +50,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @Tag(name = "Place", description = "Endpoint with all operations of Places")
+@Validated
 @RestController
 @RequestMapping("/v1/places")
 public class PlaceController {
@@ -404,8 +408,10 @@ public class PlaceController {
             responseCode = "400",
             description =
                     "DefaultResponse when required latitude/longitude are missing, coordinates have"
-                            + " an invalid format, error.places.recommendation.out.of.range, or"
-                            + " error.places.recommendation.page.size.exceeded",
+                            + " an invalid format, error.places.recommendation.out.of.range,"
+                            + " error.places.recommendation.page.size.exceeded,"
+                            + " error.places.recommendation.page.size.invalid, or"
+                            + " error.places.recommendation.range.invalid",
             content =
                     @Content(
                             mediaType = "application/json",
@@ -430,10 +436,14 @@ public class PlaceController {
             @RequestParam(required = false)
                     @Parameter(description = "Optional search radius in kilometers")
                     @Schema(example = "10", type = "Double")
+                    @DecimalMin(
+                            value = "0",
+                            message = "{error.places.recommendation.range.invalid}")
                     Double range,
             @RequestParam(required = false, defaultValue = "5")
                     @Parameter(description = "Number of results per page")
                     @Schema(example = "5", type = "Integer")
+                    @Min(value = 1, message = "{error.places.recommendation.page.size.invalid}")
                     Integer pageSize,
             @RequestParam(required = false, defaultValue = "")
                     @Parameter(description = "Token for pagination (opaque string)")
