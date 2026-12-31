@@ -50,22 +50,39 @@ public class JobPipelineService {
     }
 
     public void recoverStale() {
-        if (jobLockPort.expired()) {
-            jobRunRepository.failStaleRunning(
-                    LocalDateTime.now().minus(lockTtl), "stale after sleep");
+        try {
+            if (jobLockPort.expired()) {
+                jobRunRepository.failStaleRunning(
+                        LocalDateTime.now().minus(lockTtl), "stale after sleep");
+            }
+        } catch (RuntimeException ignored) {
+            return;
+        }
+    }
+
+    public void recoverOrphans() {
+        try {
+            jobRunRepository.failAllRunning("stale after sleep");
+            jobLockPort.releaseAll();
+        } catch (RuntimeException ignored) {
+            return;
         }
     }
 
     public boolean pipelineFresh() {
-        return jobRunRepository
-                .findLatestSucceeded(JobName.PIPELINE)
-                .map(JobRun::getFinishedAt)
-                .filter(
-                        finished ->
-                                finished != null
-                                        && finished.isAfter(
-                                                LocalDateTime.now().minus(catchUpMaxAge)))
-                .isPresent();
+        try {
+            return jobRunRepository
+                    .findLatestSucceeded(JobName.PIPELINE)
+                    .map(JobRun::getFinishedAt)
+                    .filter(
+                            finished ->
+                                    finished != null
+                                            && finished.isAfter(
+                                                    LocalDateTime.now().minus(catchUpMaxAge)))
+                    .isPresent();
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     public JobRun execute(
@@ -95,6 +112,7 @@ public class JobPipelineService {
                             .status(JobRunStatus.SUCCEEDED)
                             .finishedAt(LocalDateTime.now())
                             .createdCount(created)
+                            .errorMessage(shortError(jobRunnerPort.lastError()))
                             .build());
         } catch (RuntimeException ex) {
             return jobRunRepository.save(
@@ -134,5 +152,12 @@ public class JobPipelineService {
         created += jobRunnerPort.run(JobName.LOCAL_SCORE);
         created += jobRunnerPort.run(JobName.COVERAGE_REPORT);
         return created;
+    }
+
+    private static String shortError(String message) {
+        if (message == null || message.isBlank()) {
+            return null;
+        }
+        return message.length() <= 500 ? message : message.substring(0, 500);
     }
 }

@@ -2,6 +2,7 @@ package br.voy.infrastructure.job;
 
 import br.voy.domain.entity.JobName;
 import br.voy.domain.ports.JobRunnerPort;
+import br.voy.domain.service.OpenDataIngestionService;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -15,6 +16,7 @@ public class JobRunnerAdapter implements JobRunnerPort {
     private final LocalScoreRecomputeJob localScoreRecomputeJob;
     private final CoverageReportJob coverageReportJob;
     private final GoogleRevalidationJob googleRevalidationJob;
+    private final OpenDataIngestionService openDataIngestionService;
 
     public JobRunnerAdapter(
             OpenDataSyncJob openDataSyncJob,
@@ -24,7 +26,8 @@ public class JobRunnerAdapter implements JobRunnerPort {
             TouristHotspotDerivationJob touristHotspotDerivationJob,
             LocalScoreRecomputeJob localScoreRecomputeJob,
             CoverageReportJob coverageReportJob,
-            GoogleRevalidationJob googleRevalidationJob) {
+            GoogleRevalidationJob googleRevalidationJob,
+            OpenDataIngestionService openDataIngestionService) {
         this.openDataSyncJob = openDataSyncJob;
         this.cadasturSyncJob = cadasturSyncJob;
         this.entityResolutionJob = entityResolutionJob;
@@ -33,6 +36,12 @@ public class JobRunnerAdapter implements JobRunnerPort {
         this.localScoreRecomputeJob = localScoreRecomputeJob;
         this.coverageReportJob = coverageReportJob;
         this.googleRevalidationJob = googleRevalidationJob;
+        this.openDataIngestionService = openDataIngestionService;
+    }
+
+    @Override
+    public String lastError() {
+        return openDataIngestionService.lastError();
     }
 
     @Override

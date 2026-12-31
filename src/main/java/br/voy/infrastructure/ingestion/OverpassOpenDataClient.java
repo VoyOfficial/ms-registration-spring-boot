@@ -1,6 +1,10 @@
 package br.voy.infrastructure.ingestion;
 
 import br.voy.domain.entity.GeoPolygon;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -8,6 +12,7 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -15,11 +20,16 @@ import org.springframework.stereotype.Component;
 @Component
 public class OverpassOpenDataClient {
 
+    static final double TILE_DEGREES = 0.12d;
+    static final int TILE_ELEMENT_CAP = 250;
+    static final int TOTAL_ELEMENT_CAP = 2000;
+
     private final String overpassUrl;
     private final String userAgent;
     private final int timeoutMs;
     private final int maxBytes;
     private final String allowedHosts;
+    private final ObjectMapper mapper = new ObjectMapper();
 
     public OverpassOpenDataClient(
             @Value("${voy.opendata.overpass-url:https://overpass-api.de/api/interpreter}")
@@ -36,19 +46,48 @@ public class OverpassOpenDataClient {
     }
 
     public byte[] fetchPlaces(GeoPolygon polygon, double bufferKm) {
+        if (polygon == null || polygon.ring().isEmpty()) {
+            return emptyPayload();
+        }
         double[] box = bbox(polygon, bufferKm);
-        String query =
-                "[out:json][timeout:25];("
-                        + nodeWay("tourism", box)
-                        + nodeWay("amenity", box)
-                        + nodeWay("shop", box)
-                        + ");out center;";
-        return post(query, timeoutMs);
+        if (box == null) {
+            return emptyPayload();
+        }
+        try {
+            ObjectNode merged = mapper.createObjectNode();
+            ArrayNode elements = merged.putArray("elements");
+            for (double[] tile : tiles(box)) {
+                if (elements.size() >= TOTAL_ELEMENT_CAP) {
+                    break;
+                }
+                JsonNode root = mapper.readTree(post(placeQuery(tile), timeoutMs));
+                JsonNode tileElements = root.path("elements");
+                if (!tileElements.isArray()) {
+                    continue;
+                }
+                for (JsonNode element : tileElements) {
+                    if (elements.size() >= TOTAL_ELEMENT_CAP) {
+                        break;
+                    }
+                    elements.add(element);
+                }
+            }
+            byte[] payload = mapper.writeValueAsBytes(merged);
+            if (payload.length > maxBytes) {
+                throw new IllegalStateException("open data file exceeds max bytes");
+            }
+            return payload;
+        } catch (IOException ex) {
+            throw new IllegalStateException("open data file unreadable: overpass", ex);
+        }
     }
 
     public byte[] fetchMunicipality(double latitude, double longitude, int boundaryTimeoutMs) {
+        int timeoutSec = Math.max(1, boundaryTimeoutMs / 1000);
         String query =
-                "[out:json][timeout:8];is_in("
+                "[out:json][timeout:"
+                        + timeoutSec
+                        + "];is_in("
                         + latitude
                         + ","
                         + longitude
@@ -62,6 +101,19 @@ public class OverpassOpenDataClient {
         } catch (RuntimeException ex) {
             return "";
         }
+    }
+
+    private String placeQuery(double[] box) {
+        int timeoutSec = Math.max(1, timeoutMs / 1000);
+        return "[out:json][timeout:"
+                + timeoutSec
+                + "];("
+                + nodeWay("tourism", box)
+                + nodeWay("amenity", box)
+                + nodeWay("shop", box)
+                + ");out center "
+                + TILE_ELEMENT_CAP
+                + ";";
     }
 
     private String nodeWay(String key, double[] box) {
@@ -79,13 +131,13 @@ public class OverpassOpenDataClient {
 
     static double[] bbox(GeoPolygon polygon, double bufferKm) {
         List<double[]> ring = polygon == null ? List.of() : polygon.ring();
+        if (ring.isEmpty()) {
+            return null;
+        }
         double minLat = 90;
         double minLon = 180;
         double maxLat = -90;
         double maxLon = -180;
-        if (ring.isEmpty()) {
-            return new double[] {-90, -180, 90, 180};
-        }
         for (double[] point : ring) {
             minLat = Math.min(minLat, point[0]);
             maxLat = Math.max(maxLat, point[0]);
@@ -94,6 +146,25 @@ public class OverpassOpenDataClient {
         }
         double pad = Math.max(bufferKm, 0d) / 111.32d;
         return new double[] {minLat - pad, minLon - pad, maxLat + pad, maxLon + pad};
+    }
+
+    static List<double[]> tiles(double[] box) {
+        List<double[]> tiles = new ArrayList<>();
+        for (double south = box[0]; south < box[2]; south += TILE_DEGREES) {
+            double north = Math.min(box[2], south + TILE_DEGREES);
+            for (double west = box[1]; west < box[3]; west += TILE_DEGREES) {
+                double east = Math.min(box[3], west + TILE_DEGREES);
+                tiles.add(new double[] {south, west, north, east});
+            }
+        }
+        if (tiles.isEmpty()) {
+            tiles.add(box);
+        }
+        return tiles;
+    }
+
+    private byte[] emptyPayload() {
+        return "{\"elements\":[]}".getBytes(StandardCharsets.UTF_8);
     }
 
     private byte[] post(String query, int timeout) {

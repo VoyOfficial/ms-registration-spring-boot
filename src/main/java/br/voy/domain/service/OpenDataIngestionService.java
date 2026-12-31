@@ -96,6 +96,7 @@ public class OpenDataIngestionService {
     }
 
     public int syncAll(PlaceSource wanted) {
+        lastError = null;
         if (destinationRepository == null) {
             return 0;
         }

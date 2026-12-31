@@ -56,4 +56,9 @@ public class JdbcJobLockAdapter implements JobLockPort {
         }
         return rows.get(0).toLocalDateTime().isBefore(LocalDateTime.now());
     }
+
+    @Override
+    public void releaseAll() {
+        jdbcTemplate.update("DELETE FROM registration.job_lock WHERE lock_name = ?", LOCK_NAME);
+    }
 }

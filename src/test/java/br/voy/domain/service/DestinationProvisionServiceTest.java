@@ -108,4 +108,36 @@ class DestinationProvisionServiceTest {
         assertNull(service.ensure(-23.5614, -46.6559));
         verify(destinationRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("Catch-up lookup cap counts failed Overpass attempts")
+    void lookupCapCountsFailedAttempts() {
+        when(destinationRepository.findAll()).thenReturn(List.of());
+        when(boundaryPort.findMunicipality(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble()))
+                .thenThrow(new IllegalStateException("timeout"));
+        DestinationProvisionService service =
+                new DestinationProvisionService(
+                        destinationRepository,
+                        new DestinationResolver(br.voy.testsupport.GeoJsonPolygons::parse),
+                        boundaryPort,
+                        true);
+        java.util.ArrayList<br.voy.domain.entity.Place> places = new java.util.ArrayList<>();
+        for (int i = 0; i < 25; i++) {
+            places.add(
+                    br.voy.domain.entity.Place.builder()
+                            .latitude(-23.56 - (i * 0.01))
+                            .longitude(-46.65)
+                            .build());
+        }
+
+        int lookups = service.provisionMissing(places, 20);
+
+        assertEquals(20, lookups);
+        verify(boundaryPort, org.mockito.Mockito.times(20))
+                .findMunicipality(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble());
+    }
 }

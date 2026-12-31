@@ -9,4 +9,6 @@ public interface JobLockPort {
     void release(String owner);
 
     boolean expired();
+
+    void releaseAll();
 }

@@ -84,6 +84,17 @@ class JobRunPostgresIT extends NearbyV2HttpPostgresFixture {
                 jdbcTemplate.queryForObject(
                         "SELECT status FROM registration.job_run WHERE job_name = 'PIPELINE' AND trigger = 'CATCH_UP' ORDER BY id DESC LIMIT 1",
                         String.class));
+        jdbcTemplate.update(
+                "INSERT INTO registration.job_run (job_name, trigger, status, started_at, created_count) "
+                        + "VALUES ('PIPELINE', 'ADMIN', 'RUNNING', NOW(), 0)");
+        jdbcTemplate.update(
+                "INSERT INTO registration.job_lock (lock_name, locked_until, owner) VALUES ('jobs', NOW() + INTERVAL '30 minutes', 'live') "
+                        + "ON CONFLICT (lock_name) DO UPDATE SET locked_until = NOW() + INTERVAL '30 minutes', owner = 'live'");
+        mockMvc.perform(post("/v1/admin/jobs/pipeline/run").header("X-User-Token", jwt(adminId)))
+                .andExpect(status().isConflict());
+        jdbcTemplate.update("DELETE FROM registration.job_lock");
+        jdbcTemplate.update(
+                "UPDATE registration.job_run SET status = 'FAILED', finished_at = NOW() WHERE status = 'RUNNING'");
         mockMvc.perform(post("/v1/admin/jobs/pipeline/run").header("X-User-Token", jwt(adminId)))
                 .andExpect(status().isAccepted());
         waitForStatus("PIPELINE", "SUCCEEDED");

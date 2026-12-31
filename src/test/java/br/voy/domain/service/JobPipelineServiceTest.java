@@ -52,6 +52,7 @@ class JobPipelineServiceTest {
         when(jobRunnerPort.run(JobName.TOURIST_HOTSPOT)).thenReturn(0);
         when(jobRunnerPort.run(JobName.LOCAL_SCORE)).thenReturn(0);
         when(jobRunnerPort.run(JobName.COVERAGE_REPORT)).thenReturn(1);
+        when(jobRunnerPort.lastError()).thenReturn("destination timeout");
         JobPipelineService service =
                 new JobPipelineService(
                         jobRunnerPort,
@@ -67,5 +68,6 @@ class JobPipelineServiceTest {
 
         assertEquals(JobRunStatus.SUCCEEDED, result.getStatus());
         assertEquals(3, result.getCreatedCount());
+        assertEquals("destination timeout", result.getErrorMessage());
     }
 }

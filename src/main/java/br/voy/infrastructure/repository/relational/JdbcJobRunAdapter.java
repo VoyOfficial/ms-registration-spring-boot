@@ -113,6 +113,15 @@ public class JdbcJobRunAdapter implements JobRunRepository {
                 Timestamp.valueOf(cutoff));
     }
 
+    @Override
+    public int failAllRunning(String errorMessage) {
+        return jdbcTemplate.update(
+                "UPDATE registration.job_run SET status = 'FAILED', finished_at = ?, error_message = ? "
+                        + "WHERE status = 'RUNNING'",
+                Timestamp.valueOf(LocalDateTime.now()),
+                trim(errorMessage));
+    }
+
     private static LocalDateTime toTime(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toLocalDateTime();
     }

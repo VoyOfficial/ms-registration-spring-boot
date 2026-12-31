@@ -57,7 +57,7 @@ public class OsmExtractAdapter extends FileOpenDataAdapter {
         if (!live()) {
             return super.readWithin(polygon, bufferKm);
         }
-        if (overpass == null || polygon == null) {
+        if (overpass == null || polygon == null || polygon.ring().isEmpty()) {
             return List.of();
         }
         return parse(overpass.fetchPlaces(polygon, bufferKm));

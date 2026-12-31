@@ -49,4 +49,19 @@ class JobTriggerServiceTest {
         when(roleRepository.hasRole(1L, RoleName.ADMIN)).thenReturn(true);
         assertThrows(JobUnknownException.class, () -> service.trigger("not-a-job"));
     }
+
+    @Test
+    @DisplayName("Failed RUNNING insert releases the lock")
+    void failedInsertReleasesLock() {
+        when(currentUserPort.getCurrentUserId()).thenReturn(1L);
+        when(roleRepository.hasRole(1L, br.voy.domain.entity.RoleName.ADMIN)).thenReturn(true);
+        when(jobPipelineService.tryLock(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+        when(jobRunRepository.save(org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new IllegalStateException("db"));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class, () -> service.trigger("pipeline"));
+        org.mockito.Mockito.verify(jobPipelineService)
+                .unlock(org.mockito.ArgumentMatchers.anyString());
+    }
 }

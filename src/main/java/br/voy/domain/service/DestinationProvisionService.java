@@ -2,9 +2,11 @@ package br.voy.domain.service;
 
 import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.MunicipalBoundary;
+import br.voy.domain.entity.Place;
 import br.voy.domain.ports.OsmAdminBoundaryPort;
 import br.voy.domain.repository.DestinationRepository;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,13 +55,13 @@ public class DestinationProvisionService {
         }
     }
 
-    public int provisionMissing(java.util.List<br.voy.domain.entity.Place> places, int limit) {
-        int created = 0;
+    public int provisionMissing(List<Place> places, int limit) {
+        int lookups = 0;
         if (places == null) {
             return 0;
         }
-        for (br.voy.domain.entity.Place place : places) {
-            if (created >= limit) {
+        for (Place place : places) {
+            if (lookups >= limit) {
                 break;
             }
             Destination before =
@@ -70,12 +72,10 @@ public class DestinationProvisionService {
             if (before != null) {
                 continue;
             }
-            Destination saved = ensure(place.getLatitude(), place.getLongitude());
-            if (saved != null && saved.getId() != null) {
-                created++;
-            }
+            lookups++;
+            ensure(place.getLatitude(), place.getLongitude());
         }
-        return created;
+        return lookups;
     }
 
     private Destination save(MunicipalBoundary boundary) {

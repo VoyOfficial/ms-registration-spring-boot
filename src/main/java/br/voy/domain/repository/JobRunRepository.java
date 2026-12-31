@@ -19,4 +19,6 @@ public interface JobRunRepository {
     Optional<JobRun> findLatestSucceeded(JobName jobName);
 
     int failStaleRunning(LocalDateTime cutoff, String errorMessage);
+
+    int failAllRunning(String errorMessage);
 }

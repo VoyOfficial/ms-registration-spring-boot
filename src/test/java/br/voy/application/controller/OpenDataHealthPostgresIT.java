@@ -8,10 +8,16 @@ import br.voy.infrastructure.config.OpenDataStartupLogger;
 import br.voy.infrastructure.ingestion.OverpassStubServer;
 import br.voy.infrastructure.job.OpenDataSyncJob;
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthEndpoint;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -57,15 +63,30 @@ class OpenDataHealthPostgresIT {
     @DisplayName("Health openData stays UP and reports OSM count without secrets")
     void healthReportsOsmWithoutSecrets() {
         openDataSyncJob.runAll();
-        var health = healthEndpoint.health();
-        assertEquals("UP", health.getStatus().getCode());
-        var component = healthEndpoint.healthForPath("openData");
-        String body = String.valueOf(component);
-        assertTrue(body.contains("OSM") || body.contains("osmMode"));
+        assertEquals("UP", healthEndpoint.health().getStatus().getCode());
+        Health component = (Health) healthEndpoint.healthForPath("openData");
+        assertEquals("UP", component.getStatus().getCode());
+        assertEquals(Boolean.FALSE, component.getDetails().get("jobsEnabled"));
+        assertEquals("LIVE", component.getDetails().get("osmMode"));
+        assertEquals("OFF", component.getDetails().get("fsqMode"));
+        assertEquals("OFF", component.getDetails().get("cadasturMode"));
+        @SuppressWarnings("unchecked")
+        Map<String, Integer> origins = (Map<String, Integer>) component.getDetails().get("origins");
+        assertTrue(origins.get("OSM") > 0);
+        String body = String.valueOf(component.getDetails());
         assertFalse(body.contains("overpass-api.de"));
         assertFalse(body.toLowerCase().contains("password"));
+        Logger logger = (Logger) LoggerFactory.getLogger(OpenDataStartupLogger.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
         openDataStartupLogger.onReady();
-        assertEquals("LIVE", OpenDataStartupLogger.mode("", true));
-        assertEquals("OFF", OpenDataStartupLogger.mode("", false));
+        String logs =
+                appender.list.stream()
+                        .map(ILoggingEvent::getFormattedMessage)
+                        .reduce("", (left, right) -> left + " " + right);
+        assertTrue(logs.contains("pipeline stale") || logs.contains("OFF"));
+        assertFalse(logs.contains("overpass-api.de"));
+        logger.detachAppender(appender);
     }
 }

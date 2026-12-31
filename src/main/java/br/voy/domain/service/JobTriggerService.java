@@ -59,15 +59,21 @@ public class JobTriggerService implements JobTriggerUseCase {
         if (!jobPipelineService.tryLock(owner)) {
             throw new JobAlreadyRunningException();
         }
-        JobRun accepted =
-                jobRunRepository.save(
-                        JobRun.builder()
-                                .jobName(name)
-                                .trigger(JobTrigger.ADMIN)
-                                .status(br.voy.domain.entity.JobRunStatus.RUNNING)
-                                .startedAt(java.time.LocalDateTime.now())
-                                .createdCount(0)
-                                .build());
+        JobRun accepted;
+        try {
+            accepted =
+                    jobRunRepository.save(
+                            JobRun.builder()
+                                    .jobName(name)
+                                    .trigger(JobTrigger.ADMIN)
+                                    .status(br.voy.domain.entity.JobRunStatus.RUNNING)
+                                    .startedAt(java.time.LocalDateTime.now())
+                                    .createdCount(0)
+                                    .build());
+        } catch (RuntimeException ex) {
+            jobPipelineService.unlock(owner);
+            throw ex;
+        }
         executor.submit(
                 () -> {
                     try {

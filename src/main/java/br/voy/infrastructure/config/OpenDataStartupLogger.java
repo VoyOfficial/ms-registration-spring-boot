@@ -41,7 +41,7 @@ public class OpenDataStartupLogger {
 
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
-        jobPipelineService.recoverStale();
+        jobPipelineService.recoverOrphans();
         boolean fresh = jobPipelineService.pipelineFresh();
         logger.info(
                 "OPEN DATA STARTUP - jobs {} live {} osm {} fsq {} cadastur {} pipelineFresh {} lastPipeline {}",
@@ -51,15 +51,23 @@ public class OpenDataStartupLogger {
                 mode(fsqUri, false),
                 mode(cadasturUri, false),
                 fresh,
-                jobRunRepository
-                        .findLatest(JobName.PIPELINE)
-                        .map(run -> run.getStatus().name())
-                        .orElse("none"));
+                latestPipelineStatus());
         if (!fresh) {
             logger.info("OPEN DATA STARTUP - pipeline stale");
         }
         if ("OFF".equals(mode(osmUri, liveEnabled))) {
             logger.info("OPEN DATA STARTUP - source OFF osm");
+        }
+    }
+
+    private String latestPipelineStatus() {
+        try {
+            return jobRunRepository
+                    .findLatest(JobName.PIPELINE)
+                    .map(run -> run.getStatus().name())
+                    .orElse("none");
+        } catch (RuntimeException ex) {
+            return "none";
         }
     }
 

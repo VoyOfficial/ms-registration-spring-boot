@@ -62,9 +62,15 @@ class OpenDataLiveOsmPostgresIT {
     void liveOsmUsesBboxAndDiscoverShowsOsm() throws Exception {
         int first = openDataSyncJob.runAll();
         assertTrue(first >= 1);
-        String body = stub.lastBody();
-        assertTrue(body.contains("-29.55") || body.contains("-29.5"));
-        assertFalse(body.contains("-90"));
+        for (String body : stub.bodies()) {
+            if (body.contains("is_in(")) {
+                continue;
+            }
+            assertTrue(body.contains("-29."));
+            assertFalse(body.contains("-90,-180,90,180"));
+            assertFalse(body.contains("-90.0,-180.0,90.0,180.0"));
+            assertTrue(body.contains("out center"));
+        }
         assertEquals(
                 1,
                 jdbcTemplate.queryForObject(

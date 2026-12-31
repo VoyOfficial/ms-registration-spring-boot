@@ -52,15 +52,19 @@ public class OpenDataHealthIndicator implements HealthIndicator {
         details.put("cadasturMode", OpenDataStartupLogger.mode(cadasturUri, false));
         details.put("destinations", destinationRepository.findAll().size());
         details.put("origins", originCounts());
-        jobRunRepository
-                .findLatestSucceeded(JobName.PIPELINE)
-                .ifPresent(
-                        run ->
-                                details.put(
-                                        "lastPipelineSuccess",
-                                        run.getFinishedAt() == null
-                                                ? null
-                                                : run.getFinishedAt().toString()));
+        try {
+            jobRunRepository
+                    .findLatestSucceeded(JobName.PIPELINE)
+                    .ifPresent(
+                            run ->
+                                    details.put(
+                                            "lastPipelineSuccess",
+                                            run.getFinishedAt() == null
+                                                    ? null
+                                                    : run.getFinishedAt().toString()));
+        } catch (RuntimeException ignored) {
+            details.put("lastPipelineSuccess", null);
+        }
         return Health.up().withDetails(details).build();
     }
 
@@ -71,14 +75,18 @@ public class OpenDataHealthIndicator implements HealthIndicator {
         counts.put("CADASTUR", 0);
         counts.put("CURATOR", 0);
         counts.put("GOOGLE", 0);
-        jdbcTemplate.query(
-                "SELECT origin, COUNT(*) FROM registration.place WHERE merged_into_id IS NULL GROUP BY origin",
-                rows -> {
-                    String origin = rows.getString(1);
-                    if (origin != null) {
-                        counts.put(origin, rows.getInt(2));
-                    }
-                });
+        try {
+            jdbcTemplate.query(
+                    "SELECT origin, COUNT(*) FROM registration.place WHERE merged_into_id IS NULL GROUP BY origin",
+                    rows -> {
+                        String origin = rows.getString(1);
+                        if (origin != null) {
+                            counts.put(origin, rows.getInt(2));
+                        }
+                    });
+        } catch (RuntimeException ignored) {
+            return counts;
+        }
         return counts;
     }
 }

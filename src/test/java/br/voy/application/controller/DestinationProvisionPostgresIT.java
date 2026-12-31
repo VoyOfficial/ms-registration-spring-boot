@@ -35,15 +35,7 @@ class DestinationProvisionPostgresIT {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) throws Exception {
         NearbyV2PostgresSupport.register(registry);
-        stub =
-                new OverpassStubServer(
-                        "{\"elements\":[{\"type\":\"relation\",\"id\":298285,\"tags\":{\"name\":\"Sao Paulo\",\"admin_level\":\"8\"},"
-                                + "\"members\":[{\"role\":\"outer\",\"geometry\":["
-                                + "{\"lat\":-23.60,\"lon\":-46.70},"
-                                + "{\"lat\":-23.60,\"lon\":-46.60},"
-                                + "{\"lat\":-23.50,\"lon\":-46.60},"
-                                + "{\"lat\":-23.50,\"lon\":-46.70},"
-                                + "{\"lat\":-23.60,\"lon\":-46.70}]}]}]}");
+        stub = new OverpassStubServer(multiWaySaoPaulo());
         registry.add("voy.opendata.osm.uri", () -> "");
         registry.add("voy.opendata.fsq-os.uri", () -> "");
         registry.add("voy.opendata.cadastur.uri", () -> "");
@@ -70,15 +62,7 @@ class DestinationProvisionPostgresIT {
 
     @org.junit.jupiter.api.BeforeEach
     void stubGoogle() {
-        stub.respond(
-                "{\"elements\":[{\"type\":\"relation\",\"id\":298285,\"tags\":{\"name\":\"Sao Paulo\",\"admin_level\":\"8\"},"
-                        + "\"members\":[{\"role\":\"outer\",\"geometry\":["
-                        + "{\"lat\":-23.60,\"lon\":-46.70},"
-                        + "{\"lat\":-23.60,\"lon\":-46.60},"
-                        + "{\"lat\":-23.50,\"lon\":-46.60},"
-                        + "{\"lat\":-23.50,\"lon\":-46.70},"
-                        + "{\"lat\":-23.60,\"lon\":-46.70}]}]}]}",
-                200);
+        stub.respond(multiWaySaoPaulo(), 200);
         when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
                 .thenReturn(new NearbyPlaces(List.of(), null));
         when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
@@ -93,6 +77,13 @@ class DestinationProvisionPostgresIT {
                                 .param("latitude", "-23.5614")
                                 .param("longitude", "-46.6559"))
                 .andExpect(status().isNoContent());
+        int lookups = stub.boundaryRequests();
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-23.5614")
+                                .param("longitude", "-46.6559"))
+                .andExpect(status().isNoContent());
+        assertEquals(lookups, stub.boundaryRequests());
         assertEquals(
                 1,
                 jdbcTemplate.queryForObject(
@@ -135,5 +126,16 @@ class DestinationProvisionPostgresIT {
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.destination WHERE slug LIKE 'osm-%' AND slug <> 'osm-298285'",
                         Integer.class));
+    }
+
+    private static String multiWaySaoPaulo() {
+        return "{\"elements\":[{\"type\":\"relation\",\"id\":298285,\"tags\":{\"name\":\"Sao Paulo\",\"admin_level\":\"8\"},"
+                + "\"bounds\":{\"minlat\":-23.60,\"minlon\":-46.70,\"maxlat\":-23.50,\"maxlon\":-46.60},"
+                + "\"members\":["
+                + "{\"role\":\"outer\",\"geometry\":[{\"lat\":-23.50,\"lon\":-46.60},{\"lat\":-23.50,\"lon\":-46.70}]},"
+                + "{\"role\":\"outer\",\"geometry\":[{\"lat\":-23.60,\"lon\":-46.70},{\"lat\":-23.60,\"lon\":-46.60}]},"
+                + "{\"role\":\"outer\",\"geometry\":[{\"lat\":-23.60,\"lon\":-46.60},{\"lat\":-23.50,\"lon\":-46.60}]},"
+                + "{\"role\":\"outer\",\"geometry\":[{\"lat\":-23.50,\"lon\":-46.70},{\"lat\":-23.60,\"lon\":-46.70}]}"
+                + "]}]}";
     }
 }

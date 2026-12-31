@@ -91,10 +91,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         if (radius > maxRadiusKm * 1000d) {
             throw new PlaceSearchRangeExceededException(maxRadiusKm);
         }
-        if (destinationProvisionService != null) {
-            destinationProvisionService.ensure(
-                    coordinates.getLatitude(), coordinates.getLongitude());
-        }
+        destinationProvisionService.ensure(coordinates.getLatitude(), coordinates.getLongitude());
         NearbyPaginationToken.QueryBinding binding =
                 NearbyPaginationToken.bindingOf(
                         coordinates.getLatitude(), coordinates.getLongitude(), radius, placeType);

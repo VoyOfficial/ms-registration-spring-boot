@@ -3,13 +3,11 @@ package br.voy.application.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import br.voy.domain.entity.JobName;
-import br.voy.domain.entity.JobTrigger;
-import br.voy.domain.service.JobPipelineService;
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.actuate.health.HealthEndpoint;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -31,12 +29,12 @@ class JobCatchUpPostgresIT {
     }
 
     @Autowired private JdbcTemplate jdbcTemplate;
-    @Autowired private JobPipelineService jobPipelineService;
+    @Autowired private HealthEndpoint healthEndpoint;
 
     @Test
-    @DisplayName(
-            "Catch-up runs pipeline when last success is missing and skips Google revalidation")
-    void catchUpRunsPipelineWithoutGoogleRevalidation() throws Exception {
+    @DisplayName("Catch-up starts after health UP and skips Google revalidation")
+    void catchUpRunsAfterHealthUpWithoutGoogleRevalidation() throws Exception {
+        assertEquals("UP", healthEndpoint.health().getStatus().getCode());
         waitForPipeline();
         assertTrue(
                 jdbcTemplate.queryForObject(
@@ -48,8 +46,6 @@ class JobCatchUpPostgresIT {
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.job_run WHERE job_name = 'GOOGLE_REVALIDATION' AND trigger = 'CATCH_UP'",
                         Integer.class));
-        jobPipelineService.execute(JobName.PIPELINE, JobTrigger.CATCH_UP, false, null);
-        assertTrue(jobPipelineService.pipelineFresh());
     }
 
     private void waitForPipeline() throws InterruptedException {

@@ -4,13 +4,20 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class OverpassStubServer {
 
     private final HttpServer server;
     private final AtomicReference<String> lastBody = new AtomicReference<>("");
+    private final List<String> bodies = new ArrayList<>();
+    private final AtomicInteger requests = new AtomicInteger();
+    private final AtomicInteger boundaryRequests = new AtomicInteger();
     private volatile String response;
     private volatile int status = 200;
 
@@ -20,10 +27,19 @@ public final class OverpassStubServer {
         server.createContext(
                 "/api/interpreter",
                 exchange -> {
-                    lastBody.set(
+                    String raw =
                             new String(
                                     exchange.getRequestBody().readAllBytes(),
-                                    StandardCharsets.UTF_8));
+                                    StandardCharsets.UTF_8);
+                    String decoded = URLDecoder.decode(raw, StandardCharsets.UTF_8);
+                    lastBody.set(decoded);
+                    synchronized (bodies) {
+                        bodies.add(decoded);
+                    }
+                    requests.incrementAndGet();
+                    if (decoded.contains("is_in(")) {
+                        boundaryRequests.incrementAndGet();
+                    }
                     byte[] bytes = this.response.getBytes(StandardCharsets.UTF_8);
                     exchange.sendResponseHeaders(this.status, bytes.length);
                     try (OutputStream out = exchange.getResponseBody()) {
@@ -39,6 +55,20 @@ public final class OverpassStubServer {
 
     public String lastBody() {
         return lastBody.get();
+    }
+
+    public List<String> bodies() {
+        synchronized (bodies) {
+            return new ArrayList<>(bodies);
+        }
+    }
+
+    public int requests() {
+        return requests.get();
+    }
+
+    public int boundaryRequests() {
+        return boundaryRequests.get();
     }
 
     public void respond(String body, int status) {
