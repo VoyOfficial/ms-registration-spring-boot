@@ -17,6 +17,7 @@ tags: [bug, place, recommendations, validation]
 ## Sessions
 
 - [[2026-12-31-issue-87-pagesize-range-validation-lean-plan]]
+- [[2026-12-31-issue-87-pagesize-range-validation-lean-checks]]
 
 ## Modulos
 
