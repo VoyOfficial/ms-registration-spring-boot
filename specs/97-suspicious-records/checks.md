@@ -16,10 +16,10 @@ Provas HTTP+Postgres desta issue usam `*HttpPostgresTest` no Surefire (`./mvnw t
   - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#mustOrderByMostCommented,SearchPlacesServiceTest#mustOrderByClosestByDefault,SearchPlacesServiceTest#lowVolumePlaceStillAppearsWhenClosestOrMostCommented`
 
 - [x] C4: Dois publicados com o mesmo `PlaceNameNormalizer.matchKey` e distância ≤ `duplicate-radius-meters` (default 50) do sobrevivente aparecem uma vez na busca. O sobrevivente é o de maior `userRatingsTotal`; empate de volume, maior nota; empate de nota, menor `id` (`id` nulo perde para `id` preenchido). Vale para origem Google. Encadeamento A–B e B–C dentro do raio não junta A com C se A–C passa do raio. Todo `googlePlaceId` do grupo entra em `shownPlaceIds`.
-  - Prova: `./mvnw test -Dtest=SearchDuplicateCollapserTest && ./mvnw test -Dtest=SearchSuspiciousRecordsHttpPostgresTest#sameNormalizedNameWithinFiftyMetersCollapsesToHighestVolume,SearchSuspiciousRecordsHttpPostgresTest#collapsedGooglePlaceIdDoesNotReturnOnNextPage`
+  - Prova: `./mvnw test -Dtest=SearchDuplicateCollapserTest,SearchPlacesServiceTest#googleSurvivorWinsRegardlessOfHitOrderWhenPageWouldFill && ./mvnw test -Dtest=SearchSuspiciousRecordsHttpPostgresTest#sameNormalizedNameWithinFiftyMetersCollapsesToHighestVolume,SearchSuspiciousRecordsHttpPostgresTest#collapsedGooglePlaceIdDoesNotReturnOnNextPage,SearchSuspiciousRecordsHttpPostgresTest#googlePairCrossingPageBoundaryKeepsSameFirstPageForEitherHitOrder`
 
 - [x] C5: O par do QA ("Café da banca" 5,0/2 e "Café da Banca" 4,5/1316, ~5 m) devolve só o de 1.316 avaliações. A regra não cita esses nomes no código de produção.
-  - Prova: `./mvnw test -Dtest=SearchSuspiciousRecordsHttpPostgresTest#qaCafePairReturnsOnlyHighVolumeSurvivor`; `rg -n "Café da banca|Cafe da banca|Café da Banca" src/main/java` vazio
+  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#googleSurvivorWinsRegardlessOfHitOrderWhenPageWouldFill,SearchSuspiciousRecordsHttpPostgresTest#qaCafePairReturnsOnlyHighVolumeSurvivor,SearchSuspiciousRecordsHttpPostgresTest#qaCafePairFromGoogleQueryCafeReturnsOnlyHighVolumeSurvivor,SearchSuspiciousRecordsHttpPostgresTest#googlePairCrossingPageBoundaryKeepsSameFirstPageForEitherHitOrder`; `rg -n "Café da banca|Cafe da banca|Café da Banca" src/main/java` vazio
 
 - [x] C6: Distância > 50 m do sobrevivente ou `matchKey` diferente: os dois continuam na lista. A #95 (nomes PT/EN distintos) fica fora.
   - Prova: `./mvnw test -Dtest=SearchDuplicateCollapserTest#keepsSameNameBeyondFiftyMetersAndDifferentNamesNearby,SearchDuplicateCollapserTest#doesNotChainBeyondSurvivorRadius`
@@ -37,13 +37,13 @@ Provas HTTP+Postgres desta issue usam `*HttpPostgresTest` no Surefire (`./mvnw t
   - Prova: `./mvnw test -Dtest=PlaceSearchControllerTest,SearchPlacesRadiusIntegrationTest,OpenApiDocsSmokeTest && ./mvnw test -Dtest=SearchSuspiciousRecordsHttpPostgresTest#responseKeepsStoredRatingAndReviewCount,SearchSuspiciousRecordsHttpPostgresTest#searchStillRespectsFiveKilometerRadiusAndPageSizeTwenty`
 
 - [x] C11: Mínimo de avaliações e raio de duplicata lêem `voy.places.search.*` via `@Value` no `domain`. Sem regra por destino e sem lista manual de lugares. Sem `@ConfigurationProperties` em `infrastructure.config`.
-  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#minRatingsAndDuplicateRadiusComeFromProperties,SearchSuspiciousRecordsHttpPostgresTest#searchReadsMinRatingsAndDuplicateRadiusFromProperties,ArchitectureFitnessTest`; `rg -n "Gramado|Canela|Café da banca|ConfigurationProperties" src/main/java/br/voy/domain/service/SearchPlacesService.java src/main/java/br/voy/domain/service/SearchDuplicateCollapser.java src/main/java/br/voy/domain/service/SearchRatingConfidence.java` vazio; `test ! -f src/main/java/br/voy/infrastructure/config/SearchPlacesProperties.java`
+  - Prova: `./mvnw test -Dtest=SearchPlacesServiceTest#minRatingsAndDuplicateRadiusComeFromProperties,SearchSuspiciousRecordsPropertiesHttpPostgresTest#searchReadsMinRatingsAndDuplicateRadiusFromProperties,ArchitectureFitnessTest`; `rg -n "Gramado|Canela|Café da banca|ConfigurationProperties" src/main/java/br/voy/domain/service/SearchPlacesService.java src/main/java/br/voy/domain/service/SearchDuplicateCollapser.java src/main/java/br/voy/domain/service/SearchRatingConfidence.java` vazio; `test ! -f src/main/java/br/voy/infrastructure/config/SearchPlacesProperties.java`
 
 - [x] C12: Nenhuma migration V1–V46 é editada. Esta issue não adiciona migration. Independente de V47 nas irmãs #91/#96.
   - Prova: `git diff --name-only origin/develop...HEAD -- src/main/resources/db/migration` vazio
 
 - [x] C13: ITs da issue contra Postgres real migrado pelo Flyway, classe `*HttpPostgresTest` no Surefire com `IT_DATASOURCE_*`. Failsafe só pega `*IT`. Mockito ou H2 sozinhos não fecham os critérios 1, 4, 5, 7, 8 e 10.
-  - Prova: `./mvnw test -Dtest=SearchSuspiciousRecordsHttpPostgresTest`
+  - Prova: `./mvnw test -Dtest=SearchSuspiciousRecordsHttpPostgresTest,SearchSuspiciousRecordsPropertiesHttpPostgresTest`
 
 - [x] C14: `./mvnw clean verify` verde com `IT_DATASOURCE_*`. `ArchitectureFitnessTest` e `OpenApiDocsSmokeTest` verdes. Mudança no caminho de busca exige o Gate 2 live de Places no DoD quando houver `PLACES_API_KEY` real.
   - Prova: `./mvnw test -Dtest=ArchitectureFitnessTest,OpenApiDocsSmokeTest && ./mvnw clean verify`; Gate 2: `PlacesApiClientIT` / smoke live se `PLACES_API_KEY` real estiver definida

@@ -556,6 +556,50 @@ class SearchPlacesServiceTest {
     }
 
     @Test
+    @DisplayName("Must collapse Google survivor before paging regardless of hit order")
+    void googleSurvivorWinsRegardlessOfHitOrderWhenPageWouldFill() {
+        // cenary
+        ReflectionTestUtils.setField(service, "pageSize", 20);
+        List<Place> dbPlaces = new ArrayList<>();
+        dbPlaces.add(place("gp-ghost", "Cafe Pair", "cafe", 5.0f, 2, -29.36610, -50.87720));
+        for (int index = 0; index < 18; index++) {
+            dbPlaces.add(
+                    place(
+                            "gp-db-" + index,
+                            "Cafe Db " + index,
+                            "cafe",
+                            4.0f,
+                            20,
+                            -29.36620,
+                            -50.87720));
+        }
+        stubDb("cafe", dbPlaces);
+        Place extra = place("gp-extra", "Cafe Extra", "cafe", 4.1f, 30, -29.36630, -50.87720);
+        Place real = place("gp-real", "Cafe Pair", "cafe", 4.5f, 1316, -29.36611, -50.87720);
+
+        // action
+        doReturn(new NearbyPlaces(List.of(extra, real), null))
+                .when(googlePlacesPort)
+                .textSearch(eq("cafe"), any(), anyInt(), isNull(), isNull());
+        var extraFirst = service.searchPlaces("cafe", USER, null, null, null);
+
+        doReturn(new NearbyPlaces(List.of(real, extra), null))
+                .when(googlePlacesPort)
+                .textSearch(eq("cafe"), any(), anyInt(), isNull(), isNull());
+        var realFirst = service.searchPlaces("cafe", USER, null, null, null);
+
+        // validation
+        assertEquals(idsOf(extraFirst), idsOf(realFirst));
+        assertTrue(idsOf(extraFirst).contains("gp-real"));
+        assertTrue(idsOf(extraFirst).stream().noneMatch("gp-ghost"::equals));
+        assertEquals(20, extraFirst.getPlaces().size());
+        var secondPage =
+                service.searchPlaces("cafe", USER, null, null, extraFirst.getNextTokenPage());
+        assertTrue(idsOf(secondPage).stream().noneMatch("gp-real"::equals));
+        assertTrue(idsOf(secondPage).stream().noneMatch("gp-ghost"::equals));
+    }
+
+    @Test
     @DisplayName("Must return empty when DB and Google have no matches")
     void mustReturnEmptyWhenNoMatches() {
         stubDb("zzz", List.of());

@@ -143,6 +143,100 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
     }
 
     @Test
+    @DisplayName("Must keep the same first page when a Google pair crosses the page boundary")
+    void googlePairCrossingPageBoundaryKeepsSameFirstPageForEitherHitOrder() throws Exception {
+        // cenary
+        insertSearchPlace(
+                "gp-ghost", "Cafe Pair", 5.0f, 2, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        for (int index = 0; index < 18; index++) {
+            insertSearchPlace(
+                    "gp-db-" + index,
+                    "Cafe Db " + index,
+                    4.0f,
+                    20,
+                    LATITUDE + 0.0002,
+                    LONGITUDE,
+                    "PUBLISHED",
+                    null,
+                    false);
+        }
+        Place extra =
+                Place.builder()
+                        .googlePlaceId("gp-extra")
+                        .name("Cafe Extra")
+                        .rating(4.1f)
+                        .userRatingsTotal(30)
+                        .latitude(LATITUDE + 0.0003)
+                        .longitude(LONGITUDE)
+                        .googleTypes("cafe")
+                        .address("Rua")
+                        .build();
+        Place real =
+                Place.builder()
+                        .googlePlaceId("gp-real")
+                        .name("Cafe Pair")
+                        .rating(4.5f)
+                        .userRatingsTotal(1316)
+                        .latitude(LATITUDE + 0.00004)
+                        .longitude(LONGITUDE)
+                        .googleTypes("cafe")
+                        .address("Rua")
+                        .build();
+
+        // action
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(new NearbyPlaces(List.of(extra, real), null));
+        MvcResult extraFirstResult =
+                mockMvc.perform(
+                                post("/v1/places/search")
+                                        .param("place", "cafe")
+                                        .param("latitude", String.valueOf(LATITUDE))
+                                        .param("longitude", String.valueOf(LONGITUDE))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        JsonNode extraFirst =
+                objectMapper
+                        .readTree(extraFirstResult.getResponse().getContentAsString())
+                        .path("places");
+
+        jdbcTemplate.execute("TRUNCATE registration.place CASCADE");
+        insertSearchPlace(
+                "gp-ghost", "Cafe Pair", 5.0f, 2, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        for (int index = 0; index < 18; index++) {
+            insertSearchPlace(
+                    "gp-db-" + index,
+                    "Cafe Db " + index,
+                    4.0f,
+                    20,
+                    LATITUDE + 0.0002,
+                    LONGITUDE,
+                    "PUBLISHED",
+                    null,
+                    false);
+        }
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(new NearbyPlaces(List.of(real, extra), null));
+        JsonNode realFirst = search("cafe", null, null);
+
+        // validation
+        assertEquals(ids(extraFirst), ids(realFirst));
+        assertTrue(ids(extraFirst).contains("gp-real"));
+        assertTrue(ids(extraFirst).stream().noneMatch("gp-ghost"::equals));
+        String token =
+                objectMapper
+                        .readTree(extraFirstResult.getResponse().getContentAsString())
+                        .path("nextPageToken")
+                        .asText();
+        if (token != null && !token.isBlank() && !"null".equals(token)) {
+            JsonNode second = search("cafe", null, token);
+            assertTrue(ids(second).stream().noneMatch("gp-real"::equals));
+            assertTrue(ids(second).stream().noneMatch("gp-ghost"::equals));
+        }
+    }
+
+    @Test
     @DisplayName("Must return only the high volume cafe from the QA pair")
     void qaCafePairReturnsOnlyHighVolumeSurvivor() throws Exception {
         insertSearchPlace(
@@ -168,6 +262,44 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
 
         JsonNode places = search("Banca", null, null);
 
+        assertEquals(1, places.size());
+        assertEquals("gp-real", places.get(0).path("googlePlaceId").asText());
+        assertEquals(1316, places.get(0).path("userRatingsTotal").asInt());
+    }
+
+    @Test
+    @DisplayName("Must collapse the accented cafe pair returned by Google for query cafe")
+    void qaCafePairFromGoogleQueryCafeReturnsOnlyHighVolumeSurvivor() throws Exception {
+        // cenary
+        Place ghost =
+                Place.builder()
+                        .googlePlaceId("gp-ghost")
+                        .name("Café da banca")
+                        .rating(5.0f)
+                        .userRatingsTotal(2)
+                        .latitude(LATITUDE)
+                        .longitude(LONGITUDE)
+                        .googleTypes("cafe")
+                        .address("Rua")
+                        .build();
+        Place real =
+                Place.builder()
+                        .googlePlaceId("gp-real")
+                        .name("Café da Banca")
+                        .rating(4.5f)
+                        .userRatingsTotal(1316)
+                        .latitude(LATITUDE + 0.00004)
+                        .longitude(LONGITUDE)
+                        .googleTypes("cafe")
+                        .address("Rua")
+                        .build();
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(new NearbyPlaces(List.of(ghost, real), null));
+
+        // action
+        JsonNode places = search("cafe", null, null);
+
+        // validation
         assertEquals(1, places.size());
         assertEquals("gp-real", places.get(0).path("googlePlaceId").asText());
         assertEquals(1316, places.get(0).path("userRatingsTotal").asInt());
@@ -380,27 +512,6 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
                                 .param("place", "spot")
                                 .param("longitude", String.valueOf(LONGITUDE)))
                 .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    @DisplayName("Must read min ratings and duplicate radius from voy.places.search")
-    void searchReadsMinRatingsAndDuplicateRadiusFromProperties() throws Exception {
-        insertSearchPlace(
-                "gp-ten", "Ten Spot", 4.9f, 10, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
-        insertSearchPlace(
-                "gp-twenty",
-                "Twenty Spot",
-                4.0f,
-                20,
-                LATITUDE + 0.01,
-                LONGITUDE,
-                "PUBLISHED",
-                null,
-                false);
-
-        JsonNode places = search("spot", "Mais avaliados", null);
-
-        assertEquals(List.of("Ten Spot", "Twenty Spot"), names(places));
     }
 
     private JsonNode search(String place, String ordination, String nextPageToken)

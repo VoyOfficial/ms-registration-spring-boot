@@ -16,6 +16,8 @@
 
 A Google hit that loses that group is not inserted. A hit that wins the group, or that matches nothing, still goes through `saveIfAbsent`. Search applies `HardExclusionPolicy` before `normalizePlace`. The stored `rating` and `userRatingsTotal` stay in the JSON.
 
+When the database page is short, search collapses the combined eligible set (database plus Google) before filling page slots. Every `googlePlaceId` in a collapsed group is marked shown on the page where the survivor appears, so hit order cannot leave the loser on page 1 and the survivor on page 2.
+
 ## Impact
 
 Search no longer lets a low-volume rating outrank a confident rating, and it no longer returns two published rows with the same normalized name within 50 m of the survivor. Nearby, discover, recommendations, LocalScore, and Flyway migrations are unchanged. The HTTP query contract stays the same.

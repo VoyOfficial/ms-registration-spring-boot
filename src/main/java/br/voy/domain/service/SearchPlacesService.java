@@ -85,32 +85,11 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         List<Place> collapsedDbPlaces = new ArrayList<>(dbCollapse.survivors());
         collapsedDbPlaces.sort(ordinationComparator);
 
-        List<Place> resultPlaces = new ArrayList<>();
-        int consumedFromDb = 0;
-
-        for (int i = offset; i < collapsedDbPlaces.size() && resultPlaces.size() < pageSize; i++) {
-            Place place = collapsedDbPlaces.get(i);
-            consumedFromDb++;
-            if (alreadyShown(place, shownPlaceIds)) {
-                continue;
-            }
-            resultPlaces.add(normalizePlace(place));
-            markGroupShown(dbCollapse, place, shownPlaceIds);
-        }
-
-        int nextOffset = offset + consumedFromDb;
-        boolean moreUnseenInDb = false;
-        for (int i = nextOffset; i < collapsedDbPlaces.size(); i++) {
-            if (!alreadyShown(collapsedDbPlaces.get(i), shownPlaceIds)) {
-                moreUnseenInDb = true;
-                break;
-            }
-        }
-
         NearbyPlaces googleResponse = null;
         List<Place> googlePlaces = List.of();
         SearchDuplicateCollapser.Collapse combinedCollapse = dbCollapse;
-        if (resultPlaces.size() < pageSize) {
+        List<Place> pageCandidates = collapsedDbPlaces;
+        if (unseenCount(dbCollapse, collapsedDbPlaces, offset, shownPlaceIds) < pageSize) {
             String googlePlaceType =
                     googleTypesFilter.size() == 1 ? googleTypesFilter.iterator().next() : null;
             googleResponse =
@@ -127,56 +106,32 @@ public class SearchPlacesService implements SearchPlacesUseCase {
             List<Place> combined = new ArrayList<>(matchedDbPlaces);
             combined.addAll(googlePlaces);
             combinedCollapse = collapser().collapse(combined, duplicateRadiusMeters);
-
             persistGooglePlaces(googlePlaces, matchedDbPlaces, combinedCollapse);
-
-            for (Place place : googlePlaces) {
-                if (resultPlaces.size() >= pageSize) {
-                    break;
-                }
-                Place survivor =
-                        combinedCollapse.survivorOf(place, collapser(), duplicateRadiusMeters);
-                if (!combinedCollapse.isSurvivor(survivor)) {
-                    continue;
-                }
-                if (alreadyShown(survivor, shownPlaceIds)
-                        && !containsSamePlace(resultPlaces, survivor)) {
-                    continue;
-                }
-                if (containsSamePlace(resultPlaces, survivor)) {
-                    markGroupShown(combinedCollapse, survivor, shownPlaceIds);
-                    continue;
-                }
-                Place losingDbPlace =
-                        findLosingDbPlaceOnPage(resultPlaces, survivor, matchedDbPlaces);
-                if (losingDbPlace != null) {
-                    resultPlaces.removeIf(current -> sameListedPlace(current, losingDbPlace));
-                }
-                if (resultPlaces.size() >= pageSize && losingDbPlace == null) {
-                    break;
-                }
-                resultPlaces.add(normalizePlace(survivor));
-                markGroupShown(combinedCollapse, survivor, shownPlaceIds);
-            }
-
+            pageCandidates = new ArrayList<>(combinedCollapse.survivors());
+            pageCandidates.sort(ordinationComparator);
             googleToken = googleResponse.getNextTokenPage();
         }
 
-        resultPlaces.sort(ordinationComparator);
+        List<Place> resultPlaces = new ArrayList<>();
+        int consumed = 0;
+        for (int i = offset; i < pageCandidates.size() && resultPlaces.size() < pageSize; i++) {
+            Place place = pageCandidates.get(i);
+            consumed++;
+            if (groupAlreadyShown(combinedCollapse, place, shownPlaceIds)) {
+                continue;
+            }
+            resultPlaces.add(normalizePlace(place));
+            markGroupShown(combinedCollapse, place, shownPlaceIds);
+        }
 
-        SearchDuplicateCollapser.Collapse shownCollapse = combinedCollapse;
-        boolean moreUnseenGoogle =
-                googlePlaces.stream()
-                        .map(
-                                place ->
-                                        shownCollapse.survivorOf(
-                                                place, collapser(), duplicateRadiusMeters))
-                        .anyMatch(place -> !alreadyShown(place, shownPlaceIds));
+        int nextOffset = offset + consumed;
+        boolean moreUnseen =
+                unseenCount(combinedCollapse, pageCandidates, nextOffset, shownPlaceIds) > 0;
 
         boolean hasGoogleNext = googleToken != null && !googleToken.isEmpty();
         boolean fullPage = resultPlaces.size() >= pageSize;
         String nextToken = null;
-        if (fullPage || moreUnseenInDb || moreUnseenGoogle || hasGoogleNext) {
+        if (fullPage || moreUnseen || hasGoogleNext) {
             nextToken =
                     PaginationTokenEncoder.encode(
                             nextOffset, shownPlaceIds, hasGoogleNext ? googleToken : null);
@@ -343,8 +298,31 @@ public class SearchPlacesService implements SearchPlacesUseCase {
                 .build();
     }
 
-    private boolean alreadyShown(Place place, Set<String> shownPlaceIds) {
-        return place.getGooglePlaceId() != null && shownPlaceIds.contains(place.getGooglePlaceId());
+    private int unseenCount(
+            SearchDuplicateCollapser.Collapse collapse,
+            List<Place> places,
+            int fromIndex,
+            Set<String> shownPlaceIds) {
+        int unseen = 0;
+        for (int i = fromIndex; i < places.size(); i++) {
+            if (!groupAlreadyShown(collapse, places.get(i), shownPlaceIds)) {
+                unseen++;
+            }
+        }
+        return unseen;
+    }
+
+    private boolean groupAlreadyShown(
+            SearchDuplicateCollapser.Collapse collapse, Place place, Set<String> shownPlaceIds) {
+        if (place.getGooglePlaceId() != null && shownPlaceIds.contains(place.getGooglePlaceId())) {
+            return true;
+        }
+        for (String memberId : collapse.memberGooglePlaceIds(place)) {
+            if (shownPlaceIds.contains(memberId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void markGroupShown(
@@ -353,15 +331,6 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         if (survivor.getGooglePlaceId() != null) {
             shownPlaceIds.add(survivor.getGooglePlaceId());
         }
-    }
-
-    private boolean containsSamePlace(List<Place> places, Place candidate) {
-        for (Place place : places) {
-            if (sameListedPlace(place, candidate)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private boolean sameListedPlace(Place left, Place right) {
@@ -373,26 +342,6 @@ public class SearchPlacesService implements SearchPlacesUseCase {
             return true;
         }
         return left.getId() != null && left.getId().equals(right.getId());
-    }
-
-    private Place findLosingDbPlaceOnPage(
-            List<Place> resultPlaces, Place survivor, List<Place> matchedDbPlaces) {
-        for (Place listed : resultPlaces) {
-            for (Place dbPlace : matchedDbPlaces) {
-                if (!sameListedPlace(listed, dbPlace)) {
-                    continue;
-                }
-                if (sameListedPlace(dbPlace, survivor)) {
-                    return null;
-                }
-                if (collapser().belongsToSurvivor(dbPlace, survivor, duplicateRadiusMeters)
-                        || collapser()
-                                .belongsToSurvivor(survivor, dbPlace, duplicateRadiusMeters)) {
-                    return listed;
-                }
-            }
-        }
-        return null;
     }
 
     private HardExclusionPolicy exclusionPolicy() {
