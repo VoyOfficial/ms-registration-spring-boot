@@ -4,7 +4,7 @@ Snapshot curto para o startup. Uma linha por item. Sem URL.
 
 ## Active
 
-- [[ISSUE-92]] — busca local-first e reuso de foto de lista. Branch `fix/92-search-photo-refetch` em `d8c4df9`. Plano e checks C1–C12. Session: [[2026-12-31-issue-92-search-photo-refetch-lean-plan]]. Sem pull request. Próximo: revisão humana, depois `/speckit.lean-checks` numa sessão nova.
+- [[ISSUE-92]] — busca local-first e reuso de foto de lista. Branch `fix/92-search-photo-refetch`. Plano e checks C1–C12 conferidos. Session: [[2026-12-31-issue-92-search-photo-refetch-lean-checks]]. Sem pull request. Próximo: implementar o Landing numa sessão nova.
 - [[ISSUE-75]] — política de senha forte no cadastro, na criação de curador e no bootstrap do admin. Branch `feat/75-strong-password-policy` em `17d9a66`, com `develop` (`1e38ec8`, #73) mesclado. Lean-checks C1–C12. Session: [[2026-12-25-issue-75-lean-checks-after-develop-merge]]. Sem pull request.
 - [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent lean-checks after the develop merge reconfirmed C1–C16 with no Criteria gap. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-24-issue-67-lean-checks-after-develop-merge]].
 - Harness token budget: always-on unico, glob de Java so playbook + convencoes, startup sem sessao/grafo. Branch `cursor/harness-token-budget-7cf4`.
