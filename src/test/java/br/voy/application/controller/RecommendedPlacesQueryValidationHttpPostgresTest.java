@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
 import br.voy.testsupport.RecommendedPlacesTestData;
+import java.sql.ResultSet;
 import javax.sql.DataSource;
 import org.hamcrest.Matcher;
 import org.junit.jupiter.api.BeforeEach;
@@ -107,6 +108,91 @@ class RecommendedPlacesQueryValidationHttpPostgresTest {
     @DisplayName("Don't should accept range above the maximum on recommendations")
     void rangeAboveMaxStill400() throws Exception {
         assertBadRequest("range", "100", containsString("raio de busca máxima é de"), false);
+    }
+
+    @Test
+    @DisplayName("Must to keep Flyway 46 and Gramado seed on the migrated Postgres")
+    void migratedSchemaHasFlyway46AndRecommendationSeed() throws Exception {
+        try (var connection = dataSource.getConnection();
+                var statement = connection.createStatement()) {
+            try (ResultSet flyway =
+                    statement.executeQuery(
+                            "SELECT version FROM flyway_schema_history WHERE success = TRUE ORDER BY installed_rank DESC LIMIT 1")) {
+                assertTrue(flyway.next());
+                assertTrue(Integer.parseInt(flyway.getString("version")) >= 46);
+            }
+            try (ResultSet places =
+                    statement.executeQuery(
+                            "SELECT COUNT(*) AS total FROM registration.place WHERE status = TRUE AND end_recommendation IS NOT NULL")) {
+                assertTrue(places.next());
+                assertTrue(places.getInt("total") > 0);
+            }
+            try (ResultSet gramado =
+                    statement.executeQuery(
+                            "SELECT COUNT(*) AS total FROM registration.place WHERE city = 'Gramado' AND status = TRUE")) {
+                assertTrue(gramado.next());
+                assertTrue(gramado.getInt("total") > 0);
+            }
+            try (ResultSet photos =
+                    statement.executeQuery(
+                            "SELECT COUNT(*) AS total FROM registration.place_photos")) {
+                assertTrue(photos.next());
+                assertTrue(photos.getInt("total") >= 0);
+            }
+            try (ResultSet schema =
+                    statement.executeQuery(
+                            "SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = 'registration' AND table_name = 'place'")) {
+                assertTrue(schema.next());
+                assertTrue(schema.getInt("total") == 1);
+            }
+        }
+        mockMvc.perform(recommendations().param("pageSize", "2").param("range", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.places").isArray())
+                .andExpect(jsonPath("$.places[0].name").isString());
+    }
+
+    @Test
+    @DisplayName("Don't should accept recommendations without latitude")
+    void missingLatitudeReturns400() throws Exception {
+        mockMvc.perform(
+                        get(RECOMMENDATIONS_PATH)
+                                .param(
+                                        "longitude",
+                                        String.valueOf(
+                                                RecommendedPlacesTestData.GRAMADO_LONGITUDE)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.places").doesNotExist());
+        Mockito.verifyNoInteractions(googlePlacesPort);
+    }
+
+    @Test
+    @DisplayName("Don't should accept a non numeric pageSize on recommendations")
+    void nonNumericPageSizeReturns400() throws Exception {
+        mockMvc.perform(recommendations().param("pageSize", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.places").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("Don't should accept pageSize and range both invalid on recommendations")
+    void pageSizeAndRangeBothInvalidReturns400() throws Exception {
+        mockMvc.perform(recommendations().param("pageSize", "0").param("range", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.places").doesNotExist())
+                .andExpect(jsonPath("$.message").isString());
+        Mockito.verifyNoInteractions(googlePlacesPort);
+    }
+
+    @Test
+    @DisplayName("Must to accept pageSize 1 with range 10 on recommendations")
+    void pageSizeOneAndRangeTenStillOk() throws Exception {
+        mockMvc.perform(recommendations().param("pageSize", "1").param("range", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.places").isArray())
+                .andExpect(
+                        jsonPath("$.places.length()")
+                                .value(org.hamcrest.Matchers.lessThanOrEqualTo(1)));
     }
 
     private void assertBadRequest(
