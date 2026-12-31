@@ -49,6 +49,7 @@ class DiscoverPlacesServiceTest {
                         new LocalRelevanceComparator(),
                         new br.voy.testsupport.DiscoverSnapshotStore(),
                         new br.voy.testsupport.MapLocalScoreSignals(),
+                        br.voy.testsupport.LocalFirstRankers.create(),
                         10000,
                         20,
                         50d,
@@ -99,6 +100,8 @@ class DiscoverPlacesServiceTest {
                                             .origin(PlaceOrigin.GOOGLE)
                                             .visibility(PlaceVisibility.PUBLISHED)
                                             .googleExpiresAt(LocalDateTime.now().minusDays(1))
+                                            .category("cafe")
+                                            .googleTypes("cafe")
                                             .build();
                             if (ids.contains(40L)) {
                                 found.add(stale);
@@ -130,6 +133,8 @@ class DiscoverPlacesServiceTest {
                         .latitude(-29.27)
                         .longitude(-50.87)
                         .visibility(PlaceVisibility.PUBLISHED)
+                        .category("cafe")
+                        .googleTypes("cafe")
                         .build();
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(List.of(far));
@@ -153,6 +158,8 @@ class DiscoverPlacesServiceTest {
                         .origin(PlaceOrigin.GOOGLE)
                         .visibility(PlaceVisibility.PUBLISHED)
                         .googleExpiresAt(LocalDateTime.now().minusDays(1))
+                        .category("cafe")
+                        .googleTypes("cafe")
                         .build();
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(places(19));
@@ -164,6 +171,8 @@ class DiscoverPlacesServiceTest {
                         .latitude(-29.37)
                         .longitude(-50.87)
                         .visibility(PlaceVisibility.PUBLISHED)
+                        .category("cafe")
+                        .googleTypes("cafe")
                         .build();
         when(googleFallbackService.supplement(any(), any(), anyInt(), any()))
                 .thenReturn(List.of(duplicate, stale));
@@ -236,6 +245,8 @@ class DiscoverPlacesServiceTest {
                         .visibility(PlaceVisibility.PUBLISHED)
                         .inObservation(true)
                         .localScoreSignals("{\"hotspot\": 0.10}")
+                        .category("tourist_attraction")
+                        .googleTypes("tourist_attraction")
                         .build();
         Place high =
                 Place.builder()
@@ -246,6 +257,8 @@ class DiscoverPlacesServiceTest {
                         .visibility(PlaceVisibility.PUBLISHED)
                         .inObservation(true)
                         .localScoreSignals("{\"hotspot\": 0.90}")
+                        .category("tourist_attraction")
+                        .googleTypes("tourist_attraction")
                         .build();
         when(placeRepository.findNearbyPlacesByCoordinates(anyDouble(), anyDouble(), anyInt()))
                 .thenReturn(List.of(low, high));
@@ -269,6 +282,8 @@ class DiscoverPlacesServiceTest {
                             .longitude(-50.87)
                             .visibility(PlaceVisibility.PUBLISHED)
                             .origin(PlaceOrigin.OSM)
+                            .category("cafe")
+                            .googleTypes("cafe")
                             .build());
         }
         return places;

@@ -156,6 +156,7 @@ class HardExclusionListsTest {
                 new LocalRelevanceComparator(),
                 new br.voy.testsupport.DiscoverSnapshotStore(),
                 new br.voy.testsupport.MapLocalScoreSignals(),
+                br.voy.testsupport.LocalFirstRankers.create(),
                 10000,
                 20,
                 50d,

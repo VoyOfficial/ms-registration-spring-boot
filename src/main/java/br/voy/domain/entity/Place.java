@@ -70,6 +70,7 @@ public class Place {
     private String googleTypes;
     private PlaceOrigin origin;
     private boolean local;
+    private boolean ownBase;
     private boolean inObservation;
     private Boolean permanentlyClosed;
     private boolean lastResort;

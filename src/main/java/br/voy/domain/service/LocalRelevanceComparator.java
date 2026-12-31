@@ -23,13 +23,17 @@ public class LocalRelevanceComparator {
         if (byGroup != 0) {
             return byGroup;
         }
-        if (group(left) == 2) {
+        if (group(left) == 3) {
             int byHotspot =
                     Double.compare(hotspot.applyAsDouble(right), hotspot.applyAsDouble(left));
             if (byHotspot != 0) {
                 return byHotspot;
             }
             return Double.compare(distanceKm.applyAsDouble(left), distanceKm.applyAsDouble(right));
+        }
+        int byChain = Boolean.compare(left.isChain(), right.isChain());
+        if (byChain != 0) {
+            return byChain;
         }
         int byScore = compareScore(left.getLocalScore(), right.getLocalScore());
         if (byScore != 0) {
@@ -63,13 +67,16 @@ public class LocalRelevanceComparator {
     }
 
     private static int group(Place place) {
-        if (place.isInObservation()) {
-            return 2;
-        }
         if (place.isLocal()) {
             return 0;
         }
-        return 1;
+        if (place.isInObservation()) {
+            return 3;
+        }
+        if (place.isOwnBase() || OwnBaseProvenance.ownOrigin(place.getOrigin())) {
+            return 1;
+        }
+        return 2;
     }
 
     private static int compareScore(BigDecimal left, BigDecimal right) {

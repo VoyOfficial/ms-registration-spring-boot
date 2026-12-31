@@ -39,6 +39,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     private final LocalRelevanceComparator localRelevanceComparator;
     private final DiscoverSnapshotPort snapshotPort;
     private final LocalScoreSignalsPort localScoreSignalsPort;
+    private final LocalFirstRanker localFirstRanker;
     private final int defaultRadiusMeters;
     private final int pageSize;
     private final double maxRadiusKm;
@@ -56,6 +57,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             LocalRelevanceComparator localRelevanceComparator,
             DiscoverSnapshotPort snapshotPort,
             LocalScoreSignalsPort localScoreSignalsPort,
+            LocalFirstRanker localFirstRanker,
             @Value("${voy.places.v2.default-radius-meters:10000}") int defaultRadiusMeters,
             @Value("${voy.services.places.nearbyPageSize:20}") int pageSize,
             @Value("${voy.services.places.limitMaxBoundingBox:50}") double maxRadiusKm,
@@ -70,6 +72,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         this.localRelevanceComparator = localRelevanceComparator;
         this.snapshotPort = snapshotPort;
         this.localScoreSignalsPort = localScoreSignalsPort;
+        this.localFirstRanker = localFirstRanker;
         this.defaultRadiusMeters = defaultRadiusMeters;
         this.pageSize = pageSize;
         this.maxRadiusKm = maxRadiusKm;
@@ -169,6 +172,9 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             fromDatabase = List.of();
         }
         List<Place> eligible = new ArrayList<>();
+        Destination destination = resolveDestination(coordinates);
+        String destinationName = destination == null ? null : destination.getName();
+        Long destinationId = destination == null ? null : destination.getId();
         for (Place place : fromDatabase) {
             if (hardExclusionPolicy.isExcluded(place) || !matchesType(place, placeType)) {
                 continue;
@@ -176,9 +182,20 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             if (distanceKm(coordinates, place) > radiusKm) {
                 continue;
             }
-            eligible.add(present(place, false));
+            if (!localFirstRanker.isVisit(place, destinationName)) {
+                continue;
+            }
+            eligible.add(
+                    present(localFirstRanker.view(place, destinationName, destinationId), false));
         }
         return eligible;
+    }
+
+    private Destination resolveDestination(Coordinates coordinates) {
+        return destinationResolver.resolve(
+                coordinates.getLatitude(),
+                coordinates.getLongitude(),
+                destinationRepository.findAll());
     }
 
     private List<Place> appendFallback(
@@ -201,7 +218,13 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         for (Place place : fallback) {
             boolean lastResort = place.isLastResort();
             if (place.getId() != null && indexById.containsKey(place.getId())) {
-                combined.set(indexById.get(place.getId()), present(place, lastResort));
+                String destinationName = destination == null ? null : destination.getName();
+                Long destinationId = destination == null ? null : destination.getId();
+                combined.set(
+                        indexById.get(place.getId()),
+                        present(
+                                localFirstRanker.view(place, destinationName, destinationId),
+                                lastResort));
                 continue;
             }
             if (place.getId() != null) {
@@ -213,7 +236,15 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             if (distanceKm(coordinates, place) > radiusKm) {
                 continue;
             }
-            combined.add(present(place, lastResort));
+            String destinationName = destination == null ? null : destination.getName();
+            Long destinationId = destination == null ? null : destination.getId();
+            if (!localFirstRanker.isVisit(place, destinationName)) {
+                continue;
+            }
+            combined.add(
+                    present(
+                            localFirstRanker.view(place, destinationName, destinationId),
+                            lastResort));
         }
         return combined;
     }
@@ -284,7 +315,10 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             if (place == null || hardExclusionPolicy.isExcluded(place)) {
                 continue;
             }
-            page.add(present(place, lastResortIds.contains(id)));
+            page.add(
+                    present(
+                            localFirstRanker.view(place, null, place.getDestinationId()),
+                            lastResortIds.contains(id)));
         }
         if (overlay != null) {
             List<Place> pageLastResort = new ArrayList<>();

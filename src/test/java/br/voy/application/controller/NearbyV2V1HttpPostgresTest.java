@@ -88,6 +88,8 @@ class NearbyV2V1HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         .googlePlaceId("ChIJ-v1-pending-shown")
                         .latitude(-29.250)
                         .longitude(-50.750)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
         Place secondGoogle =
@@ -96,6 +98,8 @@ class NearbyV2V1HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         .googlePlaceId("ChIJ-v1-pending-merged")
                         .latitude(-29.2501)
                         .longitude(-50.750)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
         when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))
@@ -150,6 +154,8 @@ class NearbyV2V1HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         .googlePlaceId("ChIJ-v1-pending-hidden-shown")
                         .latitude(-29.260)
                         .longitude(-50.760)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
         Place secondGoogle =
@@ -158,6 +164,8 @@ class NearbyV2V1HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         .googlePlaceId("ChIJ-v1-pending-hidden")
                         .latitude(-29.2601)
                         .longitude(-50.760)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
         when(googlePlacesPort.getNearbyPlaces(any(), anyInt(), any(), any()))

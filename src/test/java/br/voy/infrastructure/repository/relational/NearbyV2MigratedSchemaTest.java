@@ -151,6 +151,8 @@ class NearbyV2MigratedSchemaTest {
                                 .name("Schema Curator")
                                 .latitude(-29.30)
                                 .longitude(-50.80)
+                                .googleTypes("cafe")
+                                .category("cafe")
                                 .build(),
                         "LOCAL",
                         "pond",
@@ -186,6 +188,8 @@ class NearbyV2MigratedSchemaTest {
                                 .origin(PlaceOrigin.OSM)
                                 .local(false)
                                 .visibility(PlaceVisibility.PUBLISHED)
+                                .googleTypes("cafe")
+                                .category("cafe")
                                 .build());
 
         new LocalScoreRecomputeJob(localScoreCalculator, placeRepository, touristHotspotRepository)
@@ -294,6 +298,8 @@ class NearbyV2MigratedSchemaTest {
                         .longitude(-50.87)
                         .permanentlyClosed(false)
                         .origin(PlaceOrigin.GOOGLE)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .build());
         assertEquals(
                 Boolean.FALSE,
@@ -365,6 +371,8 @@ class NearbyV2MigratedSchemaTest {
                         .latitude(-29.37)
                         .longitude(-50.87)
                         .origin(PlaceOrigin.OSM)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .build());
         assertEquals(
                 Boolean.TRUE,
@@ -423,6 +431,8 @@ class NearbyV2MigratedSchemaTest {
                         .latitude(-29.37)
                         .longitude(-50.87)
                         .origin(PlaceOrigin.OSM)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .build());
         assertEquals(
                 "ChIJ-stored-keep",
@@ -532,6 +542,8 @@ class NearbyV2MigratedSchemaTest {
                                                 .longitude(-51.02)
                                                 .address("Rua Fallback")
                                                 .visibility(PlaceVisibility.PUBLISHED)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .build()),
                                 null));
 
@@ -797,6 +809,8 @@ class NearbyV2MigratedSchemaTest {
                                 .name("Schema Not Local")
                                 .latitude(-29.31)
                                 .longitude(-50.81)
+                                .googleTypes("cafe")
+                                .category("cafe")
                                 .build(),
                         "NOT_LOCAL",
                         "chain",
@@ -826,6 +840,8 @@ class NearbyV2MigratedSchemaTest {
                         .address("Rua Ttl")
                         .latitude(-29.36)
                         .longitude(-50.86)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .build());
 
         jdbcTemplate.query(

@@ -12,22 +12,52 @@ import org.springframework.stereotype.Component;
 public class LocalPlaceSignals {
 
     private final LocalScoreCalculator localScoreCalculator;
+    private final ChainPlaceDetector chainPlaceDetector;
+    private final VisitPlacePolicy visitPlacePolicy;
+    private final OwnBaseProvenance ownBaseProvenance;
+
+    public LocalPlaceSignals(LocalScoreCalculator localScoreCalculator) {
+        this(
+                localScoreCalculator,
+                new ChainPlaceDetector(),
+                new VisitPlacePolicy(),
+                new OwnBaseProvenance());
+    }
 
     @Autowired
-    public LocalPlaceSignals(LocalScoreCalculator localScoreCalculator) {
+    public LocalPlaceSignals(
+            LocalScoreCalculator localScoreCalculator,
+            ChainPlaceDetector chainPlaceDetector,
+            VisitPlacePolicy visitPlacePolicy,
+            OwnBaseProvenance ownBaseProvenance) {
         this.localScoreCalculator = localScoreCalculator;
+        this.chainPlaceDetector = chainPlaceDetector;
+        this.visitPlacePolicy = visitPlacePolicy;
+        this.ownBaseProvenance = ownBaseProvenance;
     }
 
     public LocalScoreCalculator.Signals signals(Place place, List<TouristHotspot> hotspots) {
+        return signals(place, hotspots, ownBaseProvenance.ownBase(place, List.of()));
+    }
+
+    public LocalScoreCalculator.Signals signals(
+            Place place, List<TouristHotspot> hotspots, boolean ownBase) {
+        boolean persistable = ownBase || (place != null && place.isLocal());
         return LocalScoreCalculator.Signals.of(
-                place.isLocal() ? "1" : "0",
-                hotspotSignal(place, hotspots),
-                hiddenSignal(place),
-                valueSignal(place));
+                place != null && place.isLocal() ? "1" : "0",
+                persistable ? hotspotSignal(place, hotspots) : "0",
+                hiddenSignal(place, persistable),
+                valueSignal(place, persistable));
     }
 
     public boolean inObservation(Place place, List<TouristHotspot> hotspots) {
-        if (place == null || place.isLocal() || hotspots == null || hotspots.isEmpty()) {
+        if (place == null || place.isLocal()) {
+            return false;
+        }
+        if (visitPlacePolicy.isAttraction(place)) {
+            return true;
+        }
+        if (hotspots == null || hotspots.isEmpty()) {
             return false;
         }
         for (TouristHotspot hotspot : hotspots) {
@@ -37,6 +67,13 @@ public class LocalPlaceSignals {
             }
         }
         return false;
+    }
+
+    public boolean chain(Place place) {
+        if (place == null) {
+            return false;
+        }
+        return place.isChain() || chainPlaceDetector.isChain(place.getName());
     }
 
     public String hotspotSignal(Place place, List<TouristHotspot> hotspots) {
@@ -63,18 +100,21 @@ public class LocalPlaceSignals {
         return BigDecimal.valueOf(signal).toPlainString();
     }
 
-    private static String hiddenSignal(Place place) {
-        if (place == null || place.isChain()) {
+    private String hiddenSignal(Place place, boolean persistable) {
+        if (!persistable || place == null || chain(place)) {
             return "0";
         }
         return place.getCategory() == null || place.getCategory().isBlank() ? "0" : "1";
     }
 
-    private static String valueSignal(Place place) {
-        if (place == null || place.getCategory() == null || place.getCategory().isBlank()) {
+    private String valueSignal(Place place, boolean persistable) {
+        if (!persistable
+                || place == null
+                || place.getCategory() == null
+                || place.getCategory().isBlank()) {
             return "0";
         }
-        return place.isChain() ? "0" : "1";
+        return chain(place) ? "0" : "1";
     }
 
     private static double distanceMeters(Place place, TouristHotspot hotspot) {

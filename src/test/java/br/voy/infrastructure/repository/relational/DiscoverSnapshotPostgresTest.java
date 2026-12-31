@@ -58,8 +58,8 @@ class DiscoverSnapshotPostgresTest {
         for (int i = 0; i < 21; i++) {
             jdbcTemplate.update(
                     "INSERT INTO registration.place "
-                            + "(name, address, latitude, longitude, origin, is_local, visibility, local_score, destination_id) "
-                            + "VALUES (?, 'Rua', ?, -50.840, 'OSM', TRUE, 'PUBLISHED', 0.9, "
+                            + "(name, address, latitude, longitude, origin, is_local, visibility, local_score, category, google_types, destination_id) "
+                            + "VALUES (?, 'Rua', ?, -50.840, 'OSM', TRUE, 'PUBLISHED', 0.9, 'cafe', 'cafe', "
                             + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))",
                     "Snap " + i,
                     -29.340 - (i * 0.0001));
@@ -91,6 +91,7 @@ class DiscoverSnapshotPostgresTest {
                         new LocalRelevanceComparator(),
                         new JdbcDiscoverSnapshotAdapter(jdbcTemplate),
                         new JacksonLocalScoreSignalsAdapter(),
+                        br.voy.testsupport.LocalFirstRankers.create(),
                         10000,
                         20,
                         50d,
@@ -154,8 +155,8 @@ class DiscoverSnapshotPostgresTest {
         for (int i = 0; i < 21; i++) {
             jdbcTemplate.update(
                     "INSERT INTO registration.place "
-                            + "(name, address, latitude, longitude, origin, is_local, visibility, local_score, destination_id) "
-                            + "VALUES (?, 'Rua', ?, -50.850, 'OSM', TRUE, 'PUBLISHED', 0.9, "
+                            + "(name, address, latitude, longitude, origin, is_local, visibility, local_score, category, google_types, destination_id) "
+                            + "VALUES (?, 'Rua', ?, -50.850, 'OSM', TRUE, 'PUBLISHED', 0.9, 'cafe', 'cafe', "
                             + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))",
                     "Expire " + i,
                     -29.350 - (i * 0.0001));
@@ -214,8 +215,8 @@ class DiscoverSnapshotPostgresTest {
             Long id =
                     jdbcTemplate.queryForObject(
                             "INSERT INTO registration.place "
-                                    + "(name, address, latitude, longitude, origin, is_local, visibility, local_score, destination_id) "
-                                    + "VALUES (?, 'Rua', ?, -50.810, 'OSM', TRUE, 'PUBLISHED', 0.9, "
+                                    + "(name, address, latitude, longitude, origin, is_local, visibility, local_score, category, google_types, destination_id) "
+                                    + "VALUES (?, 'Rua', ?, -50.810, 'OSM', TRUE, 'PUBLISHED', 0.9, 'cafe', 'cafe', "
                                     + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
                             Long.class,
                             "Wide " + i,

@@ -1,0 +1,74 @@
+package br.voy.application.controller;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class NearbyVisitFilterHttpPostgresTest extends NearbyV2HttpPostgresFixture {
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        NearbyV2PostgresSupport.register(registry);
+    }
+
+    static {
+        NearbyV2PostgresSupport.recreateAndMigrate();
+    }
+
+    @Test
+    @DisplayName("Nearby V1 drops hotel and city rows and keeps distance order")
+    void nearbyDropsNonVisitAndKeepsDistanceOrder() throws Exception {
+        insertTyped("Near Cafe", -29.3781, -50.8751, "cafe", "cafe", "Gramado");
+        insertTyped("Far Cafe", -29.385, -50.882, "cafe", "cafe", "Gramado");
+        insertTyped("Hotel Nearby", -29.3780, -50.8750, "lodging", "lodging", "Gramado");
+        insertTyped("Gramado", -29.3782, -50.8752, "locality", "locality", "Gramado");
+
+        MvcResult result =
+                mockMvc.perform(
+                                get("/v1/places")
+                                        .param("latitude", "-29.378")
+                                        .param("longitude", "-50.875"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String body = result.getResponse().getContentAsString();
+
+        assertTrue(body.contains("Near Cafe"));
+        assertTrue(body.contains("Far Cafe"));
+        assertTrue(body.indexOf("Near Cafe") < body.indexOf("Far Cafe"));
+        assertTrue(!body.contains("Hotel Nearby"));
+        assertTrue(!body.contains("\"name\":\"Gramado\""));
+
+        mockMvc.perform(
+                        get("/v1/places")
+                                .param("latitude", "-29.378")
+                                .param("longitude", "-50.875")
+                                .param("nextPageToken", "not-a-token"))
+                .andExpect(status().isBadRequest());
+    }
+
+    private void insertTyped(
+            String name, double lat, double lon, String category, String types, String city) {
+        jdbcTemplate.update(
+                "INSERT INTO registration.place "
+                        + "(name, address, city, latitude, longitude, origin, visibility, category, google_types, destination_id) "
+                        + "VALUES (?, 'Rua', ?, ?, ?, 'GOOGLE', 'PUBLISHED', ?, ?, "
+                        + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))",
+                name,
+                city,
+                lat,
+                lon,
+                category,
+                types);
+    }
+}

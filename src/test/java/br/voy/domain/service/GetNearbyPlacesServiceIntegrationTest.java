@@ -96,6 +96,8 @@ class GetNearbyPlacesServiceIntegrationTest {
                                                 .latitude(-29.382)
                                                 .longitude(-50.872)
                                                 .principalPhoto("g-banner")
+                                                .googleTypes("park")
+                                                .category("park")
                                                 .photos(
                                                         List.of(
                                                                 PlacePhoto.builder()

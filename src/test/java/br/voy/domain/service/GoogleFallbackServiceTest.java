@@ -80,6 +80,8 @@ class GoogleFallbackServiceTest {
                         .googlePlaceId("ChIJ-new")
                         .latitude(-29.37)
                         .longitude(-50.87)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
         when(googlePlacesPort.getNearbyPlacesWithoutPhotos(
@@ -262,6 +264,8 @@ class GoogleFallbackServiceTest {
                         .name("Near")
                         .latitude(-29.37)
                         .longitude(-50.87)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
         Place far =
@@ -362,6 +366,8 @@ class GoogleFallbackServiceTest {
                         .principalPhoto("budget-ref")
                         .latitude(-29.37)
                         .longitude(-50.87)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
         when(googlePlacesPort.getNearbyPlacesWithoutPhotos(
