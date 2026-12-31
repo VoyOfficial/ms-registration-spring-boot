@@ -1,50 +1,29 @@
 package br.voy.application.controller;
 
+// C5 create weak
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import br.voy.infrastructure.config.security.AdminBootstrap;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.DefaultApplicationArguments;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 
-@SpringBootTest(
+@TestPropertySource(
         properties = {
             "voy.security.admin.email=admin-reset@voy.test",
             "voy.security.admin.initial-password=weak-admin",
-            "voy.security.admin.password-reset=true",
-            "voy.security.jwt.hmac-secret=voy-jwt-hmac-secret-test-32bytes",
-            "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.groovy.template.GroovyTemplateAutoConfiguration"
+            "voy.security.admin.password-reset=true"
         })
-class AdminBootstrapPasswordResetCreateWeakIT {
-
-    @DynamicPropertySource
-    static void datasource(DynamicPropertyRegistry registry) {
-        PostgresItSupport.register(registry, PostgresItSupport.noAdminUrl());
-    }
-
-    @Autowired AdminBootstrap adminBootstrap;
-
-    @Autowired JdbcTemplate jdbcTemplate;
+class AdminBootstrapPasswordResetCreateWeakIT extends AdminBootstrapPasswordResetItBase {
 
     @BeforeEach
-    void cleanDatabase() {
-        AdminBootstrapPasswordResetItSupport.clean(jdbcTemplate);
-    }
-
-    @AfterEach
-    void cleanup() {
-        AdminBootstrapPasswordResetItSupport.clean(jdbcTemplate);
+    void prepareEmptyDatabase() {
+        cleanDatabase();
     }
 
     @Test
     void flagOnWeakPasswordDoesNotCreateAdmin() throws Exception {
-        adminBootstrap.run(new DefaultApplicationArguments());
+        runBootstrap();
         assertEquals(0, AdminBootstrapItSupport.userCount(jdbcTemplate));
         assertEquals(0, AdminBootstrapItSupport.adminCount(jdbcTemplate));
     }

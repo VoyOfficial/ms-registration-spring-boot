@@ -52,37 +52,21 @@ class ResetAdminCredentialsServiceTest {
     @Test
     @DisplayName("Email owned by another user does not update the admin")
     void emailConflictDoesNotUpdate() {
-        User admin =
-                User.builder()
-                        .id(3L)
-                        .email("old-admin@voy.test")
-                        .passwordHash("stored-hash")
-                        .build();
+        stubAdmin("old-admin@voy.test");
         User other =
                 User.builder().id(9L).email("taken@voy.test").passwordHash("other-hash").build();
-        when(roleRepository.findSingleUserId(RoleName.ADMIN)).thenReturn(Optional.of(3L));
-        when(userRepository.findById(3L)).thenReturn(Optional.of(admin));
         when(userRepository.findByEmail("taken@voy.test")).thenReturn(Optional.of(other));
 
         assertEquals(
                 ResetAdminCredentialsResult.EMAIL_CONFLICT,
                 service.reset("taken@voy.test", "Admin1!pass"));
-        verify(userRepository, never()).updateEmail(anyLong(), any());
-        verify(userRepository, never()).updatePasswordHash(anyLong(), any());
-        verify(loginAttemptPort, never()).clearEmailLock(any());
+        assertNoCredentialWrite();
     }
 
     @Test
     @DisplayName("Successful reset clears old and new email locks")
     void successClearsOldAndNewEmailLocks() {
-        User admin =
-                User.builder()
-                        .id(3L)
-                        .email("old-admin@voy.test")
-                        .passwordHash("stored-hash")
-                        .build();
-        when(roleRepository.findSingleUserId(RoleName.ADMIN)).thenReturn(Optional.of(3L));
-        when(userRepository.findById(3L)).thenReturn(Optional.of(admin));
+        stubAdmin("old-admin@voy.test");
         when(userRepository.findByEmail("new-admin@voy.test")).thenReturn(Optional.empty());
         when(passwordHasher.matches("Admin1!pass", "stored-hash")).thenReturn(false);
         when(passwordHasher.hash("Admin1!pass")).thenReturn("new-hash");
@@ -100,20 +84,24 @@ class ResetAdminCredentialsServiceTest {
     @Test
     @DisplayName("Matching email and password leave credentials and locks unchanged")
     void matchingCredentialsStayUnchanged() {
-        User admin =
-                User.builder()
-                        .id(3L)
-                        .email("admin-reset@voy.test")
-                        .passwordHash("stored-hash")
-                        .build();
-        when(roleRepository.findSingleUserId(RoleName.ADMIN)).thenReturn(Optional.of(3L));
-        when(userRepository.findById(3L)).thenReturn(Optional.of(admin));
+        User admin = stubAdmin("admin-reset@voy.test");
         when(userRepository.findByEmail("admin-reset@voy.test")).thenReturn(Optional.of(admin));
         when(passwordHasher.matches("Admin1!pass", "stored-hash")).thenReturn(true);
 
         assertEquals(
                 ResetAdminCredentialsResult.UNCHANGED,
                 service.reset("admin-reset@voy.test", "Admin1!pass"));
+        assertNoCredentialWrite();
+    }
+
+    private User stubAdmin(String email) {
+        User admin = User.builder().id(3L).email(email).passwordHash("stored-hash").build();
+        when(roleRepository.findSingleUserId(RoleName.ADMIN)).thenReturn(Optional.of(3L));
+        when(userRepository.findById(3L)).thenReturn(Optional.of(admin));
+        return admin;
+    }
+
+    private void assertNoCredentialWrite() {
         verify(userRepository, never()).updateEmail(anyLong(), any());
         verify(userRepository, never()).updatePasswordHash(anyLong(), any());
         verify(loginAttemptPort, never()).clearEmailLock(any());

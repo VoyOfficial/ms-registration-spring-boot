@@ -1,55 +1,26 @@
 package br.voy.application.controller;
 
+// C7 rate limit
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import br.voy.domain.ports.PasswordHasher;
-import br.voy.infrastructure.config.security.AdminBootstrap;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.DefaultApplicationArguments;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.TestPropertySource;
 
-@SpringBootTest(
+@TestPropertySource(
         properties = {
             "voy.security.admin.email=admin-reset@voy.test",
             "voy.security.admin.initial-password=Admin1!pass",
-            "voy.security.admin.password-reset=true",
-            "voy.security.jwt.hmac-secret=voy-jwt-hmac-secret-test-32bytes",
-            "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.groovy.template.GroovyTemplateAutoConfiguration"
+            "voy.security.admin.password-reset=true"
         })
-@AutoConfigureMockMvc
-class AdminBootstrapPasswordResetRateLimitIT {
+class AdminBootstrapPasswordResetRateLimitIT extends AdminBootstrapPasswordResetMvcItBase {
 
     private static final String CLIENT_IP = "203.0.113.15";
 
-    @DynamicPropertySource
-    static void datasource(DynamicPropertyRegistry registry) {
-        PostgresItSupport.register(registry, PostgresItSupport.noAdminUrl());
-    }
-
-    @Autowired AdminBootstrap adminBootstrap;
-
-    @Autowired JdbcTemplate jdbcTemplate;
-
-    @Autowired PasswordHasher passwordHasher;
-
-    @Autowired MockMvc mockMvc;
-
     @BeforeEach
     void seedLockedAdmin() {
-        AdminBootstrapPasswordResetItSupport.clean(jdbcTemplate);
-        AdminBootstrapPasswordResetItSupport.seedAdmin(
-                jdbcTemplate,
-                passwordHasher,
-                AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL,
-                AdminBootstrapPasswordResetItSupport.STORED_PASSWORD);
+        seedDefaultAdmin();
         jdbcTemplate.update(
                 "INSERT INTO registration.login_attempt "
                         + "(scope, attempt_key, failure_count, window_started_at, locked_until) "
@@ -62,21 +33,15 @@ class AdminBootstrapPasswordResetRateLimitIT {
                 CLIENT_IP);
     }
 
-    @AfterEach
-    void cleanup() {
-        AdminBootstrapPasswordResetItSupport.clean(jdbcTemplate);
-    }
-
     @Test
     void resetClearsEmailLockAndLeavesIpCounter() throws Exception {
         assertEquals(
                 429,
-                AdminBootstrapPasswordResetItSupport.login(
-                        mockMvc,
+                login(
                         AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL,
                         AdminBootstrapPasswordResetItSupport.STORED_PASSWORD,
                         CLIENT_IP));
-        adminBootstrap.run(new DefaultApplicationArguments());
+        runBootstrap();
         Integer emailLocks =
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.login_attempt WHERE scope = 'EMAIL' AND attempt_key = ?",
@@ -91,8 +56,7 @@ class AdminBootstrapPasswordResetRateLimitIT {
         assertEquals(1, ipRows);
         assertEquals(
                 200,
-                AdminBootstrapPasswordResetItSupport.login(
-                        mockMvc,
+                login(
                         AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL,
                         AdminBootstrapPasswordResetItSupport.ENV_PASSWORD,
                         CLIENT_IP));
@@ -104,8 +68,7 @@ class AdminBootstrapPasswordResetRateLimitIT {
                 CLIENT_IP);
         assertEquals(
                 429,
-                AdminBootstrapPasswordResetItSupport.login(
-                        mockMvc,
+                login(
                         AdminBootstrapPasswordResetItSupport.ADMIN_EMAIL,
                         AdminBootstrapPasswordResetItSupport.ENV_PASSWORD,
                         CLIENT_IP));
