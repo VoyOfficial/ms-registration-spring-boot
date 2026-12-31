@@ -22,8 +22,9 @@ Corrigir o bloqueio de comentários de check-id e os nits baratos da revisão de
 - [x] RateLimitIT afirma `failure_count` do IP
 - [x] `clean()` apaga `user_saved_places`
 - [x] docs/changes usa `voy_login_it`
-- [x] jscpd 3.04%; `./mvnw clean verify` Surefire 579, Failsafe 75
-- [x] Commit `a52632d`
+- [x] Merge de `100dc0b` (MissingPasswordIT e missing email) sem force
+- [x] jscpd 2.94%; `./mvnw clean verify` Surefire 579, Failsafe 76
+- [x] Commit `29b5cf8`
 
 ## Próximo passo
 
