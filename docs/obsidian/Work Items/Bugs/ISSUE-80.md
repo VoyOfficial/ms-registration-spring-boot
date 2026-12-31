@@ -21,6 +21,7 @@ No discover, lugar da base própria vem antes de lugar só-Google; rede e zona t
 - [[2026-12-31-issue-80-local-first-ranking-implement]]
 - [[2026-12-31-issue-80-local-first-ranking-lean-checks-after-implement]]
 - [[2026-12-31-issue-80-local-first-ranking-fix-round-1]]
+- [[2026-12-31-issue-80-local-first-ranking-fix-round-2]]
 
 ## Modulos
 

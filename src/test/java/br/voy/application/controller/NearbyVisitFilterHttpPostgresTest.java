@@ -62,6 +62,19 @@ class NearbyVisitFilterHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                 .param("longitude", "-50.875")
                                 .param("nextPageToken", "not-a-token"))
                 .andExpect(status().isBadRequest());
+
+        MvcResult typed =
+                mockMvc.perform(
+                                get("/v1/places")
+                                        .param("latitude", "-29.378")
+                                        .param("longitude", "-50.875")
+                                        .param("placeType", "cafe"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String typedBody = typed.getResponse().getContentAsString();
+        assertTrue(typedBody.contains("Near Cafe"));
+        assertFalse(typedBody.contains("Hotel Nearby"));
+        assertFalse(typedBody.contains("Untyped Nearby"));
     }
 
     private void insertTyped(

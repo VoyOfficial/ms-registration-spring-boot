@@ -243,7 +243,7 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
             pendingById.putIfAbsent(googlePlaceId, place);
         }
         for (Place place : freshGoogle) {
-            addPending(pendingById, snapshotGoogleIds, place, placeType);
+            addPending(pendingById, snapshotGoogleIds, place);
         }
         List<Place> pending = new ArrayList<>(pendingById.values());
         pending.sort(comparator(center));
@@ -286,10 +286,7 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
     }
 
     private void addPending(
-            Map<String, Place> pendingById,
-            Set<String> snapshotGoogleIds,
-            Place place,
-            String placeType) {
+            Map<String, Place> pendingById, Set<String> snapshotGoogleIds, Place place) {
         if (place == null
                 || place.getGooglePlaceId() == null
                 || place.getGooglePlaceId().isBlank()) {

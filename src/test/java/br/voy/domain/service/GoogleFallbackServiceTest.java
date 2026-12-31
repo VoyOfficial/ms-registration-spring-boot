@@ -58,6 +58,7 @@ class GoogleFallbackServiceTest {
                         mappingRepository,
                         placeRepository,
                         new HardExclusionPolicy(),
+                        new VisitPlacePolicy(),
                         new DestinationQuotaCalculator(),
                         200,
                         30);

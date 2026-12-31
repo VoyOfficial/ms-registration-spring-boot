@@ -28,7 +28,7 @@ IT_DATASOURCE_PASSWORD=password \
 ./mvnw clean verify
 ```
 
-Result after fix round 1 and the lean-checks test merge: BUILD SUCCESS. Surefire 589 tests, 0 failures. Failsafe 60 tests, 0 failures, 2 skipped.
+Result after fix round 2: BUILD SUCCESS. Surefire 590 tests, 0 failures. Failsafe 60 tests, 0 failures, 2 skipped.
 
 ## References
 

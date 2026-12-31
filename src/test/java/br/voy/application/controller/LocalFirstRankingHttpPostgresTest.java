@@ -221,6 +221,50 @@ class LocalFirstRankingHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         Double.class));
     }
 
+    @Test
+    @DisplayName("An FSQ breadcrumb restaurant stays listed and ranks ahead of Google-only")
+    void fsqBreadcrumbRestaurantStaysAndRanksAheadOfGoogle() throws Exception {
+        insertTyped(
+                "Fsq Fried Chicken",
+                -29.390,
+                -50.890,
+                "FSQ_OS",
+                false,
+                false,
+                null,
+                "Dining and Drinking > Restaurant > Fried Chicken Joint",
+                null,
+                false,
+                "Gramado");
+        insertTyped(
+                "Google Near Breadcrumb",
+                -29.3781,
+                -50.8751,
+                "GOOGLE",
+                false,
+                false,
+                null,
+                "cafe",
+                "cafe",
+                false,
+                "Gramado");
+
+        MvcResult result =
+                mockMvc.perform(
+                                get("/v1/places/discover")
+                                        .param("latitude", "-29.378")
+                                        .param("longitude", "-50.875")
+                                        .param("radius", "5000"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        JsonNode places = mapper.readTree(result.getResponse().getContentAsString()).get("places");
+
+        assertTrue(contains(places, "Fsq Fried Chicken"));
+        assertTrue(
+                indexOf(places, "Fsq Fried Chicken") < indexOf(places, "Google Near Breadcrumb"));
+        assertFalse(place(places, "Fsq Fried Chicken").get("isLocal").asBoolean());
+    }
+
     private long insertTyped(
             String name,
             double lat,

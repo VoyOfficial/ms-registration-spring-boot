@@ -42,17 +42,8 @@ public class GoogleFallbackService {
     private final TripadvisorMappingRepository tripadvisorMappingRepository;
     private final PlaceRepository placeRepository;
     private final HardExclusionPolicy hardExclusionPolicy;
+    private final VisitPlacePolicy visitPlacePolicy;
     private final DestinationQuotaCalculator quotaCalculator;
-
-    @Autowired(required = false)
-    private VisitPlacePolicy visitPlacePolicy = new VisitPlacePolicy();
-
-    @Autowired(required = false)
-    void setVisitPlacePolicy(VisitPlacePolicy visitPlacePolicy) {
-        if (visitPlacePolicy != null) {
-            this.visitPlacePolicy = visitPlacePolicy;
-        }
-    }
 
     private final long timeoutMs;
     private final int ttlDays;
@@ -69,6 +60,7 @@ public class GoogleFallbackService {
             TripadvisorMappingRepository tripadvisorMappingRepository,
             PlaceRepository placeRepository,
             HardExclusionPolicy hardExclusionPolicy,
+            VisitPlacePolicy visitPlacePolicy,
             DestinationQuotaCalculator quotaCalculator,
             @Value("${voy.places.fallback.timeout-ms:5000}") long timeoutMs,
             @Value("${voy.places.google.ttl-days:30}") int ttlDays) {
@@ -79,6 +71,7 @@ public class GoogleFallbackService {
         this.tripadvisorMappingRepository = tripadvisorMappingRepository;
         this.placeRepository = placeRepository;
         this.hardExclusionPolicy = hardExclusionPolicy;
+        this.visitPlacePolicy = visitPlacePolicy;
         this.quotaCalculator = quotaCalculator;
         this.timeoutMs = timeoutMs;
         this.ttlDays = ttlDays;

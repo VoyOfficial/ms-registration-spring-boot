@@ -168,6 +168,7 @@ class TripadvisorScoreAdapterTest {
                             },
                             new br.voy.testsupport.MapPlaceRepository(),
                             new HardExclusionPolicy(),
+                            new br.voy.domain.service.VisitPlacePolicy(),
                             new DestinationQuotaCalculator(),
                             2000,
                             30);
