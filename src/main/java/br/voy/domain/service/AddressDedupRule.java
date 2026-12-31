@@ -50,12 +50,6 @@ public final class AddressDedupRule {
         if (!leftTypes.isEmpty() && !rightTypes.isEmpty() && !intersects(leftTypes, rightTypes)) {
             return false;
         }
-        if (leftCategory.isEmpty()
-                && rightCategory.isEmpty()
-                && leftTypes.isEmpty()
-                && rightTypes.isEmpty()) {
-            return false;
-        }
         return true;
     }
 

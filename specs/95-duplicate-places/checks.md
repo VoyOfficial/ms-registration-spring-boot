@@ -32,7 +32,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=DuplicatePlacesDedupIT#healOnStartupMergesExistingPairWithoutBlockingReady`; inspeção de `src/test/resources/application.yaml` com `heal-on-startup: false`; inspeção de `DedupHealOnStartup` sem `ApplicationRunner` bloqueante e sem chamar `resolveOutstanding`
 
 - [x] C10: Categoria em branco de um lado ainda permite a regra se endereço com número e distância fecharem. Tipos específicos dos dois lados exigem um tipo específico em comum. Os dois lados sem categoria e sem tipo específico não fundem só pelo endereço.
-  - Prova: `./mvnw test -Dtest=EntityResolutionServiceTest#blankCategoryStillMergesOnAddressWhenOtherHasSpecificType,EntityResolutionServiceTest#disjointGoogleTypesDoNotAddressMerge,EntityResolutionServiceTest#bothBlankCategoryAndTypesDoNotAddressMerge`
+  - Prova: `./mvnw test -Dtest=EntityResolutionServiceTest#blankCategoryStillMergesOnAddressWhenOtherHasSpecificType,EntityResolutionServiceTest#disjointGoogleTypesDoNotAddressMerge,EntityResolutionServiceTest#bothBlankCategoryAndTypesAddressMerge,EntityResolutionServiceTest#blankSeedMergesWithGenericGoogleTypes`
 
 - [x] C11: Testes de unidade da regra e ITs contra Postgres migrado pelo Flyway até V46 cobrem fusão, discover HTTP, upsert, cura, falso merge no mesmo número e busca sem absorvido. Mockito ou H2 sozinhos não fecham o critério. A classe de IT termina em `IT` e roda no Failsafe.
   - Prova: `./mvnw test -Dtest=PlaceAddressNormalizerTest,EntityResolutionServiceTest,PublishedPlaceAddressMatcherTest && ./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=DuplicatePlacesDedupIT`

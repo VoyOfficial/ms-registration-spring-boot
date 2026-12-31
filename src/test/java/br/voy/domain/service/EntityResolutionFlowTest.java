@@ -152,6 +152,26 @@ class EntityResolutionFlowTest {
     }
 
     @Test
+    @DisplayName("Incoming survivor of an address merge does not pair with another neighbor")
+    void resolveIncomingStopsWhenIncomingSurvivesAddressMerge() {
+        PlaceStore store = new PlaceStore();
+        Place incoming =
+                addressPlace(
+                        21L, "eternal love spring", "Rua das Flores, 100", "tourist_attraction");
+        store.save(incoming);
+        store.save(addressPlace(22L, "fonte local", "Rua das Flores, 100", "tourist_attraction"));
+        store.save(addressPlace(23L, "eternal love", "Rua das Pedras, 200", "tourist_attraction"));
+        EntityResolutionService resolution = resolution(store);
+
+        resolution.resolveIncoming(incoming);
+
+        assertEquals(21L, store.get(22L).getMergedIntoId());
+        assertEquals(null, store.get(21L).getMergedIntoId());
+        assertEquals(null, store.get(23L).getMergedIntoId());
+        assertEquals(null, store.candidate(21L, 23L));
+    }
+
+    @Test
     @DisplayName("Automatic KEPT_SEPARATE is re-evaluated and can merge")
     void reevaluatesAutomaticKeptSeparate() {
         PlaceStore store = new PlaceStore();

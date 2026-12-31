@@ -12,6 +12,9 @@ class PlaceAddressNormalizerTest {
     @Test
     @DisplayName("Av. and Avenida match when the door number is the same")
     void avenueAbbreviationMatches() {
+        // cenary
+        // action
+        // validation
         assertTrue(
                 PlaceAddressNormalizer.sameStreetAndDoor(
                         "Av. Borges de Medeiros, 2659",
@@ -21,6 +24,9 @@ class PlaceAddressNormalizerTest {
     @Test
     @DisplayName("CEP is not treated as the door number")
     void cepIsNotTheDoorNumber() {
+        // cenary
+        // action
+        // validation
         assertEquals(
                 "2659",
                 PlaceAddressNormalizer.doorNumber(
@@ -37,6 +43,9 @@ class PlaceAddressNormalizerTest {
     @Test
     @DisplayName("An address without a door number does not match")
     void addressWithoutDoorDoesNotMatch() {
+        // cenary
+        // action
+        // validation
         assertFalse(
                 PlaceAddressNormalizer.sameStreetAndDoor(
                         "Av. Borges de Medeiros", "Avenida Borges de Medeiros, 2659"));
@@ -45,16 +54,51 @@ class PlaceAddressNormalizerTest {
     @Test
     @DisplayName("Different streets with the same door number do not match")
     void differentStreetsSameNumberDoNotMatch() {
+        // cenary
+        // action
+        // validation
         assertFalse(
                 PlaceAddressNormalizer.sameStreetAndDoor(
                         "Rua das Flores, 100", "Rua das Pedras, 100"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua das Flores, 100, Gramado", "Rua das Pedras, 100, Gramado"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Av. das Hortensias, 2536 - Vila Suica, Gramado",
+                        "Rua Sao Pedro, 2536 - Vila Suica, Gramado"));
     }
 
     @Test
     @DisplayName("Different sala values do not match")
     void differentSalaDoesNotMatch() {
+        // cenary
+        // action
+        // validation
         assertFalse(
                 PlaceAddressNormalizer.sameStreetAndDoor(
                         "Rua das Flores, 100 sala 2", "Rua das Flores, 100 sala 5"));
+    }
+
+    @Test
+    @DisplayName("Numbers inside the street name are not the door")
+    void streetNameNumbersAreNotTheDoor() {
+        // cenary
+        // action
+        // validation
+        assertEquals("150", PlaceAddressNormalizer.doorNumber("Rua 7 de Setembro, 150"));
+        assertEquals("200", PlaceAddressNormalizer.doorNumber("Rua 15 de Novembro, 200"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua 7 de Setembro, 150", "Rua 7 de Setembro, 200"));
+        assertTrue(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua 7 de Setembro, 150", "Rua 7 de Setembro, 150"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua 15 de Novembro, 80", "Rua 15 de Novembro, 90"));
+        assertTrue(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Rua 15 de Novembro, 80", "Rua 15 de Novembro, 80"));
     }
 }

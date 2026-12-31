@@ -273,10 +273,12 @@ public class EntityResolutionService {
             }
             if (AddressDedupRule.closes(incoming, other, addressMatchMeters)) {
                 persistPair(other, incoming, incoming.getId());
-                Place reloaded = reload(incoming);
-                if (reloaded.getMergedIntoId() != null) {
+                Place reloadedIncoming = reload(incoming);
+                Place reloadedOther = reload(other);
+                if (reloadedIncoming.getMergedIntoId() != null
+                        || reloadedOther.getMergedIntoId() != null) {
                     addressMerged = true;
-                    incoming = reloaded;
+                    incoming = reloadedIncoming;
                     break;
                 }
             }

@@ -1,9 +1,11 @@
 package br.voy.infrastructure.config;
 
 import br.voy.domain.service.EntityResolutionService;
+import java.util.concurrent.Executor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -14,13 +16,16 @@ public class DedupHealOnStartup {
 
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
     private final EntityResolutionService entityResolutionService;
+    private final Executor taskExecutor;
     private final boolean healOnStartup;
 
     @Autowired
     public DedupHealOnStartup(
             EntityResolutionService entityResolutionService,
+            @Qualifier("taskExecutor") Executor taskExecutor,
             @Value("${voy.places.dedup.heal-on-startup:true}") boolean healOnStartup) {
         this.entityResolutionService = entityResolutionService;
+        this.taskExecutor = taskExecutor;
         this.healOnStartup = healOnStartup;
     }
 
@@ -33,9 +38,7 @@ public class DedupHealOnStartup {
         if (!healOnStartup) {
             return;
         }
-        Thread thread = new Thread(this::heal, "dedup-heal-on-startup");
-        thread.setDaemon(true);
-        thread.start();
+        taskExecutor.execute(this::heal);
     }
 
     public void heal() {

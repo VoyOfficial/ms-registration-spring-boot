@@ -47,10 +47,15 @@ class PlacePersistServiceTest {
                 persistService,
                 "ownBasePlaceMatcher",
                 new OwnBasePlaceMatcher(placeRepository, linkRepository));
+        PublishedPlaceAddressMatcher addressMatcher =
+                new PublishedPlaceAddressMatcher(placeRepository);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                persistService, "publishedPlaceAddressMatcher", addressMatcher);
         org.springframework.test.util.ReflectionTestUtils.setField(
                 persistService,
-                "publishedPlaceAddressMatcher",
-                new PublishedPlaceAddressMatcher(placeRepository));
+                "publishedPlaceFinder",
+                new PublishedPlaceFinder(
+                        new OwnBasePlaceMatcher(placeRepository, linkRepository), addressMatcher));
     }
 
     @Test
@@ -359,6 +364,40 @@ class PlacePersistServiceTest {
         persistService.saveIfAbsent(incoming);
 
         verify(placeRepository, never()).savePlace(any(Place.class));
+    }
+
+    @Test
+    @DisplayName("Upsert updates the display name when the Google place id matches")
+    void upsertUpdatesNameOnGooglePlaceIdMatch() {
+        Place stored =
+                Place.builder()
+                        .id(23L)
+                        .name("fonte local")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .origin(PlaceOrigin.GOOGLE)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .googlePlaceId("ChIJ-same")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        Place incoming =
+                Place.builder()
+                        .name("eternal love spring")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .googlePlaceId("ChIJ-same")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        when(placeRepository.findPlaceByGooglePlaceId("ChIJ-same")).thenReturn(Optional.of(stored));
+        when(placeRepository.savePlace(any(Place.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Place saved = persistService.upsertPreservingOrigin(incoming);
+
+        assertEquals(23L, saved.getId());
+        assertEquals("eternal love spring", saved.getName());
     }
 
     @Test

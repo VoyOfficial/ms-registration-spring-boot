@@ -44,6 +44,7 @@ public class CurationService implements CurationUseCase {
     private final DestinationAssignment destinationAssignment;
     private final OwnBasePlaceMatcher ownBasePlaceMatcher;
     private final PublishedPlaceAddressMatcher publishedPlaceAddressMatcher;
+    private final PublishedPlaceFinder publishedPlaceFinder;
 
     public CurationService(
             CurrentUserPort currentUserPort,
@@ -65,7 +66,10 @@ public class CurationService implements CurationUseCase {
                 null,
                 null,
                 new OwnBasePlaceMatcher(placeRepository, linkRepository),
-                new PublishedPlaceAddressMatcher(placeRepository));
+                new PublishedPlaceAddressMatcher(placeRepository),
+                new PublishedPlaceFinder(
+                        new OwnBasePlaceMatcher(placeRepository, linkRepository),
+                        new PublishedPlaceAddressMatcher(placeRepository)));
     }
 
     @Autowired
@@ -81,7 +85,8 @@ public class CurationService implements CurationUseCase {
             TouristHotspotRepository touristHotspotRepository,
             DestinationAssignment destinationAssignment,
             OwnBasePlaceMatcher ownBasePlaceMatcher,
-            PublishedPlaceAddressMatcher publishedPlaceAddressMatcher) {
+            PublishedPlaceAddressMatcher publishedPlaceAddressMatcher,
+            PublishedPlaceFinder publishedPlaceFinder) {
         this.currentUserPort = currentUserPort;
         this.roleRepository = roleRepository;
         this.curatorRepository = curatorRepository;
@@ -94,6 +99,7 @@ public class CurationService implements CurationUseCase {
         this.destinationAssignment = destinationAssignment;
         this.ownBasePlaceMatcher = ownBasePlaceMatcher;
         this.publishedPlaceAddressMatcher = publishedPlaceAddressMatcher;
+        this.publishedPlaceFinder = publishedPlaceFinder;
     }
 
     @Override
@@ -236,6 +242,9 @@ public class CurationService implements CurationUseCase {
                 }
                 return survivor;
             }
+        }
+        if (publishedPlaceFinder != null) {
+            return publishedPlaceFinder.nameThenAddress(incoming);
         }
         Optional<Place> named = ownBasePlaceMatcher.match(incoming);
         if (named.isPresent()) {

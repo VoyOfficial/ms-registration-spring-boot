@@ -1,8 +1,10 @@
 package br.voy.domain.service;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -12,8 +14,7 @@ import java.util.regex.Pattern;
 public final class PlaceAddressNormalizer {
 
     private static final Pattern CEP = Pattern.compile("\\b\\d{5}-?\\d{3}\\b");
-    private static final Pattern DOOR =
-            Pattern.compile("(?:^|\\s|,)(?:n[o.]?\\s*)?(\\d{1,6})(?:\\s|$|,|-)");
+    private static final Pattern NUMBER = Pattern.compile("\\b(\\d{1,6})\\b");
     private static final Pattern COMPLEMENT =
             Pattern.compile("\\b(sala|loja|apto|apartamento|bloco)\\s*([a-z0-9]+)\\b");
     private static final Set<String> STREET_TYPES =
@@ -27,12 +28,8 @@ public final class PlaceAddressNormalizer {
                     "praca",
                     "largo",
                     "centro",
-                    "bairro");
-    private static final Set<String> UF =
-            Set.of(
-                    "ac", "al", "ap", "am", "ba", "ce", "df", "es", "go", "ma", "mt", "ms", "mg",
-                    "pa", "pb", "pr", "pe", "pi", "rj", "rn", "rs", "ro", "rr", "sc", "sp", "se",
-                    "to");
+                    "bairro",
+                    "vila");
 
     private PlaceAddressNormalizer() {}
 
@@ -62,7 +59,7 @@ public final class PlaceAddressNormalizer {
         String withoutCep = CEP.matcher(address).replaceAll(" ");
         String folded = fold(withoutCep);
         Map<String, String> complements = complements(folded);
-        String door = door(folded);
+        String door = door(withoutCep, folded);
         Set<String> street = streetTokens(folded, door, complements);
         return new Parsed(door, street, complements);
     }
@@ -107,12 +104,32 @@ public final class PlaceAddressNormalizer {
         return token;
     }
 
-    private static String door(String folded) {
-        Matcher matcher = DOOR.matcher(" " + folded + " ");
+    private static String door(String withoutCep, String folded) {
+        int comma = withoutCep.indexOf(',');
+        if (comma >= 0 && comma < withoutCep.length() - 1) {
+            String afterComma = firstNumber(fold(withoutCep.substring(comma + 1)));
+            if (!afterComma.isEmpty()) {
+                return afterComma;
+            }
+        }
+        return lastNumber(folded);
+    }
+
+    private static String firstNumber(String folded) {
+        Matcher matcher = NUMBER.matcher(folded);
         if (matcher.find()) {
             return matcher.group(1);
         }
         return "";
+    }
+
+    private static String lastNumber(String folded) {
+        Matcher matcher = NUMBER.matcher(folded);
+        String last = "";
+        while (matcher.find()) {
+            last = matcher.group(1);
+        }
+        return last;
     }
 
     private static Map<String, String> complements(String folded) {
@@ -133,11 +150,18 @@ public final class PlaceAddressNormalizer {
         Set<String> tokens = new LinkedHashSet<>();
         Set<String> skip = new LinkedHashSet<>(complements.keySet());
         skip.addAll(complements.values());
-        if (!door.isEmpty()) {
-            skip.add(door);
-        }
+        List<String> beforeDoor = new ArrayList<>();
         for (String token : folded.split("\\s+")) {
-            if (token.isEmpty() || skip.contains(token) || UF.contains(token)) {
+            if (token.isEmpty()) {
+                continue;
+            }
+            if (!door.isEmpty() && door.equals(token)) {
+                break;
+            }
+            beforeDoor.add(token);
+        }
+        for (String token : beforeDoor) {
+            if (skip.contains(token)) {
                 continue;
             }
             if (token.chars().allMatch(Character::isDigit)) {

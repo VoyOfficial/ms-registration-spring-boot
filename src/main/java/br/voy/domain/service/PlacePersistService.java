@@ -29,6 +29,9 @@ public class PlacePersistService {
     private PublishedPlaceAddressMatcher publishedPlaceAddressMatcher;
 
     @Autowired(required = false)
+    private PublishedPlaceFinder publishedPlaceFinder;
+
+    @Autowired(required = false)
     private DestinationAssignment destinationAssignment;
 
     @Value("${voy.places.google.ttl-days:30}")
@@ -125,6 +128,9 @@ public class PlacePersistService {
             }
             return identity;
         }
+        if (publishedPlaceFinder != null) {
+            return publishedPlaceFinder.nameThenAddress(incoming);
+        }
         Optional<Place> named = ownBasePlaceMatcher.match(incoming);
         if (named.isPresent()) {
             return named;
@@ -175,8 +181,13 @@ public class PlacePersistService {
             current = moveGoogleIdOntoSurvivor(current, incoming.getGooglePlaceId());
             PlaceOrigin origin =
                     current.getOrigin() != null ? current.getOrigin() : incoming.getOrigin();
+            boolean sameGoogleId =
+                    incoming.getGooglePlaceId() != null
+                            && incoming.getGooglePlaceId().equals(current.getGooglePlaceId());
             String keptName =
-                    PlaceNameNormalizer.sameName(incoming.getName(), current.getName())
+                    sameGoogleId
+                                    || PlaceNameNormalizer.sameName(
+                                            incoming.getName(), current.getName())
                             ? firstText(incoming.getName(), current.getName())
                             : firstText(current.getName(), incoming.getName());
             Place updated =

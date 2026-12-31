@@ -31,6 +31,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest(properties = {"voy.jobs.enabled=false", "voy.places.dedup.heal-on-startup=false"})
@@ -144,14 +145,57 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
         MvcResult page =
                 mockMvc.perform(
                                 post("/v1/places/search")
-                                        .param("place", "search love spring")
+                                        .param("place", "search")
                                         .param("latitude", "-29.541")
                                         .param("longitude", "-51.041")
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content("{}"))
+                        .andExpect(status().isOk())
                         .andReturn();
         String body = page.getResponse().getContentAsString();
+        assertTrue(body.contains("fonte search local"));
         assertFalse(body.contains("search love spring"));
+    }
+
+    @Test
+    @DisplayName("V21 seed shape merges with a Google twin that only has generic types")
+    void v21SeedMergesWithGenericGoogleTwin() {
+        Long seedId =
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM registration.place WHERE google_place_id = 'ChIJsdUuyRc1GZURg7Hy1kfaAeU'",
+                        Long.class);
+        String address =
+                jdbcTemplate.queryForObject(
+                        "SELECT address FROM registration.place WHERE id = ?",
+                        String.class,
+                        seedId);
+        Double lat =
+                jdbcTemplate.queryForObject(
+                        "SELECT latitude FROM registration.place WHERE id = ?",
+                        Double.class,
+                        seedId);
+        Double lon =
+                jdbcTemplate.queryForObject(
+                        "SELECT longitude FROM registration.place WHERE id = ?",
+                        Double.class,
+                        seedId);
+        long twin =
+                insertAddressed(
+                        "v21 google twin",
+                        address,
+                        lat,
+                        lon,
+                        null,
+                        "establishment,point_of_interest");
+
+        entityResolutionService.resolveOutstanding();
+
+        assertEquals(
+                seedId,
+                jdbcTemplate.queryForObject(
+                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                        Long.class,
+                        twin));
     }
 
     @Test
@@ -353,14 +397,29 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
                                 .param("radius", "400"))
                 .andExpect(status().isOk());
         assertFalse(ApplicationRunner.class.isAssignableFrom(DedupHealOnStartup.class));
-        dedupHealOnStartup.heal();
+        ReflectionTestUtils.setField(dedupHealOnStartup, "healOnStartup", true);
+        long started = System.nanoTime();
+        dedupHealOnStartup.onReady();
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.641")
+                                .param("longitude", "-51.141")
+                                .param("radius", "400"))
+                .andExpect(status().isOk());
+        assertTrue(System.nanoTime() - started < 5_000_000_000L);
 
-        assertEquals(
-                older,
-                jdbcTemplate.queryForObject(
-                        "SELECT merged_into_id FROM registration.place WHERE id = ?",
-                        Long.class,
-                        newer));
+        Long merged = null;
+        for (int attempt = 0; attempt < 50 && merged == null; attempt++) {
+            merged =
+                    jdbcTemplate.queryForObject(
+                            "SELECT merged_into_id FROM registration.place WHERE id = ?",
+                            Long.class,
+                            newer);
+            if (merged == null) {
+                Thread.sleep(100);
+            }
+        }
+        assertEquals(older, merged);
     }
 
     private long insertAddressed(
