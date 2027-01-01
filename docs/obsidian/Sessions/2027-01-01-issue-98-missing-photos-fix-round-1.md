@@ -62,4 +62,4 @@ Fechar a rodada 1 de `fix/98-missing-photos` a partir de `62c4eb2`: carimbo só 
 
 ## Próximo passo
 
-`/speckit.verify` numa sessão que não implementou este código. Sem pull request neste passo.
+Verify independente PASS em [[2027-01-01-issue-98-missing-photos-verify]]. Sem pull request neste passo.
