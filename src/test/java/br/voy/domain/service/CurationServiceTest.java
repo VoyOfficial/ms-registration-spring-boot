@@ -467,6 +467,55 @@ class CurationServiceTest {
                 .savePlace(org.mockito.ArgumentMatchers.argThat(place -> place.getId() == null));
     }
 
+    @Test
+    @DisplayName("Curation links a specific-type twin 96 m away from a blank seed")
+    void curationLinksSpecificTypeTwinAtExactDistance() {
+        // cenary
+        Place existing =
+                Place.builder()
+                        .id(42L)
+                        .name("fonte local")
+                        .address("Av. Borges de Medeiros, 2659")
+                        .origin(PlaceOrigin.GOOGLE)
+                        .visibility(br.voy.domain.entity.PlaceVisibility.PUBLISHED)
+                        .latitude(-29.37855)
+                        .longitude(-50.8744)
+                        .build();
+        givenActiveCurator(7L, 3L);
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(java.util.List.of());
+        when(placeRepository.findResolvablePlacesWithoutPhotosNear(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(java.util.List.of(existing));
+        when(curationRepository.findByPlaceIdAndCuratorId(42L, 3L)).thenReturn(Optional.empty());
+        when(placeRepository.savePlace(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // action
+        Place saved =
+                service.curate(
+                        Place.builder()
+                                .name("eternal love spring")
+                                .address("Avenida Borges de Medeiros, 2659")
+                                .googleTypes("establishment,point_of_interest,tourist_attraction")
+                                .latitude(-29.3794017)
+                                .longitude(-50.8742479)
+                                .build(),
+                        "LOCAL",
+                        "note",
+                        null);
+
+        // validation
+        assertEquals(42L, saved.getId());
+        assertEquals(PlaceOrigin.GOOGLE, saved.getOrigin());
+        org.mockito.Mockito.verify(placeRepository, org.mockito.Mockito.never())
+                .savePlace(org.mockito.ArgumentMatchers.argThat(place -> place.getId() == null));
+    }
+
     private void givenActiveCurator(long userId, long curatorId) {
         when(currentUserPort.getCurrentUserId()).thenReturn(userId);
         when(roleRepository.hasRole(userId, RoleName.CURATOR)).thenReturn(true);

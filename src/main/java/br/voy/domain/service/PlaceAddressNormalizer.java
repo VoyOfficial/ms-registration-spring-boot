@@ -240,7 +240,10 @@ public final class PlaceAddressNormalizer {
         if (leftCore.isEmpty() || !leftCore.equals(rightCore)) {
             return false;
         }
-        return !leftKind.isEmpty() || !rightKind.isEmpty();
+        if (!leftKind.isEmpty() || !rightKind.isEmpty()) {
+            return true;
+        }
+        return leftCore.size() > 1;
     }
 
     private static Set<String> core(Set<String> tokens) {

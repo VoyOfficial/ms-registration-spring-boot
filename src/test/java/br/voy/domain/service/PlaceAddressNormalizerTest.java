@@ -114,6 +114,27 @@ class PlaceAddressNormalizerTest {
     }
 
     @Test
+    @DisplayName("Equal street cores match when neither side has a street type")
+    void equalCoresMatchWithoutStreetType() {
+        // cenary
+        // action
+        // validation
+        assertTrue(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Borges de Medeiros, 2659", "Borges de Medeiros, 2659"));
+        assertTrue(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Borges de Medeiros, 2659", "Borges de Medeiros, 2659 - Centro"));
+        assertTrue(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Av. Borges de Medeiros, 2659", "Borges de Medeiros, 2659"));
+        assertFalse(
+                PlaceAddressNormalizer.sameStreetAndDoor(
+                        "Borges de Medeiros, 2659", "Borges de Medeiros, 2660"));
+        assertFalse(PlaceAddressNormalizer.sameStreetAndDoor("Gramado, 100", "Gramado, 100"));
+    }
+
+    @Test
     @DisplayName("Different sala values do not match")
     void differentSalaDoesNotMatch() {
         // cenary

@@ -9,7 +9,7 @@
 ## Phase 1: Setup
 
 - [x] T001 Confirm branch `fix/95-duplicate-places` and Flyway V1–V46 untouched; no V47
-- [x] T002 [P] Add `voy.places.dedup.address-match-meters=50` and `heal-on-startup=true` in `src/main/resources/application.yaml`
+- [x] T002 [P] Add `voy.places.dedup.address-match-meters=50`, `address-exact-match-meters=150` and `heal-on-startup=true` in `src/main/resources/application.yaml`
 - [x] T003 [P] Set `voy.places.dedup.heal-on-startup=false` in `src/test/resources/application.yaml`
 
 ## Phase 2: Foundational
@@ -22,7 +22,7 @@
 
 ## Phase 3: User Story 1 - Address auto-merge (P1) MVP
 
-**Goal**: Cross-language names at the same street and door number within 50 m auto-merge when types are compatible.
+**Goal**: Cross-language names at the same street and door number auto-merge when types are compatible: 150 m with a specific type on at least one side, 50 m with category only.
 
 **Independent Test**: `EntityResolutionServiceTest#crossLanguageSameAddressAutoMerges`
 
@@ -48,7 +48,7 @@
 **Independent Test**: `DuplicatePlacesDedupIT`
 
 - [x] T016 [US3] Re-evaluate automatic `KEPT_SEPARATE` updating the existing candidate id in `EntityResolutionService.java`
-- [x] T017 [US3] Add `healAddressDuplicates` (50 m, address rule only) in `EntityResolutionService.java`
+- [x] T017 [US3] Add `healAddressDuplicates` (search up to 150 m, address rule only) in `EntityResolutionService.java`
 - [x] T018 [US3] Create async `DedupHealOnStartup` in `src/main/java/br/voy/infrastructure/config/DedupHealOnStartup.java`
 - [x] T019 [US3] Write Failsafe IT `src/test/java/br/voy/application/controller/DuplicatePlacesDedupIT.java`
 

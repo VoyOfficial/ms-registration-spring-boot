@@ -478,6 +478,75 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
     }
 
     @Test
+    @DisplayName("Upsert does not insert a specific-type twin 96 m from a blank seed")
+    void upsertDoesNotInsertSecondRowAtExactDistance() {
+        // cenary
+        long stored =
+                insertAddressed(
+                        "fonte upsert exact",
+                        "Rua Upsert Exact, 141",
+                        -29.37855,
+                        -50.8744,
+                        null,
+                        null);
+        int before =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class);
+
+        // action
+        Place saved =
+                placePersistService.upsertPreservingOrigin(
+                        Place.builder()
+                                .name("upsert exact spring")
+                                .address("Rua Upsert Exact, 141")
+                                .googleTypes("establishment,point_of_interest,tourist_attraction")
+                                .googlePlaceId("ChIJ-dup-upsert-95-exact")
+                                .latitude(-29.3794017)
+                                .longitude(-50.8742479)
+                                .origin(PlaceOrigin.GOOGLE)
+                                .build());
+
+        // validation
+        assertEquals(stored, saved.getId());
+        assertEquals("fonte upsert exact", saved.getName());
+        assertEquals(
+                before,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class));
+    }
+
+    @Test
+    @DisplayName("Upsert inserts when only category matches at 96 m")
+    void upsertInsertsWhenOnlyCategoryMatchesAtNinetySixMeters() {
+        // cenary
+        insertAddressed(
+                "cafe upsert weak", "Rua Upsert Weak, 142", -29.37855, -50.8744, "cafe", null);
+        int before =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class);
+
+        // action
+        Place saved =
+                placePersistService.upsertPreservingOrigin(
+                        Place.builder()
+                                .name("upsert weak cafe")
+                                .address("Rua Upsert Weak, 142")
+                                .category("cafe")
+                                .googlePlaceId("ChIJ-dup-upsert-95-weak")
+                                .latitude(-29.3794017)
+                                .longitude(-50.8742479)
+                                .origin(PlaceOrigin.GOOGLE)
+                                .build());
+
+        // validation
+        assertEquals("upsert weak cafe", saved.getName());
+        assertEquals(
+                before + 1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class));
+    }
+
+    @Test
     @DisplayName("Curation links a cross-language name at the same address")
     void curationLinksCrossLanguageSameAddress() {
         long stored =
@@ -522,6 +591,57 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
                 0,
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM registration.place WHERE origin = 'CURATOR' AND name = 'curation love spring'",
+                        Integer.class));
+    }
+
+    @Test
+    @DisplayName("Curation links a specific-type twin 96 m from a blank seed")
+    void curationLinksSpecificTypeTwinAtExactDistance() {
+        // cenary
+        long stored =
+                insertAddressed(
+                        "fonte curation exact",
+                        "Rua Curation Exact, 151",
+                        -29.37855,
+                        -50.8744,
+                        null,
+                        null);
+        Long userId = insertUser("Dedup Curator Exact", "54000000000996", "10987654326");
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
+                userId);
+        jdbcTemplate.update(
+                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        when(currentUserPort.getCurrentUserId()).thenReturn(userId);
+        int before =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class);
+
+        // action
+        Place saved =
+                curationService.curate(
+                        Place.builder()
+                                .name("curation exact spring")
+                                .address("Rua Curation Exact, 151")
+                                .googleTypes("establishment,point_of_interest,tourist_attraction")
+                                .latitude(-29.3794017)
+                                .longitude(-50.8742479)
+                                .build(),
+                        "LOCAL",
+                        "note",
+                        null);
+
+        // validation
+        assertEquals(stored, saved.getId());
+        assertEquals(
+                before,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place", Integer.class));
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE origin = 'CURATOR' AND name = 'curation exact spring'",
                         Integer.class));
     }
 

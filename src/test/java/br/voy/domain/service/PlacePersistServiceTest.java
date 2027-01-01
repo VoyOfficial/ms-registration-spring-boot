@@ -367,6 +367,67 @@ class PlacePersistServiceTest {
     }
 
     @Test
+    @DisplayName("Upsert keeps the stored name when a specific-type twin is 96 m away")
+    void upsertKeepsStoredNameOnAddressMatchAtExactDistance() {
+        // cenary
+        Place stored = seedWithoutTypes(31L, "ChIJ-stored-96");
+        Place incoming = googleTwinWithSpecificType("ChIJ-incoming-96");
+        stubAddressLookup("ChIJ-incoming-96", stored);
+        when(placeRepository.savePlace(any(Place.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        // action
+        Place saved = persistService.upsertPreservingOrigin(incoming);
+
+        // validation
+        assertEquals(31L, saved.getId());
+        assertEquals("fonte local", saved.getName());
+        verify(placeRepository, never())
+                .savePlace(org.mockito.ArgumentMatchers.argThat(place -> place.getId() == null));
+    }
+
+    @Test
+    @DisplayName("saveIfAbsent does not insert a specific-type twin 96 m away")
+    void saveIfAbsentDoesNotInsertSpecificTypeTwinAtExactDistance() {
+        // cenary
+        Place stored = seedWithoutTypes(32L, "ChIJ-stored-96b");
+        Place incoming = googleTwinWithSpecificType("ChIJ-incoming-96b");
+        stubAddressLookup("ChIJ-incoming-96b", stored);
+
+        // action
+        persistService.saveIfAbsent(incoming);
+
+        // validation
+        verify(placeRepository, never()).savePlace(any(Place.class));
+    }
+
+    @Test
+    @DisplayName("Upsert inserts when only category matches at 96 m")
+    void upsertInsertsWhenOnlyCategoryMatchesAtNinetySixMeters() {
+        // cenary
+        Place stored =
+                seedWithoutTypes(33L, "ChIJ-stored-96c").toBuilder()
+                        .category("cafe")
+                        .googleTypes(null)
+                        .build();
+        Place incoming =
+                googleTwinWithSpecificType("ChIJ-incoming-96c").toBuilder()
+                        .category("cafe")
+                        .googleTypes(null)
+                        .build();
+        stubAddressLookup("ChIJ-incoming-96c", stored);
+        when(placeRepository.savePlace(any(Place.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        // action
+        persistService.upsertPreservingOrigin(incoming);
+
+        // validation
+        verify(placeRepository)
+                .savePlace(org.mockito.ArgumentMatchers.argThat(place -> place.getId() == null));
+    }
+
+    @Test
     @DisplayName("Upsert updates the display name when the Google place id matches")
     void upsertUpdatesNameOnGooglePlaceIdMatch() {
         Place stored =
@@ -454,6 +515,46 @@ class PlacePersistServiceTest {
                 .visibility(visibility)
                 .latitude(latitude)
                 .longitude(longitude)
+                .build();
+    }
+
+    private void stubAddressLookup(String googlePlaceId, Place stored) {
+        when(placeRepository.findPlaceByGooglePlaceId(googlePlaceId)).thenReturn(Optional.empty());
+        when(linkRepository.findBySourceAndExternalId(PlaceSource.GOOGLE, googlePlaceId))
+                .thenReturn(Optional.empty());
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of());
+        when(placeRepository.findResolvablePlacesWithoutPhotosNear(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(stored));
+    }
+
+    private static Place seedWithoutTypes(long id, String googlePlaceId) {
+        return Place.builder()
+                .id(id)
+                .name("fonte local")
+                .address("Av. Borges de Medeiros, 2659")
+                .origin(PlaceOrigin.GOOGLE)
+                .visibility(PlaceVisibility.PUBLISHED)
+                .googlePlaceId(googlePlaceId)
+                .latitude(-29.37855)
+                .longitude(-50.8744)
+                .build();
+    }
+
+    private static Place googleTwinWithSpecificType(String googlePlaceId) {
+        return Place.builder()
+                .name("eternal love spring")
+                .address("Avenida Borges de Medeiros, 2659")
+                .googleTypes("establishment,point_of_interest,tourist_attraction")
+                .googlePlaceId(googlePlaceId)
+                .latitude(-29.3794017)
+                .longitude(-50.8742479)
                 .build();
     }
 }

@@ -58,6 +58,64 @@ class PublishedPlaceAddressMatcherTest {
                         .getId());
     }
 
+    @Test
+    @DisplayName("Matches a specific-type twin at 96 m when the seed has no type")
+    void matchesSpecificTypeTwinAtNinetySixMeters() {
+        // cenary
+        MapPlaceRepository store = new MapPlaceRepository();
+        store.savePlace(seedAtIssueDistance(21L, null, null));
+        PublishedPlaceAddressMatcher matcher = new PublishedPlaceAddressMatcher(store);
+
+        // action
+        Optional<Place> matched =
+                matcher.match(googleTwinAtIssueDistance("establishment,tourist_attraction"));
+
+        // validation
+        assertEquals(21L, matched.orElseThrow().getId());
+    }
+
+    @Test
+    @DisplayName("Category-only rows at 96 m do not match")
+    void categoryOnlyAtNinetySixMetersDoesNotMatch() {
+        // cenary
+        MapPlaceRepository store = new MapPlaceRepository();
+        store.savePlace(seedAtIssueDistance(22L, "cafe", null));
+        PublishedPlaceAddressMatcher matcher = new PublishedPlaceAddressMatcher(store);
+        Place incoming =
+                googleTwinAtIssueDistance(null).toBuilder()
+                        .category("cafe")
+                        .googleTypes(null)
+                        .build();
+
+        // action
+        Optional<Place> matched = matcher.match(incoming);
+
+        // validation
+        assertTrue(matched.isEmpty());
+    }
+
+    @Test
+    @DisplayName("Different streets at 96 m do not match")
+    void differentStreetsAtNinetySixMetersDoNotMatch() {
+        // cenary
+        MapPlaceRepository store = new MapPlaceRepository();
+        store.savePlace(
+                seedAtIssueDistance(23L, null, "tourist_attraction").toBuilder()
+                        .address("Rua Distancia Alfa, 190")
+                        .build());
+        PublishedPlaceAddressMatcher matcher = new PublishedPlaceAddressMatcher(store);
+        Place incoming =
+                googleTwinAtIssueDistance("tourist_attraction").toBuilder()
+                        .address("Rua Distancia Beta, 190")
+                        .build();
+
+        // action
+        Optional<Place> matched = matcher.match(incoming);
+
+        // validation
+        assertTrue(matched.isEmpty());
+    }
+
     private static Place published(
             long id,
             String name,
@@ -86,6 +144,32 @@ class PublishedPlaceAddressMatcherTest {
                 .visibility(PlaceVisibility.PUBLISHED)
                 .latitude(-29.37)
                 .longitude(-50.87)
+                .build();
+    }
+
+    private static Place seedAtIssueDistance(long id, String category, String googleTypes) {
+        return Place.builder()
+                .id(id)
+                .name("fonte local")
+                .address("Av. Borges de Medeiros, 2659")
+                .category(category)
+                .googleTypes(googleTypes)
+                .origin(PlaceOrigin.GOOGLE)
+                .visibility(PlaceVisibility.PUBLISHED)
+                .latitude(-29.37855)
+                .longitude(-50.8744)
+                .build();
+    }
+
+    private static Place googleTwinAtIssueDistance(String googleTypes) {
+        return Place.builder()
+                .name("eternal love spring")
+                .address("Avenida Borges de Medeiros, 2659")
+                .googleTypes(googleTypes)
+                .origin(PlaceOrigin.GOOGLE)
+                .visibility(PlaceVisibility.PUBLISHED)
+                .latitude(-29.3794017)
+                .longitude(-50.8742479)
                 .build();
     }
 }
