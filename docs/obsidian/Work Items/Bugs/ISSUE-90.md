@@ -19,6 +19,7 @@ Manter o 404 `não encontrado` quando não há patrocinado ativo e cortar a lat�
 - [[2026-12-31-issue-90-sp-recommendations-lean-plan]]
 - [[2026-12-31-issue-90-lean-checks]]
 - [[2026-12-31-issue-90-implement]]
+- [[2027-01-01-issue-90-code-review]]
 
 ## Modulos
 
