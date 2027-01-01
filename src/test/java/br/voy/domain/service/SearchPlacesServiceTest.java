@@ -636,6 +636,45 @@ class SearchPlacesServiceTest {
     }
 
     @Test
+    @DisplayName(
+            "Must return the Google winner on page two when the leftover DB row loses the pair")
+    void pageTwoReturnsGoogleWinnerWhenLeftoverDbRowLosesThePair() {
+        // cenary
+        ReflectionTestUtils.setField(service, "pageSize", 20);
+        List<Place> dbPlaces = new ArrayList<>();
+        for (int index = 0; index < 20; index++) {
+            dbPlaces.add(
+                    place(
+                            "gp-db-" + index,
+                            "Cafe Db " + index,
+                            "cafe",
+                            4.0f,
+                            20,
+                            -29.36610,
+                            -50.87720));
+        }
+        dbPlaces.add(place("gp-ghost", "Cafe Pair", "cafe", 5.0f, 2, -29.37000, -50.87720));
+        stubDb("cafe", dbPlaces);
+        Place real = place("gp-real", "Cafe Pair", "cafe", 4.5f, 1316, -29.37004, -50.87720);
+
+        // action
+        var firstPage = service.searchPlaces("cafe", USER, null, null, null);
+        doReturn(new NearbyPlaces(List.of(real), "more"))
+                .when(googlePlacesPort)
+                .textSearch(eq("cafe"), any(), anyInt(), isNull(), isNull());
+        assertNotNull(firstPage.getNextTokenPage());
+        var secondPage =
+                service.searchPlaces("cafe", USER, null, null, firstPage.getNextTokenPage());
+
+        // validation
+        assertEquals(20, firstPage.getPlaces().size());
+        assertTrue(idsOf(firstPage).stream().noneMatch("gp-ghost"::equals));
+        assertTrue(idsOf(secondPage).contains("gp-real"));
+        assertTrue(idsOf(secondPage).stream().noneMatch("gp-ghost"::equals));
+        assertNotNull(secondPage.getNextTokenPage());
+    }
+
+    @Test
     @DisplayName("Must keep Google page one leftovers and next page hits on page two")
     void pageTwoKeepsGooglePageOneLeftoversAndNextPageHits() {
         // cenary

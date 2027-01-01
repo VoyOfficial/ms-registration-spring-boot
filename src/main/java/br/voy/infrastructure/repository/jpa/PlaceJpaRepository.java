@@ -20,6 +20,10 @@ public interface PlaceJpaRepository extends JpaRepository<PlaceModel, Long> {
 
     List<PlaceModel> findByGooglePlaceIdIn(Collection<String> googlePlaceIds);
 
+    @Query("SELECT p.googlePlaceId FROM PlaceModel p WHERE p.googlePlaceId IN :googlePlaceIds")
+    List<String> findGooglePlaceIdByGooglePlaceIdIn(
+            @Param("googlePlaceIds") Collection<String> googlePlaceIds);
+
     @Query(
             "SELECT p FROM PlaceModel p WHERE p.latitude BETWEEN :minLat AND :maxLat AND p.longitude BETWEEN :minLon AND :maxLon AND (p.visibility IS NULL OR p.visibility = 'PUBLISHED') AND p.mergedIntoId IS NULL AND (p.permanentlyClosed IS NULL OR p.permanentlyClosed = false)")
     List<PlaceModel> findByBoundingBox(

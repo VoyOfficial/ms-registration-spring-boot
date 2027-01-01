@@ -92,6 +92,17 @@ public class MapPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    public List<String> findExistingGooglePlaceIds(List<String> googlePlaceIds) {
+        if (googlePlaceIds == null || googlePlaceIds.isEmpty()) {
+            return List.of();
+        }
+        return places.values().stream()
+                .map(Place::getGooglePlaceId)
+                .filter(googlePlaceIds::contains)
+                .toList();
+    }
+
+    @Override
     public Optional<List<Place>> findPlacesWithinBoundingBox(BoundingBox boundingBox) {
         return Optional.empty();
     }

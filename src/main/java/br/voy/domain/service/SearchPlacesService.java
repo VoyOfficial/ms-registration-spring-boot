@@ -89,13 +89,9 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         SearchDuplicateCollapser.Collapse pageCollapse = dbCollapse;
         List<Place> pageCandidates = knownSurvivors;
         int unseenKnown = unseenCount(dbCollapse, knownSurvivors, shownPlaceIds);
-        boolean continuation = nextPageToken != null && !nextPageToken.isBlank();
         if (unseenKnown >= pageSize) {
             fillUnseen(knownSurvivors, dbCollapse, shownPlaceIds, resultPlaces);
         } else {
-            if (continuation && unseenKnown > 0) {
-                fillUnseen(knownSurvivors, dbCollapse, shownPlaceIds, resultPlaces);
-            }
             String googlePlaceType =
                     googleTypesFilter.size() == 1 ? googleTypesFilter.iterator().next() : null;
             NearbyPlaces googleResponse =
@@ -116,11 +112,6 @@ public class SearchPlacesService implements SearchPlacesUseCase {
             persistGooglePlaces(googlePlaces, matchedDbPlaces, pageCollapse);
             pageCandidates = new ArrayList<>(pageCollapse.survivors());
             pageCandidates.sort(ordinationComparator);
-            if (!(continuation && unseenKnown > 0)) {
-                resultPlaces.clear();
-                shownPlaceIds.clear();
-                shownPlaceIds.addAll(paginationState.getShownPlaceIds());
-            }
             fillUnseen(pageCandidates, pageCollapse, shownPlaceIds, resultPlaces);
             nextGoogleToken = googleResponse == null ? null : googleResponse.getNextTokenPage();
         }
@@ -195,13 +186,13 @@ public class SearchPlacesService implements SearchPlacesUseCase {
             return Set.of();
         }
         Set<String> stored = new HashSet<>();
-        List<Place> found = placeRepository.findPlacesByGooglePlaceIds(ids);
+        List<String> found = placeRepository.findExistingGooglePlaceIds(ids);
         if (found == null) {
             return stored;
         }
-        for (Place place : found) {
-            if (place.getGooglePlaceId() != null) {
-                stored.add(place.getGooglePlaceId());
+        for (String googlePlaceId : found) {
+            if (googlePlaceId != null && !googlePlaceId.isBlank()) {
+                stored.add(googlePlaceId);
             }
         }
         return stored;

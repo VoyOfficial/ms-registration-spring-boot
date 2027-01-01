@@ -291,6 +291,84 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
     }
 
     @Test
+    @DisplayName(
+            "Must return the Google winner on page two when the leftover DB row loses the pair")
+    void pageTwoReturnsGoogleWinnerWhenLeftoverDbRowLosesThePair() throws Exception {
+        // cenary
+        for (int index = 0; index < 20; index++) {
+            insertSearchPlace(
+                    "gp-db-" + index,
+                    "Cafe Db " + index,
+                    4.0f,
+                    20,
+                    LATITUDE,
+                    LONGITUDE,
+                    "PUBLISHED",
+                    null,
+                    false);
+        }
+        insertSearchPlace(
+                "gp-ghost",
+                "Cafe Pair",
+                5.0f,
+                2,
+                LATITUDE + 0.002,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+        Place real =
+                Place.builder()
+                        .googlePlaceId("gp-real")
+                        .name("Cafe Pair")
+                        .rating(4.5f)
+                        .userRatingsTotal(1316)
+                        .latitude(LATITUDE + 0.00204)
+                        .longitude(LONGITUDE)
+                        .googleTypes("cafe")
+                        .address("Rua")
+                        .build();
+
+        // action
+        MvcResult first =
+                mockMvc.perform(
+                                post("/v1/places/search")
+                                        .param("place", "cafe")
+                                        .param("latitude", String.valueOf(LATITUDE))
+                                        .param("longitude", String.valueOf(LONGITUDE))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        JsonNode firstBody = objectMapper.readTree(first.getResponse().getContentAsString());
+        String token = firstBody.path("nextPageToken").asText();
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(new NearbyPlaces(List.of(real), "more"));
+        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
+        MvcResult secondResult =
+                mockMvc.perform(
+                                post("/v1/places/search")
+                                        .param("place", "cafe")
+                                        .param("latitude", String.valueOf(LATITUDE))
+                                        .param("longitude", String.valueOf(LONGITUDE))
+                                        .param("nextPageToken", token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        JsonNode secondBody =
+                objectMapper.readTree(secondResult.getResponse().getContentAsString());
+        String secondToken = secondBody.path("nextPageToken").asText();
+
+        // validation
+        assertEquals(20, firstBody.path("places").size());
+        assertTrue(ids(firstBody.path("places")).stream().noneMatch("gp-ghost"::equals));
+        assertTrue(ids(secondBody.path("places")).contains("gp-real"));
+        assertTrue(ids(secondBody.path("places")).stream().noneMatch("gp-ghost"::equals));
+        assertTrue(secondToken != null && !secondToken.isBlank() && !"null".equals(secondToken));
+    }
+
+    @Test
     @DisplayName("Must return Google page one leftovers and next page hits on page two")
     void pageTwoKeepsGooglePageOneLeftoversAndNextPageHits() throws Exception {
         // cenary
