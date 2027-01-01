@@ -33,10 +33,42 @@ WHERE p.origin = 'GOOGLE'
       )
   );
 
+CREATE TEMP TABLE v47_root_seed AS
+SELECT p.id
+FROM v47_holder h
+JOIN registration.place p ON p.id = h.id
+WHERE p.merged_into_id IS NULL
+  AND p.origin = 'GOOGLE'
+  AND (
+      p.start_recommendation IS NOT NULL
+      OR NOT EXISTS (
+          SELECT 1
+          FROM v47_seed_candidate c
+          WHERE c.root_id = h.id
+            AND c.seed_id <> h.id
+      )
+  );
+
 CREATE TEMP TABLE v47_seed AS
-SELECT MIN(seed_id) AS id
-FROM v47_seed_candidate
-GROUP BY root_id
+SELECT id
+FROM v47_root_seed
+UNION
+SELECT MIN(c.seed_id) AS id
+FROM v47_seed_candidate c
+WHERE c.root_id NOT IN (SELECT id FROM v47_root_seed)
+  AND (
+      c.seed_id <> c.root_id
+      OR EXISTS (
+          SELECT 1
+          FROM registration.place holder
+          WHERE holder.id = c.root_id
+            AND (
+                holder.merged_into_id IS NOT NULL
+                OR holder.origin <> 'GOOGLE'
+            )
+      )
+  )
+GROUP BY c.root_id
 HAVING COUNT(*) = 1;
 
 CREATE TEMP TABLE v47_deletable_seed AS
@@ -110,6 +142,7 @@ WHERE google_place_id = 'ChIJSpaceAdvCanelaTest01';
 
 DROP TABLE v47_deletable_seed;
 DROP TABLE v47_seed;
+DROP TABLE v47_root_seed;
 DROP TABLE v47_seed_candidate;
 DROP TABLE v47_tree;
 DROP TABLE v47_holder;

@@ -165,7 +165,7 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
 
     @Test
     @DisplayName("V47 hides a seed survivor without moving the child links")
-    void v47RehomesLinksWhenSeedIsSurvivor() throws Exception {
+    void v47HidesSeedSurvivorWithoutMovingChildLinks() throws Exception {
         // cenary
         NearbyV2PostgresSupport.recreateEmpty();
         NearbyV2PostgresSupport.migrateTo("46");
@@ -232,6 +232,45 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
                             "SELECT COUNT(*) FROM registration.place_source_link WHERE source = 'GOOGLE' AND external_id = '"
                                     + TEST_PLACE_ID
                                     + "'"));
+        }
+    }
+
+    @Test
+    @DisplayName("V47 hides the seed when a Google child has no Google id")
+    void v47HidesSeedWithGoogleChildMissingGoogleId() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long childId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                                    + "VALUES ('Google Child', 'Rua Child', 'Canela', DATE '2026-01-02', -29.35970, -50.83550, 'GOOGLE', 'PUBLISHED', "
+                                    + seedId
+                                    + ") RETURNING id");
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(1, countById(connection, childId));
+            assertNull(mergedIntoById(connection, childId));
+            assertEquals("PUBLISHED", text(connection, childId, "visibility"));
+            assertEquals(
+                    0,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place WHERE id = "
+                                    + seedId
+                                    + " AND (visibility IS NULL OR visibility = 'PUBLISHED') AND merged_into_id IS NULL"));
+            assertEquals(
+                    0,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place WHERE name = 'Space Adventure Canela' AND (visibility IS NULL OR visibility = 'PUBLISHED') AND merged_into_id IS NULL"));
+            assertEquals(0, countPlace(connection, TEST_PLACE_ID));
         }
     }
 
