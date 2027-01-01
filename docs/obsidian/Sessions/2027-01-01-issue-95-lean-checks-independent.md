@@ -39,4 +39,4 @@ Rodar `/speckit.lean-checks` numa sessão nova sobre `fix/95-duplicate-places` e
 
 ## Próximo passo
 
-`/speckit.verify` numa sessão que não implementou este código. Sem pull request.
+Revisão independente em [[2027-01-01-issue-95-review-r4]]: APPROVE de `b3d49646`. `/speckit.verify` numa sessão que não implementou este código. Sem pull request.

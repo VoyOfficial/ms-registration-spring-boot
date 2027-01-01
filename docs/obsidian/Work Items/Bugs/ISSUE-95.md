@@ -24,6 +24,7 @@ Cada lugar físico aparece uma vez nas listas públicas. Nomes em idiomas difere
 - [[2026-12-31-issue-95-review-fixes-r3]]
 - [[2026-12-31-issue-95-distance-rule]]
 - [[2027-01-01-issue-95-lean-checks-independent]]
+- [[2027-01-01-issue-95-review-r4]]
 
 ## Relacionado
 
