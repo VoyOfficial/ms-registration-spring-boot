@@ -151,7 +151,7 @@ public class OpenDataIngestionService {
             if (source.source() != wanted) {
                 continue;
             }
-            created += ingest(source.readWithin(polygon, buffer), polygon, buffer);
+            created += ingestWithin(source, polygon, buffer);
         }
         return created;
     }
@@ -166,13 +166,24 @@ public class OpenDataIngestionService {
         int created = 0;
         for (OpenDataSourcePort source : sources) {
             if (source.readsPerDestination()) {
-                created += ingest(source.readWithin(polygon, buffer), polygon, buffer);
+                created += ingestWithin(source, polygon, buffer);
                 continue;
             }
             List<OpenPlaceRecord> records = extracts.getOrDefault(source.source(), List.of());
             created += ingest(filterWithin(records, polygon, buffer), polygon, buffer);
         }
         return created;
+    }
+
+    private int ingestWithin(OpenDataSourcePort source, GeoPolygon polygon, double buffer) {
+        int[] created = new int[] {0};
+        boolean truncated =
+                source.readWithinBatches(
+                        polygon, buffer, records -> created[0] += ingest(records, polygon, buffer));
+        if (truncated) {
+            rememberError("open data tile cap exceeded");
+        }
+        return created[0];
     }
 
     private static List<OpenPlaceRecord> filterWithin(

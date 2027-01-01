@@ -23,6 +23,7 @@ public class OverpassOpenDataClient {
     static final double TILE_DEGREES = 0.12d;
     static final int TILE_ELEMENT_CAP = 250;
     static final int TOTAL_ELEMENT_CAP = 2000;
+    static final int DEFAULT_MAX_TILES = 48;
 
     private final String overpassUrl;
     private final String userAgent;
@@ -38,54 +39,77 @@ public class OverpassOpenDataClient {
             @Value("${voy.opendata.user-agent:voy-ms-registration}") String userAgent,
             @Value("${voy.opendata.overpass-timeout-ms:25000}") int timeoutMs,
             @Value("${voy.opendata.max-bytes:33554432}") int maxBytes,
-            @Value("${voy.opendata.max-tiles:16}") int maxTiles,
+            @Value("${voy.opendata.max-tiles:48}") int maxTiles,
             @Value("${voy.opendata.allowed-hosts:}") String allowedHosts) {
         this.overpassUrl = overpassUrl;
         this.userAgent = userAgent;
         this.timeoutMs = timeoutMs;
         this.maxBytes = maxBytes;
-        this.maxTiles = maxTiles <= 0 ? 16 : maxTiles;
+        this.maxTiles = maxTiles <= 0 ? DEFAULT_MAX_TILES : maxTiles;
         this.allowedHosts = allowedHosts == null ? "" : allowedHosts;
     }
 
     public byte[] fetchPlaces(GeoPolygon polygon, double bufferKm) {
-        if (polygon == null || polygon.ring().isEmpty()) {
-            return emptyPayload();
-        }
-        double[] box = bbox(polygon, bufferKm);
-        if (box == null) {
-            return emptyPayload();
-        }
         try {
             ObjectNode merged = mapper.createObjectNode();
             ArrayNode elements = merged.putArray("elements");
-            List<double[]> tiles = tiles(box);
-            int limit = Math.min(tiles.size(), maxTiles);
-            for (int i = 0; i < limit; i++) {
-                double[] tile = tiles.get(i);
-                if (elements.size() >= TOTAL_ELEMENT_CAP) {
-                    break;
-                }
-                JsonNode root = mapper.readTree(post(placeQuery(tile), timeoutMs));
-                JsonNode tileElements = root.path("elements");
-                if (!tileElements.isArray()) {
-                    continue;
-                }
-                for (JsonNode element : tileElements) {
-                    if (elements.size() >= TOTAL_ELEMENT_CAP) {
-                        break;
-                    }
-                    elements.add(element);
-                }
-            }
+            forEachPlacePayload(
+                    polygon,
+                    bufferKm,
+                    payload -> {
+                        try {
+                            JsonNode tileElements = mapper.readTree(payload).path("elements");
+                            if (!tileElements.isArray()) {
+                                return;
+                            }
+                            for (JsonNode element : tileElements) {
+                                if (elements.size() >= TOTAL_ELEMENT_CAP) {
+                                    break;
+                                }
+                                elements.add(element);
+                            }
+                        } catch (IOException ex) {
+                            throw new IllegalStateException(
+                                    "open data file unreadable: overpass", ex);
+                        }
+                    });
             byte[] payload = mapper.writeValueAsBytes(merged);
             if (payload.length > maxBytes) {
                 throw new IllegalStateException("open data file exceeds max bytes");
             }
-            if (tiles.size() > maxTiles) {
-                throw new IllegalStateException("open data tile cap exceeded");
-            }
             return payload;
+        } catch (IOException ex) {
+            throw new IllegalStateException("open data file unreadable: overpass", ex);
+        }
+    }
+
+    public boolean forEachPlacePayload(
+            GeoPolygon polygon, double bufferKm, java.util.function.Consumer<byte[]> tiles) {
+        if (polygon == null || polygon.ring().isEmpty()) {
+            tiles.accept(emptyPayload());
+            return false;
+        }
+        double[] box = bbox(polygon, bufferKm);
+        if (box == null) {
+            tiles.accept(emptyPayload());
+            return false;
+        }
+        try {
+            List<double[]> boxes = tiles(box);
+            int limit = Math.min(boxes.size(), maxTiles);
+            int total = 0;
+            for (int i = 0; i < limit; i++) {
+                if (total >= TOTAL_ELEMENT_CAP) {
+                    break;
+                }
+                byte[] payload = post(placeQuery(boxes.get(i)), timeoutMs);
+                tiles.accept(payload);
+                JsonNode tileElements = mapper.readTree(payload).path("elements");
+                if (tileElements.isArray()) {
+                    total += tileElements.size();
+                }
+            }
+            return boxes.size() > maxTiles;
         } catch (IOException ex) {
             throw new IllegalStateException("open data file unreadable: overpass", ex);
         }

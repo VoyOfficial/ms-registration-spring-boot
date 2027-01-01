@@ -110,6 +110,7 @@ docker-compose up -d
 | VOY_JOBS_LOCK_TTL | Tempo de vida do lock de jobs. Default `45m`. Lock expirado solta corrida `RUNNING` órfã. |
 | VOY_OPENDATA_LIVE_ENABLED | Liga OSM Overpass quando `VOY_OPENDATA_OSM_URI` está vazio. Default `true`. |
 | VOY_OPENDATA_MAX_BYTES | Teto de bytes por download de dados abertos. Default `33554432`. |
+| VOY_OPENDATA_MAX_TILES | Teto de tiles Overpass por destino. Default `48`, o bastante para o bbox de São Paulo com folga. Acima do teto o job ingere os tiles lidos e grava erro parcial. |
 | VOY_OPENDATA_OVERPASS_URL | URL do Overpass. Default `https://overpass-api.de/api/interpreter`. |
 | VOY_OPENDATA_ALLOWED_HOSTS | Hosts permitidos para URI HTTPS de arquivo. O host do Overpass entra sozinho no modo live. |
 | VOY_OPENDATA_OSM_URI | Extrato OSM. Vazio + live usa Overpass no bbox de cada destino. |

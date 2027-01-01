@@ -60,7 +60,24 @@ public class OsmExtractAdapter extends FileOpenDataAdapter {
         if (overpass == null || polygon == null || polygon.ring().isEmpty()) {
             return List.of();
         }
-        return parse(overpass.fetchPlaces(polygon, bufferKm));
+        List<OpenPlaceRecord> records = new ArrayList<>();
+        readWithinBatches(polygon, bufferKm, records::addAll);
+        return records;
+    }
+
+    @Override
+    public boolean readWithinBatches(
+            br.voy.domain.entity.GeoPolygon polygon,
+            double bufferKm,
+            java.util.function.Consumer<List<OpenPlaceRecord>> batches) {
+        if (!live()) {
+            return super.readWithinBatches(polygon, bufferKm, batches);
+        }
+        if (overpass == null || polygon == null || polygon.ring().isEmpty()) {
+            return false;
+        }
+        return overpass.forEachPlacePayload(
+                polygon, bufferKm, payload -> batches.accept(parse(payload)));
     }
 
     @Override

@@ -31,7 +31,13 @@ class JobCatchUpJobsOffPostgresIT {
     @Test
     @DisplayName("Jobs off skips catch-up even when catch-up is enabled")
     void jobsOffSkipsCatchUp() throws Exception {
-        Thread.sleep(1500);
+        // cenary
+        // action
+        for (int i = 0; i < 40; i++) {
+            Thread.sleep(250);
+        }
+
+        // validation
         assertEquals(
                 0,
                 jdbcTemplate.queryForObject(

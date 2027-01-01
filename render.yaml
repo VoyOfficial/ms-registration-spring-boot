@@ -66,6 +66,8 @@ services:
         value: "true"
       - key: VOY_OPENDATA_LIVE_ENABLED
         value: "true"
+      - key: VOY_OPENDATA_MAX_TILES
+        value: "48"
       - key: VOY_OPENDATA_OSM_URI
         value: ""
       - key: VOY_OPENDATA_FSQ_OS_URI
