@@ -21,6 +21,7 @@ As listas `GET /v1/places/recommendations` e `GET /v1/places/discover` devolvem 
 - [[2026-12-31-issue-98-missing-photos-implement]]
 - [[2027-01-01-issue-98-missing-photos-fix-round-1]]
 - [[2027-01-01-issue-98-missing-photos-verify]]
+- [[2027-01-01-issue-98-missing-photos-code-review]]
 
 ## Relacionado
 
