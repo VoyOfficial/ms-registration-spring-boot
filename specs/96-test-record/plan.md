@@ -95,10 +95,9 @@ Só o que a implementação cria ou edita. Esta sessão de plano **não** edita 
 SQL previsto, idempotente, Postgres real (o repositório não pina versão 18; `docker-compose` usa `postgres:alpine`):
 
 1. Sempre apagar só o vínculo `GOOGLE`/`ChIJSpaceAdvCanelaTest01` e zerar esse `google_place_id` em qualquer linha. Nunca apagar, desfundir nem reatribuir um lugar real ou os dependentes dele.
-2. Montar a árvore de merge a partir de quem segura o id de teste, andando `merged_into_id` como a V44. A V47 só apaga ou aposenta uma linha quando ela é, sem ambiguidade, a seed original intacta: `origin = GOOGLE`, identidade V21 completa (nome, endereço, cidade, latitude e longitude) e nenhuma outra linha da árvore com essa identidade. Não há fallback por filho, candidato único, detentor sem filhos ou empate. Se a raiz tem a identidade e segura o id de teste, mas uma linha absorvida GOOGLE ainda tem a latitude e a longitude da V21, a seed pode ter derivado: não escolher. Em qualquer outro caso, só limpar o `google_place_id` de teste e o vínculo Google de teste.
-3. Apagar a seed intacta só quando ela ainda segura o id de teste, não está absorvida, não tem filho e não tem `place_source_link` além do Google de teste. Aí somem também os dependentes da própria seed.
-4. Se a seed intacta é a raiz e tem filho, aposentar a seed e soltar só os filhos diretos, sem mover vínculo nem Tripadvisor. Se a seed intacta está absorvida, aposentá-la e deixá-la oculta. Nunca aposentar, apagar nem reatribuir uma linha real.
-5. Se a identidade V21 não aponta uma única seed intacta, a linha real permanece publicada e nenhuma linha é aposentada.
+2. A V47 só apaga a seed quando ela está intacta e sem ambiguidade: segura `ChIJSpaceAdvCanelaTest01`, `merged_into_id` vazio, `origin = GOOGLE`, identidade V21 completa e nenhuma linha absorvida. Se existe qualquer linha absorvida, a raiz permanece publicada. A migration só limpa o `google_place_id` de teste e o vínculo Google de teste, sem aposentar, apagar nem reatribuir outra linha.
+3. No caminho limpo, apagar a seed intacta também remove os dependentes da própria seed. Seed derivada pode permanecer publicada sem o id de teste.
+4. Nunca aposentar, apagar nem reatribuir uma linha real.
 6. Não inserir substituto. Não atualizar os outros dez seeds. Não editar V21/V22. Idempotente.
 
 **testes** (Postgres real + Flyway, `IT_DATASOURCE_*` / `NearbyV2PostgresSupport`; H2 e Mockito sozinhos não fecham). Classes `*Test` desta issue rodam no Surefire, como `PlaceSourceLinkMigrationTest` e `DiscoverHttpPostgresTest`. Failsafe só pega `*IT`.

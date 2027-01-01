@@ -62,14 +62,16 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
                                     + TEST_PLACE_ID
                                     + "'"));
             assertEquals(1, countById(connection, testPlaceId));
-            assertEquals("PENDING_REVIEW", text(connection, testPlaceId, "visibility"));
+            assertEquals("PUBLISHED", text(connection, testPlaceId, "visibility"));
             assertEquals(
-                    0,
+                    1,
                     count(
                             connection,
                             "SELECT COUNT(*) FROM registration.place WHERE merged_into_id = "
                                     + testPlaceId));
-            assertNull(mergedInto(connection, "ChIJ-merged-into-test-place"));
+            assertEquals(
+                    String.valueOf(testPlaceId),
+                    mergedInto(connection, "ChIJ-merged-into-test-place"));
             long childId = placeId(connection, "ChIJ-merged-into-test-place");
             assertEquals(
                     0,
@@ -89,7 +91,9 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             MigrationSupport.apply(connection, "V47__remove_space_adventure_canela_test_place.sql");
             assertEquals(0, countPlace(connection, TEST_PLACE_ID));
             assertEquals(1, countById(connection, testPlaceId));
-            assertNull(mergedInto(connection, "ChIJ-merged-into-test-place"));
+            assertEquals(
+                    String.valueOf(testPlaceId),
+                    mergedInto(connection, "ChIJ-merged-into-test-place"));
             for (String keptId : KEPT_V21_IDS) {
                 assertEquals(1, countPlace(connection, keptId));
             }
@@ -122,7 +126,7 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
 
             // validation
             assertEquals(1, countById(connection, seedId));
-            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
             assertEquals(String.valueOf(survivorId), mergedIntoById(connection, seedId));
             assertEquals(1, countById(connection, survivorId));
             assertEquals("Real Canela Park", text(connection, survivorId, "name"));
@@ -159,7 +163,7 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             assertEquals(1, countById(connection, survivorId));
             assertNull(googlePlaceId(connection, survivorId));
             assertEquals(1, countById(connection, seedId));
-            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
         }
     }
 
@@ -194,9 +198,9 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
 
             // validation
             assertEquals(1, countById(connection, seedId));
-            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
             assertEquals(1, countById(connection, childId));
-            assertNull(mergedIntoById(connection, childId));
+            assertEquals(String.valueOf(seedId), mergedIntoById(connection, childId));
             assertEquals(
                     1,
                     count(
@@ -256,20 +260,10 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
 
             // validation
             assertEquals(1, countById(connection, childId));
-            assertNull(mergedIntoById(connection, childId));
+            assertEquals(String.valueOf(seedId), mergedIntoById(connection, childId));
             assertEquals("PUBLISHED", text(connection, childId, "visibility"));
-            assertEquals(
-                    0,
-                    count(
-                            connection,
-                            "SELECT COUNT(*) FROM registration.place WHERE id = "
-                                    + seedId
-                                    + " AND (visibility IS NULL OR visibility = 'PUBLISHED') AND merged_into_id IS NULL"));
-            assertEquals(
-                    0,
-                    count(
-                            connection,
-                            "SELECT COUNT(*) FROM registration.place WHERE name = 'Space Adventure Canela' AND (visibility IS NULL OR visibility = 'PUBLISHED') AND merged_into_id IS NULL"));
+            assertEquals(1, countById(connection, seedId));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
             assertEquals(0, countPlace(connection, TEST_PLACE_ID));
         }
     }
@@ -553,7 +547,7 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
 
             // validation
             assertEquals(1, countById(connection, seedId));
-            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
             assertEquals(1, countById(connection, midId));
             assertEquals(1, countById(connection, rootId));
             assertEquals("Chain Root", text(connection, rootId, "name"));
@@ -601,7 +595,7 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
 
             // validation
             assertEquals(1, countById(connection, seedId));
-            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
             assertEquals(1, countById(connection, fonteId));
             assertEquals(1, countById(connection, rootId));
             assertEquals("Fonte do Amor Eterno", text(connection, fonteId, "name"));
@@ -659,9 +653,9 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
 
             // validation
             assertEquals(1, countById(connection, seedId));
-            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
-            assertNull(mergedIntoById(connection, lowId));
-            assertNull(mergedIntoById(connection, highId));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
+            assertEquals(String.valueOf(seedId), mergedIntoById(connection, lowId));
+            assertEquals(String.valueOf(seedId), mergedIntoById(connection, highId));
             assertEquals(
                     1,
                     count(
@@ -718,7 +712,7 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
 
             // validation
             assertEquals(1, countById(connection, seedId));
-            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
             assertEquals(String.valueOf(survivorId), mergedIntoById(connection, seedId));
             assertEquals(1, countById(connection, survivorId));
             assertEquals("ChIJ-real-holder-96", googlePlaceId(connection, survivorId));

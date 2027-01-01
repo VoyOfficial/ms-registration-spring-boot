@@ -15,7 +15,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [x] C3: Depois do Flyway até a migration nova, `registration.place` não tem `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Os dez outros ids da V21 continuam presentes. A V47 só apaga ou aposenta a seed original intacta: identidade V21 completa, `origin = GOOGLE` e nenhuma outra linha da árvore com essa identidade.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest`
 
-- [x] C4: A migration nova é idempotente. Apaga a seed intacta só quando ela ainda segura o id de teste, não está absorvida, não tem filho e não tem vínculo real. Sem identidade V21 única, só limpa o id e o vínculo de teste. Nunca apaga lugar real. A prova migra até a versão anterior e reexecuta o SQL na segunda passagem.
+- [x] C4: A migration nova é idempotente. Apaga a seed só quando ela está intacta, segura o id de teste, não está absorvida e não tem linha absorvida. Se há qualquer linha absorvida, só limpa o id e o vínculo de teste. Nunca apaga lugar real. A prova migra até a versão anterior e reexecuta o SQL na segunda passagem.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest`
 
 - [x] C5: `GET /v1/places/recommendations` em Gramado (`latitude=-29.3746`, `longitude=-50.8764`) num Postgres migrado até a versão nova não devolve `ChIJSpaceAdvCanelaTest01`. A prova é HTTP nesse banco, não só SQL.
@@ -69,12 +69,15 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [x] C21: Detentor real sem filhos, só com o vínculo Google de teste, não é apagado.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsLonelyRealHolderOfTestGoogleId`
 
+- [x] C22: Seed derivada também nas coordenadas, absorvida por sobrevivente com identidade V21: o sobrevivente segue PUBLISHED e nada é aposentado.
+  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaCleanSeedMigrationTest#v47KeepsIdentitySurvivorThatAbsorbedFullyDriftedSeed`
+
 ## Implementação
 
-- `./mvnw test -Dtest=FlywayMigrationTestPlaceIdGuardTest,RemoveSpaceAdventureCanelaTestPlaceMigrationTest,RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest`: 21 tests, 0 failures
-- `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 596/0/0/0, Failsafe 60/0/0/2, BUILD SUCCESS
+- `./mvnw test -Dtest=FlywayMigrationTestPlaceIdGuardTest,RemoveSpaceAdventureCanelaTestPlaceMigrationTest,RemoveSpaceAdventureCanelaCleanSeedMigrationTest,RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest`: 23 tests, 0 failures
+- `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 598/0/0/0, Failsafe 60/0/0/2, BUILD SUCCESS
 - Postgres migrado: Flyway 47; `ChIJSpaceAdvCanelaTest01` ausente; 10 ids V21 restantes
-- Sem identidade V21 única: só o id e o vínculo de teste são limpos
+- Com linha absorvida: raiz publicada, só o id e o vínculo de teste são limpos
 
 ## Handoff
 
