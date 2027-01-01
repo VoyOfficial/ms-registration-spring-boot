@@ -33,6 +33,7 @@ public class EntityResolutionService {
     private final double distanceWeight;
     private final double categoryWeight;
     private final int addressMatchMeters;
+    private final int addressExactMatchMeters;
     private final PlaceRepository placeRepository;
     private final PlaceSourceLinkRepository linkRepository;
     private final DedupCandidateRepository dedupCandidateRepository;
@@ -44,7 +45,7 @@ public class EntityResolutionService {
     private TripadvisorMappingRepository tripadvisorMappingRepository;
 
     public EntityResolutionService() {
-        this(null, null, null, 0.85d, 0.65d, 0.50d, 0.35d, 0.15d, 50);
+        this(null, null, null, 0.85d, 0.65d, 0.50d, 0.35d, 0.15d, 50, 150);
     }
 
     public EntityResolutionService(
@@ -65,7 +66,8 @@ public class EntityResolutionService {
                 nameWeight,
                 distanceWeight,
                 categoryWeight,
-                50);
+                50,
+                150);
     }
 
     @Autowired
@@ -78,7 +80,9 @@ public class EntityResolutionService {
             @Value("${voy.places.dedup.name-weight:0.50}") double nameWeight,
             @Value("${voy.places.dedup.distance-weight:0.35}") double distanceWeight,
             @Value("${voy.places.dedup.category-weight:0.15}") double categoryWeight,
-            @Value("${voy.places.dedup.address-match-meters:50}") int addressMatchMeters) {
+            @Value("${voy.places.dedup.address-match-meters:50}") int addressMatchMeters,
+            @Value("${voy.places.dedup.address-exact-match-meters:150}")
+                    int addressExactMatchMeters) {
         this.placeRepository = placeRepository;
         this.linkRepository = linkRepository;
         this.dedupCandidateRepository = dedupCandidateRepository;
@@ -88,6 +92,11 @@ public class EntityResolutionService {
         this.distanceWeight = distanceWeight;
         this.categoryWeight = categoryWeight;
         this.addressMatchMeters = addressMatchMeters;
+        this.addressExactMatchMeters = addressExactMatchMeters;
+    }
+
+    private int addressSearchMeters() {
+        return Math.max(addressMatchMeters, addressExactMatchMeters);
     }
 
     public DedupBand decide(double score) {
@@ -123,7 +132,7 @@ public class EntityResolutionService {
                         ? 1d
                         : 0d;
         double scored = nameWeight * name + distanceWeight * distance + categoryWeight * category;
-        if (AddressDedupRule.closes(left, right, addressMatchMeters)) {
+        if (AddressDedupRule.closes(left, right, addressMatchMeters, addressExactMatchMeters)) {
             return Math.max(scored, autoMerge);
         }
         return scored;
@@ -209,7 +218,7 @@ public class EntityResolutionService {
             }
             List<Place> candidates =
                     placeRepository.findResolvablePlacesWithoutPhotosNear(
-                            current.getLatitude(), current.getLongitude(), addressMatchMeters);
+                            current.getLatitude(), current.getLongitude(), addressSearchMeters());
             for (Place other : candidates) {
                 if (other.getId() == null
                         || current.getId() == null
@@ -220,7 +229,8 @@ public class EntityResolutionService {
                         && other.getVisibility() != PlaceVisibility.PUBLISHED) {
                     continue;
                 }
-                if (!AddressDedupRule.closes(current, other, addressMatchMeters)) {
+                if (!AddressDedupRule.closes(
+                        current, other, addressMatchMeters, addressExactMatchMeters)) {
                     continue;
                 }
                 if (persistPair(current, other, null)) {
@@ -271,7 +281,8 @@ public class EntityResolutionService {
             if (other.getId() == null || other.getId().equals(incoming.getId())) {
                 continue;
             }
-            if (AddressDedupRule.closes(incoming, other, addressMatchMeters)) {
+            if (AddressDedupRule.closes(
+                    incoming, other, addressMatchMeters, addressExactMatchMeters)) {
                 persistPair(other, incoming, incoming.getId());
                 Place reloadedIncoming = reload(incoming);
                 Place reloadedOther = reload(other);

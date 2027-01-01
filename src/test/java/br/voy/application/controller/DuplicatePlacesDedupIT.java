@@ -18,6 +18,7 @@ import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.service.CurationService;
 import br.voy.domain.service.EntityResolutionService;
 import br.voy.domain.service.PlacePersistService;
+import br.voy.domain.utils.GeoCalculator;
 import br.voy.infrastructure.config.DedupHealOnStartup;
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
 import java.util.List;
@@ -233,8 +234,8 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
                 insertAddressed(
                         "v21 specific google twin",
                         address,
-                        lat,
-                        lon,
+                        -29.3794017,
+                        -50.8742479,
                         null,
                         "establishment,point_of_interest,tourist_attraction");
 
@@ -254,7 +255,157 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
                 Thread.sleep(100);
             }
         }
+        assertEquals(-29.37855d, lat);
+        assertEquals(-50.8744d, lon);
+        double meters =
+                GeoCalculator.haversineKm(lat, lon, -29.3794017d, -50.8742479d, 6371d) * 1000d;
+        assertTrue(meters > 50d && meters <= 150d);
         assertEquals(seedId, merged);
+    }
+
+    @Test
+    @DisplayName("Different streets at 96 m stay separate")
+    void differentStreetsAtNinetySixMetersStaySeparate() {
+        // cenary
+        long left =
+                insertAddressed(
+                        "street left",
+                        "Rua Distancia Alfa, 190",
+                        -29.37855,
+                        -50.8744,
+                        null,
+                        "tourist_attraction");
+        long right =
+                insertAddressed(
+                        "street right",
+                        "Rua Distancia Beta, 190",
+                        -29.3794017,
+                        -50.8742479,
+                        null,
+                        "tourist_attraction");
+
+        // action
+        entityResolutionService.resolveOutstanding();
+
+        // validation
+        assertNull(mergedInto(left));
+        assertNull(mergedInto(right));
+    }
+
+    @Test
+    @DisplayName("Incompatible specific types at 96 m stay separate")
+    void incompatibleTypesAtNinetySixMetersStaySeparate() {
+        // cenary
+        long left =
+                insertAddressed(
+                        "shop gamma",
+                        "Rua Distancia Tipo, 191",
+                        -29.37855,
+                        -50.8744,
+                        null,
+                        "clothing_store");
+        long right =
+                insertAddressed(
+                        "kitchen delta",
+                        "Rua Distancia Tipo, 191",
+                        -29.3794017,
+                        -50.8742479,
+                        null,
+                        "restaurant");
+
+        // action
+        entityResolutionService.resolveOutstanding();
+
+        // validation
+        assertNull(mergedInto(left));
+        assertNull(mergedInto(right));
+    }
+
+    @Test
+    @DisplayName("Same street and door at 96 m stay separate without a specific type")
+    void sameStreetDoorGenericTypesAtNinetySixMetersStaySeparate() {
+        // cenary
+        long left =
+                insertAddressed(
+                        "generic left",
+                        "Rua Distancia Generica, 180",
+                        -29.37855,
+                        -50.8744,
+                        null,
+                        "establishment,point_of_interest");
+        long right =
+                insertAddressed(
+                        "generic right",
+                        "Rua Distancia Generica, 180",
+                        -29.3794017,
+                        -50.8742479,
+                        null,
+                        "establishment,point_of_interest");
+
+        // action
+        entityResolutionService.resolveOutstanding();
+
+        // validation
+        assertNull(mergedInto(left));
+        assertNull(mergedInto(right));
+    }
+
+    @Test
+    @DisplayName("Same street and door beyond the exact limit stay separate")
+    void sameStreetDoorBeyondExactLimitStaySeparate() {
+        // cenary
+        long left =
+                insertAddressed(
+                        "exact far left",
+                        "Rua Distancia Longe, 181",
+                        -29.37855,
+                        -50.8744,
+                        null,
+                        "tourist_attraction");
+        long right =
+                insertAddressed(
+                        "exact far right",
+                        "Rua Distancia Longe, 181",
+                        -29.38005,
+                        -50.8744,
+                        null,
+                        "tourist_attraction");
+
+        // action
+        entityResolutionService.resolveOutstanding();
+
+        // validation
+        assertNull(mergedInto(left));
+        assertNull(mergedInto(right));
+    }
+
+    @Test
+    @DisplayName("Different doors at 30 m stay separate")
+    void differentDoorsAtThirtyMetersStaySeparate() {
+        // cenary
+        long left =
+                insertAddressed(
+                        "door left",
+                        "Rua Distancia Porta, 10",
+                        -29.37855,
+                        -50.8744,
+                        null,
+                        "tourist_attraction");
+        long right =
+                insertAddressed(
+                        "door right",
+                        "Rua Distancia Porta, 20",
+                        -29.37882,
+                        -50.8744,
+                        null,
+                        "tourist_attraction");
+
+        // action
+        entityResolutionService.resolveOutstanding();
+
+        // validation
+        assertNull(mergedInto(left));
+        assertNull(mergedInto(right));
     }
 
     @Test
@@ -479,6 +630,11 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
             }
         }
         assertEquals(older, merged);
+    }
+
+    private Long mergedInto(long id) {
+        return jdbcTemplate.queryForObject(
+                "SELECT merged_into_id FROM registration.place WHERE id = ?", Long.class, id);
     }
 
     private long insertAddressed(

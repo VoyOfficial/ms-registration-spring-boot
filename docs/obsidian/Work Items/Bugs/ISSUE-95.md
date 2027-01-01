@@ -12,7 +12,7 @@ tags: [bug, place, dedup, v2]
 
 ## Objetivo
 
-Cada lugar físico aparece uma vez nas listas públicas. Nomes em idiomas diferentes no mesmo endereço com número e a ≤ 50 m fundem pela regra genérica de dedup, sem trabalho manual por destino.
+Cada lugar físico aparece uma vez nas listas públicas. Nomes em idiomas diferentes no mesmo endereço com número fundem pela regra genérica de dedup: ≤ 150 m quando há tipo específico compatível, ≤ 50 m na evidência mais fraca. Sem trabalho manual por destino.
 
 ## Sessions
 
@@ -22,6 +22,7 @@ Cada lugar físico aparece uma vez nas listas públicas. Nomes em idiomas difere
 - [[2026-12-31-issue-95-review-fixes]]
 - [[2026-12-31-issue-95-review-fixes-r2]]
 - [[2026-12-31-issue-95-review-fixes-r3]]
+- [[2026-12-31-issue-95-distance-rule]]
 
 ## Relacionado
 

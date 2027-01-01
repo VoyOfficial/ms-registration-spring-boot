@@ -16,19 +16,23 @@ public class PublishedPlaceAddressMatcher {
     private final PlaceRepository placeRepository;
     private final OwnBasePlaceMatcher ownBasePlaceMatcher;
     private final int addressMatchMeters;
+    private final int addressExactMatchMeters;
 
     public PublishedPlaceAddressMatcher(PlaceRepository placeRepository) {
-        this(placeRepository, new OwnBasePlaceMatcher(placeRepository), 50);
+        this(placeRepository, new OwnBasePlaceMatcher(placeRepository), 50, 150);
     }
 
     @Autowired
     public PublishedPlaceAddressMatcher(
             PlaceRepository placeRepository,
             OwnBasePlaceMatcher ownBasePlaceMatcher,
-            @Value("${voy.places.dedup.address-match-meters:50}") int addressMatchMeters) {
+            @Value("${voy.places.dedup.address-match-meters:50}") int addressMatchMeters,
+            @Value("${voy.places.dedup.address-exact-match-meters:150}")
+                    int addressExactMatchMeters) {
         this.placeRepository = placeRepository;
         this.ownBasePlaceMatcher = ownBasePlaceMatcher;
         this.addressMatchMeters = addressMatchMeters;
+        this.addressExactMatchMeters = addressExactMatchMeters;
     }
 
     public Optional<Place> match(Place incoming) {
@@ -37,7 +41,9 @@ public class PublishedPlaceAddressMatcher {
         }
         List<Place> candidates =
                 placeRepository.findResolvablePlacesWithoutPhotosNear(
-                        incoming.getLatitude(), incoming.getLongitude(), addressMatchMeters);
+                        incoming.getLatitude(),
+                        incoming.getLongitude(),
+                        Math.max(addressMatchMeters, addressExactMatchMeters));
         if (candidates == null || candidates.isEmpty()) {
             return Optional.empty();
         }
@@ -57,7 +63,8 @@ public class PublishedPlaceAddressMatcher {
                     && candidate.getVisibility() != PlaceVisibility.PUBLISHED) {
                 continue;
             }
-            if (!AddressDedupRule.closes(incoming, candidate, addressMatchMeters)) {
+            if (!AddressDedupRule.closes(
+                    incoming, candidate, addressMatchMeters, addressExactMatchMeters)) {
                 continue;
             }
             double kilometers =

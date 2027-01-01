@@ -25,16 +25,26 @@ public final class AddressDedupRule {
     private AddressDedupRule() {}
 
     public static boolean closes(Place left, Place right, int maxMeters) {
+        return closes(left, right, maxMeters, maxMeters);
+    }
+
+    public static boolean closes(Place left, Place right, int weakMeters, int exactMeters) {
         if (left == null || right == null) {
             return false;
         }
         if (!PlaceAddressNormalizer.sameStreetAndDoor(left.getAddress(), right.getAddress())) {
             return false;
         }
-        if (!withinMeters(left, right, maxMeters)) {
+        if (!compatible(left, right)) {
             return false;
         }
-        return compatible(left, right);
+        int limit = strongExactEvidence(left, right) ? exactMeters : weakMeters;
+        return withinMeters(left, right, limit);
+    }
+
+    static boolean strongExactEvidence(Place left, Place right) {
+        return !specificTypes(left.getGoogleTypes()).isEmpty()
+                || !specificTypes(right.getGoogleTypes()).isEmpty();
     }
 
     static boolean compatible(Place left, Place right) {
