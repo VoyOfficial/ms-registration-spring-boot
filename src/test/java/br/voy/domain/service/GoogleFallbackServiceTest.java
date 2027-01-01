@@ -59,6 +59,15 @@ class GoogleFallbackServiceTest {
                         placeRepository,
                         new HardExclusionPolicy(),
                         new DestinationQuotaCalculator(),
+                        new ListPhotoFillService(
+                                googlePlacesPort,
+                                placeRepository,
+                                org.mockito.Mockito.mock(
+                                        br.voy.domain.repository.DestinationRepository.class),
+                                org.mockito.Mockito.mock(DestinationResolver.class),
+                                destinationQuotaPort,
+                                new DestinationQuotaCalculator(),
+                                30),
                         200,
                         30);
         org.mockito.Mockito.lenient()

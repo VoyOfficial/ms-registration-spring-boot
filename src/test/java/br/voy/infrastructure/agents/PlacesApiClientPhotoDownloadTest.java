@@ -3,7 +3,12 @@ package br.voy.infrastructure.agents;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
+import br.voy.domain.exception.googlePlaces.ListPhotoFetchException;
+import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +60,18 @@ class PlacesApiClientPhotoDownloadTest {
             } finally {
                 client.shutdown();
             }
+        }
+    }
+
+    @Test
+    @DisplayName("List photo fetch throws when the download fails")
+    void fetchListPhotoThrowsWhenDownloadFails() throws Exception {
+        PlacesApiClient client = spy(new PlacesApiClient("test-key"));
+        try {
+            doThrow(new IOException("photo down")).when(client).downloadPhoto(anyString());
+            assertThrows(ListPhotoFetchException.class, () -> client.fetchListPhoto("ref-1"));
+        } finally {
+            client.shutdown();
         }
     }
 }

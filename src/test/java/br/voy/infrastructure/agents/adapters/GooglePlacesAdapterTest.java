@@ -172,6 +172,49 @@ class GooglePlacesAdapterTest {
         assertEquals("Y2xvc2Vk", nearby.getPlaces().get(0).getPhotos().get(0).getImageBase64());
     }
 
+    @Test
+    @DisplayName(
+            "Details without photos expose the first photo reference and skip gallery download")
+    void detailsWithoutPhotosExposeReference() {
+        com.google.maps.model.PlaceDetails details = new com.google.maps.model.PlaceDetails();
+        details.placeId = "google-place";
+        details.name = "Museum";
+        details.geometry = new Geometry();
+        details.geometry.location = new LatLng(-29.38, -50.87);
+        Photo photo = new Photo();
+        photo.photoReference = "details-ref";
+        details.photos = new Photo[] {photo};
+        when(placesApiClient.getPlaceDetails("google-place")).thenReturn(details);
+
+        var mapped = adapter.getPlaceDetailsWithoutPhotos("google-place");
+
+        assertEquals("details-ref", mapped.getPrincipalPhotoReference());
+        verify(placesApiClient, org.mockito.Mockito.never()).getPlacePhotos(any(), anyInt());
+        verify(placesApiClient, org.mockito.Mockito.never()).getPlacePhotos(any());
+    }
+
+    @Test
+    @DisplayName("List photo download failure is propagated instead of returning null")
+    void fetchListPhotoPropagatesClientFailure() {
+        when(placesApiClient.fetchListPhoto("slow-ref"))
+                .thenThrow(new br.voy.domain.exception.googlePlaces.ListPhotoFetchException());
+        org.junit.jupiter.api.Assertions.assertThrows(
+                br.voy.domain.exception.googlePlaces.ListPhotoFetchException.class,
+                () -> adapter.fetchListPhoto("slow-ref"));
+    }
+
+    @Test
+    @DisplayName("List photo success without bytes returns the empty payload")
+    void fetchListPhotoReturnsEmptyBytesOnConfirmedMiss() {
+        when(placesApiClient.fetchListPhoto("empty-ref"))
+                .thenReturn(
+                        PlacePhoto.builder().photoReference("empty-ref").imageBase64("").build());
+        PlacePhoto photo = adapter.fetchListPhoto("empty-ref");
+        assertEquals("empty-ref", photo.getPhotoReference());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                photo.getImageBase64() == null || photo.getImageBase64().isBlank());
+    }
+
     private static PlacesSearchResult searchResult(String placeId, String name, String photoRef) {
         PlacesSearchResult result = new PlacesSearchResult();
         result.placeId = placeId;

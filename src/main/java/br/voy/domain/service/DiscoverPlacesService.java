@@ -35,6 +35,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     private final DestinationRepository destinationRepository;
     private final DestinationResolver destinationResolver;
     private final GoogleFallbackService googleFallbackService;
+    private final ListPhotoFillService listPhotoFillService;
     private final HardExclusionPolicy hardExclusionPolicy;
     private final LocalRelevanceComparator localRelevanceComparator;
     private final DiscoverSnapshotPort snapshotPort;
@@ -52,6 +53,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             DestinationRepository destinationRepository,
             DestinationResolver destinationResolver,
             GoogleFallbackService googleFallbackService,
+            ListPhotoFillService listPhotoFillService,
             HardExclusionPolicy hardExclusionPolicy,
             LocalRelevanceComparator localRelevanceComparator,
             DiscoverSnapshotPort snapshotPort,
@@ -66,6 +68,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         this.destinationRepository = destinationRepository;
         this.destinationResolver = destinationResolver;
         this.googleFallbackService = googleFallbackService;
+        this.listPhotoFillService = listPhotoFillService;
         this.hardExclusionPolicy = hardExclusionPolicy;
         this.localRelevanceComparator = localRelevanceComparator;
         this.snapshotPort = snapshotPort;
@@ -122,7 +125,15 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             key = snapshotPort.put(frozen, lastResortIds, expires).orElse("");
         }
         return pageFrozen(
-                frozen, 0, binding, key, expires, overlay, new HashSet<>(lastResortIds), started);
+                frozen,
+                0,
+                binding,
+                key,
+                expires,
+                overlay,
+                new HashSet<>(lastResortIds),
+                started,
+                coordinates);
     }
 
     private NearbyPlaces pageSnapshot(
@@ -157,7 +168,10 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                 snapshot.getExpiresAtEpochMillis(),
                 null,
                 lastResort,
-                started);
+                started,
+                new Coordinates(
+                        NearbyPaginationToken.unscaleCoordinate(binding.latitudeE4()),
+                        NearbyPaginationToken.unscaleCoordinate(binding.longitudeE4())));
     }
 
     private List<Place> loadEligible(Coordinates coordinates, int radius, String placeType) {
@@ -252,7 +266,8 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             long expiresAtEpochMillis,
             Map<Long, Place> overlay,
             Set<Long> lastResortIds,
-            long started) {
+            long started,
+            Coordinates coordinates) {
         if (offset > frozen.size()) {
             offset = frozen.size();
         }
@@ -272,9 +287,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                 }
             }
             long remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
-            List<Place> pictured = googleFallbackService.attachPhotos(lastResortPlaces, remaining);
-            remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
-            for (Place scored : googleFallbackService.attachScores(pictured, remaining)) {
+            for (Place scored : googleFallbackService.attachScores(lastResortPlaces, remaining)) {
                 byId.put(scored.getId(), scored);
             }
         }
@@ -286,26 +299,15 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             }
             page.add(present(place, lastResortIds.contains(id)));
         }
-        if (overlay != null) {
-            List<Place> pageLastResort = new ArrayList<>();
-            for (Place place : page) {
-                if (place.getId() != null && lastResortIds.contains(place.getId())) {
-                    pageLastResort.add(place);
-                }
-            }
-            if (!pageLastResort.isEmpty()) {
-                long remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
-                Map<Long, Place> pictured = new HashMap<>();
-                for (Place place : googleFallbackService.attachPhotos(pageLastResort, remaining)) {
-                    pictured.put(place.getId(), place);
-                }
-                for (int index = 0; index < page.size(); index++) {
-                    Place replacement = pictured.get(page.get(index).getId());
-                    if (replacement != null) {
-                        page.set(index, present(replacement, true));
-                    }
-                }
-            }
+        if (!page.isEmpty()) {
+            long remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
+            page =
+                    new ArrayList<>(
+                            listPhotoFillService.fill(
+                                    page,
+                                    coordinates.getLatitude(),
+                                    coordinates.getLongitude(),
+                                    remaining));
         }
         String token = null;
         if (end < frozen.size() && snapshotKey != null && !snapshotKey.isBlank()) {

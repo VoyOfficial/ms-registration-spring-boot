@@ -34,4 +34,12 @@ class GooglePlacesAdapterMockTest {
         assertEquals("bW9jaw==", photo.getImageBase64());
         assertNull(mock.fetchListPhoto(" "));
     }
+
+    @Test
+    @DisplayName("The mock details without photos expose a photo reference")
+    void detailsWithoutPhotosExposeReference() {
+        var details = mock.getPlaceDetailsWithoutPhotos("any");
+        assertEquals("photo_reference_1", details.getPrincipalPhotoReference());
+        assertNull(details.getPhotos());
+    }
 }

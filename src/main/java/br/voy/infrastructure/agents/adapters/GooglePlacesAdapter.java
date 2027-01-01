@@ -119,15 +119,7 @@ public class GooglePlacesAdapter implements GooglePlacesPort {
         if (photoReference == null || photoReference.isBlank()) {
             return null;
         }
-        Photo photo = new Photo();
-        photo.photoReference = photoReference;
-        var photos =
-                placesApiClient.getPlacePhotos(
-                        new Photo[] {photo}, PlacesApiClient.LIST_PHOTO_MAX_WIDTH);
-        if (photos == null || photos.isEmpty()) {
-            return null;
-        }
-        return photos.get(0);
+        return placesApiClient.fetchListPhoto(photoReference);
     }
 
     @Override

@@ -5,7 +5,6 @@ import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceOrigin;
-import br.voy.domain.entity.PlacePhoto;
 import br.voy.domain.ports.DestinationQuotaPort;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.ports.TripadvisorPort;
@@ -47,7 +46,7 @@ public class GoogleFallbackService {
     private final int ttlDays;
     private final ExecutorService googleExecutor;
     private final ExecutorService tripadvisorExecutor;
-    private final ExecutorService photoExecutor;
+    private final ListPhotoFillService listPhotoFillService;
 
     @Autowired
     public GoogleFallbackService(
@@ -59,6 +58,7 @@ public class GoogleFallbackService {
             PlaceRepository placeRepository,
             HardExclusionPolicy hardExclusionPolicy,
             DestinationQuotaCalculator quotaCalculator,
+            ListPhotoFillService listPhotoFillService,
             @Value("${voy.places.fallback.timeout-ms:5000}") long timeoutMs,
             @Value("${voy.places.google.ttl-days:30}") int ttlDays) {
         this.googlePlacesPort = googlePlacesPort;
@@ -69,11 +69,11 @@ public class GoogleFallbackService {
         this.placeRepository = placeRepository;
         this.hardExclusionPolicy = hardExclusionPolicy;
         this.quotaCalculator = quotaCalculator;
+        this.listPhotoFillService = listPhotoFillService;
         this.timeoutMs = timeoutMs;
         this.ttlDays = ttlDays;
         this.googleExecutor = daemonPool(8, "google-fallback");
         this.tripadvisorExecutor = daemonPool(4, "tripadvisor-score");
-        this.photoExecutor = daemonPool(2, "fallback-photo");
     }
 
     public List<Place> supplement(
@@ -178,7 +178,13 @@ public class GoogleFallbackService {
     }
 
     public List<Place> attachPhotos(List<Place> places, long budgetMs) {
-        return attachPhotosWithin(places, budgetMs);
+        List<Place> marked = new ArrayList<>();
+        if (places != null) {
+            for (Place place : places) {
+                marked.add(place == null ? null : place.toBuilder().lastResort(true).build());
+            }
+        }
+        return listPhotoFillService.fill(marked, null, null, budgetMs);
     }
 
     public List<Place> attachScores(List<Place> places) {
@@ -215,7 +221,6 @@ public class GoogleFallbackService {
     public void shutdown() {
         googleExecutor.shutdownNow();
         tripadvisorExecutor.shutdownNow();
-        photoExecutor.shutdownNow();
     }
 
     private List<Place> attachScoresWithin(List<Place> places, long budgetMs) {
@@ -252,141 +257,6 @@ public class GoogleFallbackService {
             }
         }
         return scored;
-    }
-
-    private List<Place> attachPhotosWithin(List<Place> places, long budgetMs) {
-        if (places == null || places.isEmpty()) {
-            return places == null ? List.of() : places;
-        }
-        List<Place> loaded = new ArrayList<>();
-        List<Future<Place>> futures = new ArrayList<>();
-        for (Place place : places) {
-            Place existing = withStoredPhoto(place);
-            loaded.add(existing);
-            if (hasBanner(existing) || budgetMs <= 0) {
-                futures.add(null);
-                if (!hasBanner(existing)) {
-                    scheduleListPhoto(existing);
-                }
-                continue;
-            }
-            futures.add(photoExecutor.submit(() -> fetchAndStorePhoto(existing)));
-        }
-        long deadline = System.currentTimeMillis() + Math.max(budgetMs, 0);
-        List<Place> result = new ArrayList<>();
-        for (int index = 0; index < loaded.size(); index++) {
-            Place original = loaded.get(index);
-            Future<Place> future = futures.get(index);
-            if (future == null) {
-                result.add(original);
-                continue;
-            }
-            long remaining = deadline - System.currentTimeMillis();
-            if (remaining <= 0) {
-                future.cancel(true);
-                scheduleListPhoto(original);
-                result.add(original);
-                continue;
-            }
-            try {
-                Place fetched = future.get(remaining, TimeUnit.MILLISECONDS);
-                result.add(fetched == null ? original : fetched);
-            } catch (TimeoutException ex) {
-                future.cancel(true);
-                scheduleListPhoto(original);
-                result.add(original);
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                scheduleListPhoto(original);
-                result.add(original);
-            } catch (ExecutionException ex) {
-                scheduleListPhoto(original);
-                result.add(original);
-            }
-        }
-        return result;
-    }
-
-    private Place fetchAndStorePhoto(Place place) {
-        try {
-            PlacePhoto photo = googlePlacesPort.fetchListPhoto(place.getPrincipalPhoto());
-            if (photo == null
-                    || photo.getImageBase64() == null
-                    || photo.getImageBase64().isBlank()) {
-                return place;
-            }
-            storePhoto(place.getId(), photo);
-            return place.toBuilder().photos(List.of(photo)).build();
-        } catch (RuntimeException ex) {
-            logger.warn("GOOGLE FALLBACK SERVICE - list photo skipped: {}", ex.getMessage());
-            return place;
-        }
-    }
-
-    private void scheduleListPhoto(Place saved) {
-        if (saved == null
-                || saved.getId() == null
-                || saved.getPrincipalPhoto() == null
-                || saved.getPrincipalPhoto().isBlank()
-                || placeRepository == null
-                || hasStoredPhoto(saved)) {
-            return;
-        }
-        photoExecutor.execute(() -> fetchAndStorePhoto(saved));
-    }
-
-    private Place withStoredPhoto(Place place) {
-        if (place == null || place.getId() == null || placeRepository == null || hasBanner(place)) {
-            return place;
-        }
-        var photos = placeRepository.findAllPlacePhotoById(place.getId());
-        if (photos.isEmpty() || photos.get() == null || photos.get().isEmpty()) {
-            return place;
-        }
-        return place.toBuilder().photos(photos.get()).build();
-    }
-
-    private boolean hasStoredPhoto(Place place) {
-        if (placeRepository == null || place.getId() == null) {
-            return false;
-        }
-        var photos = placeRepository.findAllPlacePhotoById(place.getId());
-        if (photos.isEmpty() || photos.get() == null) {
-            return false;
-        }
-        for (PlacePhoto photo : photos.get()) {
-            if (photo != null
-                    && place.getPrincipalPhoto() != null
-                    && place.getPrincipalPhoto().equals(photo.getPhotoReference())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void storePhoto(Long placeId, PlacePhoto photo) {
-        if (placeRepository == null || placeId == null || photo == null) {
-            return;
-        }
-        var existing = placeRepository.findAllPlacePhotoById(placeId);
-        if (existing.isPresent() && existing.get() != null) {
-            for (PlacePhoto stored : existing.get()) {
-                if (stored != null
-                        && photo.getPhotoReference() != null
-                        && photo.getPhotoReference().equals(stored.getPhotoReference())) {
-                    return;
-                }
-            }
-        }
-        placeRepository.savePlacePhoto(placeId, photo);
-    }
-
-    private static boolean hasBanner(Place place) {
-        if (place == null) {
-            return false;
-        }
-        String banner = place.principalPhotoBase64();
-        return banner != null && !banner.isBlank();
     }
 
     private void persistClosedMatch(Place place, Destination destination, LocalDateTime now) {
