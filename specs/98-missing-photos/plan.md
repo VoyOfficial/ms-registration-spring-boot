@@ -117,7 +117,7 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 - `service/ListPhotoFillService.java` — **criar**. Fill da página, quota do fill novo, orçamento, persistência, `photo_checked_at`, captura das exceções Google da lista.
 - `service/GetRecommendedPlacesService.java` — chamar o fill depois de paginar.
 - `service/DiscoverPlacesService.java` — fill de toda a página atual sem banner; manter o recorte “só a página atual”.
-- `service/GoogleFallbackService.java` — `attachPhotos` delega ao fill; não crescer a classe com regra nova de seed.
+- `service/GoogleFallbackService.java` — `attachPhotos` delega ao fill e usa o pool do fill; não crescer a classe com regra nova de seed.
 - `service/PlacePersistService.java` — `saveIfAbsent` grava foto de lista em linha existente sem banner.
 - `entity/Place.java` — `photoCheckedAt` para o fill ler o carimbo depois do load.
 - `entity/PlaceDetails.java` — referência da foto principal, sem lista de bytes.
@@ -129,7 +129,9 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **infrastructure**
 
-- `agents/adapters/GooglePlacesAdapter.java` — Details sem fotos copia a primeira `photo_reference` e **não** chama `getPlacePhotos`.
+- `agents/adapters/GooglePlacesAdapter.java` — Details sem fotos copia a primeira `photo_reference` e **não** chama `getPlacePhotos`. `fetchListPhoto` propaga falha de download em vez de devolver `null`.
+- `agents/PlacesApiClient.java` — `fetchListPhoto` baixa a foto de lista e lança em timeout ou IO; `getPlacePhotos` da busca permanece como está.
+- `exception/googlePlaces/ListPhotoFetchException.java` — **criar**. Falha transitória da Photo de lista.
 - `agents/mocks/GooglePlacesAdapterMock.java` — Details sem galeria expõe `photo_reference` não vazio; o mock atual monta `Photo` sem referência e faria o fill carimbar falso negativo.
 - `model/PlaceModel.java` — mapear `photo_checked_at` no construtor a partir do domínio e em `toPlace`.
 - `db/migration/V47__place_photo_checked_at.sql` (ou próxima livre V47+) — `ALTER TABLE registration.place ADD COLUMN photo_checked_at TIMESTAMP`. Sem backfill de bytes. Sem editar V1–V46. Sem segredo.
@@ -144,7 +146,8 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 - `MissingListPhotosDiscoverHttpPostgresTest` — discover: linha da base/seed sem foto na página atual recebe fill; linha fora da página não dispara Photo; página 2 só busca as fotos dela; último recurso continua com foto; segundo GET serve o banco; Details 404 / timeout / quota esgotada mantêm 200; orçamento da página permanece.
 - `PlacePersistServicePhotoHealPostgresTest` — `saveIfAbsent` em `google_place_id` já existente sem foto grava `place_photos` e preenche `principal_photo` vazio; hidrata banner por `findAllPlacePhotoById`; linha que já tem banner não duplica (`V42` único `(place_id, photo_reference)`); incoming sem bytes não grava foto.
 - `V47PhotoCheckedAtMigrationTest` — a migration nova aplica sobre V46; coluna existe; V1–V46 checksum intacto.
-- `GooglePlacesAdapterTest` / `GooglePlacesAdapterMockTest` — Details sem fotos devolve a referência e não baixa galeria.
+- `GooglePlacesAdapterTest` / `GooglePlacesAdapterMockTest` — Details sem fotos devolve a referência e não baixa galeria. Timeout ou IO da Photo de lista sobe e não vira `null`.
+- `AuthAcceptance.java` — a última migration aplicada passa a ser 47 depois de V47.
 - `ListPhotoFillServiceTest` — unidade com portas mockadas: banner presente não chama Google; sem `google_place_id` não chama Google; `PlaceDetailsNotFoundApiClientException` não sobe; falha não lança.
 - `NearbyV2FallbackHttpPostgresTest` continua verde (orçamento de foto da página; último recurso OSM local sem `google_place_id` não muda o recorte atual).
 - `RecommendedPlacesIntegrationTest` (H2) **não** fecha C1.

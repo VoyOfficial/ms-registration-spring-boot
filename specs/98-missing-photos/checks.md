@@ -26,10 +26,10 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw test -Dtest=MissingListPhotosHttpPostgresTest#photoFillFailureKeepsRecommendationsOk,MissingListPhotosHttpPostgresTest#detailsNotFoundKeepsRecommendationsOk,MissingListPhotosHttpPostgresTest#missingDestinationKeepsRecommendationsOk,MissingListPhotosDiscoverHttpPostgresTest#photoFillFailureKeepsDiscoverOk,NearbyV2FallbackHttpPostgresTest#failedPhotoFetchKeepsDiscoverOk`
 
 - [ ] C8: Details OK sem foto, Details not found, ou Photo permanente sem bytes, grava `photo_checked_at`. Novo pedido dentro de 30 dias não retenta Google para essa linha. Timeout e erro transitório não gravam o carimbo. Vale para recomendações e discover.
-  - Prova: `./mvnw test -Dtest=MissingListPhotosHttpPostgresTest#notFoundAndEmptyPhotoStampCheckedAtAndSkipRetry,MissingListPhotosHttpPostgresTest#timeoutDoesNotStampPhotoCheckedAt,MissingListPhotosDiscoverHttpPostgresTest#discoverNotFoundStampsCheckedAtAndSkipRetry`
+  - Prova: `./mvnw test -Dtest=MissingListPhotosHttpPostgresTest#notFoundAndEmptyPhotoStampCheckedAtAndSkipRetry,MissingListPhotosHttpPostgresTest#detailsWithoutPhotoReferenceStampCheckedAtAndSkipRetry,MissingListPhotosHttpPostgresTest#photoWithoutBytesStampsCheckedAtAndSkipRetry,MissingListPhotosHttpPostgresTest#timeoutDoesNotStampPhotoCheckedAt,MissingListPhotosHttpPostgresTest#transientPhotoFailureDoesNotStampAndRetries,MissingListPhotosDiscoverHttpPostgresTest#discoverNotFoundStampsCheckedAtAndSkipRetry,MissingListPhotosDiscoverHttpPostgresTest#discoverDetailsWithoutPhotoReferenceStampCheckedAtAndSkipRetry,MissingListPhotosDiscoverHttpPostgresTest#discoverPhotoWithoutBytesStampsCheckedAtAndSkipRetry,MissingListPhotosDiscoverHttpPostgresTest#discoverTimeoutDoesNotStampPhotoCheckedAt,MissingListPhotosDiscoverHttpPostgresTest#discoverTransientPhotoFailureDoesNotStampAndRetries,GooglePlacesAdapterTest#fetchListPhotoPropagatesClientFailure,PlacesApiClientPhotoDownloadTest#fetchListPhotoThrowsWhenDownloadFails`
 
 - [ ] C9: Cada Details e cada Photo do fill **novo** (recomendações e linha local/seed do discover) consomem 1 da quota diária do destino. Quota esgotada pula o fill restante. Photo de último recurso da #67 não ganha consumo extra.
-  - Prova: `./mvnw test -Dtest=MissingListPhotosHttpPostgresTest#eachGooglePhotoCallConsumesDestinationQuota,MissingListPhotosDiscoverHttpPostgresTest#exhaustedQuotaSkipsPhotoFill,MissingListPhotosDiscoverHttpPostgresTest#lastResortPhotoDoesNotConsumeExtraQuota`
+  - Prova: `./mvnw test -Dtest=MissingListPhotosHttpPostgresTest#eachGooglePhotoCallConsumesDestinationQuota,MissingListPhotosHttpPostgresTest#exhaustedQuotaKeepsRecommendationsOkAndSkipsFill,MissingListPhotosDiscoverHttpPostgresTest#exhaustedQuotaSkipsPhotoFill,MissingListPhotosDiscoverHttpPostgresTest#lastResortPhotoDoesNotConsumeExtraQuota`
 
 - [ ] C10: `saveIfAbsent` em lugar já existente sem foto principal, com incoming trazendo foto de lista, grava a foto e preenche `principal_photo` vazio. Hidrata fotos da linha existente. Não insere segundo `place`. Não duplica `(place_id, photo_reference)`. Incoming sem bytes não grava foto.
   - Prova: `./mvnw test -Dtest=PlacePersistServicePhotoHealPostgresTest`
@@ -55,7 +55,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - Orçamento de foto da página da #67 está em C3. Photo de último recurso não ganha quota extra (C9).
 - Details 404 do seed de teste não pode virar 404/429 da lista (C7).
 - Default `pageSize=5` das recomendações está em C1 e C3.
-- Landing cita migration V47+, `ListPhotoFillService`, fill de recomendações e discover, heal do `saveIfAbsent`, Details sem galeria e mock com `photo_reference`.
+- Landing cita migration V47+, `ListPhotoFillService`, fill de recomendações e discover, heal do `saveIfAbsent`, Details sem galeria, mock com `photo_reference`, `AuthAcceptance` na versão 47 e `GooglePlacesAdapter`/`PlacesApiClient` na Photo de lista.
 - Gates: Postgres real + Flyway, `./mvnw clean verify`, sem comentário/javadoc de comportamento, teto de 1000 linhas, sem segredo.
 
 ## Handoff
