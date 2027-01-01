@@ -28,7 +28,7 @@ Corrigir o High da revisão de `244f517`. Se o fantasma já saiu na página só 
 | `src/main/java/br/voy/domain/service/SearchPlacesService.java` | Vencedor não mostrado volta na página seguinte |
 | `src/main/java/br/voy/domain/repository/PlaceRepository.java` | Lookup de ids sem default |
 | `src/test/java/br/voy/domain/service/SearchPlacesServiceTest.java` | Fantasma no top 20 do banco |
-| `src/test/java/br/voy/application/controller/SearchSuspiciousRecordsHttpPostgresTest.java` | Prova HTTP Postgres do fantasma no top 20 |
+| `src/test/java/br/voy/application/controller/SearchSuspiciousRecordsHttpPostgresTest.java` | Prova HTTP Postgres do fantasma no top 20 e helpers de página |
 | `specs/97-suspicious-records/checks.md` | Prova C4 |
 | `docs/changes/2026-12-31-search-suspicious-records.md` | Vencedor depois do fantasma |
 

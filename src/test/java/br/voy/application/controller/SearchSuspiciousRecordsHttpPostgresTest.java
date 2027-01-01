@@ -125,19 +125,8 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
                     false);
         }
 
-        MvcResult first =
-                mockMvc.perform(
-                                post("/v1/places/search")
-                                        .param("place", "cafe")
-                                        .param("latitude", String.valueOf(LATITUDE))
-                                        .param("longitude", String.valueOf(LONGITUDE))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content("{}"))
-                        .andExpect(status().isOk())
-                        .andReturn();
-        JsonNode firstBody = objectMapper.readTree(first.getResponse().getContentAsString());
-        String token = firstBody.path("nextPageToken").asText();
-        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
+        JsonNode firstBody = searchBody("cafe", null);
+        String token = requireToken(firstBody);
         JsonNode second = search("cafe", null, token);
         List<String> secondIds = ids(second);
         assertTrue(secondIds.stream().noneMatch("gp-low"::equals));
@@ -267,21 +256,10 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
                         .build();
 
         // action
-        MvcResult first =
-                mockMvc.perform(
-                                post("/v1/places/search")
-                                        .param("place", "cafe")
-                                        .param("latitude", String.valueOf(LATITUDE))
-                                        .param("longitude", String.valueOf(LONGITUDE))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content("{}"))
-                        .andExpect(status().isOk())
-                        .andReturn();
-        JsonNode firstBody = objectMapper.readTree(first.getResponse().getContentAsString());
-        String token = firstBody.path("nextPageToken").asText();
+        JsonNode firstBody = searchBody("cafe", null);
+        String token = requireToken(firstBody);
         when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
                 .thenReturn(new NearbyPlaces(List.of(googleHit), null));
-        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
         JsonNode second = search("cafe", null, token);
 
         // validation
@@ -317,47 +295,14 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
                 "PUBLISHED",
                 null,
                 false);
-        Place real =
-                Place.builder()
-                        .googlePlaceId("gp-real")
-                        .name("Cafe Pair")
-                        .rating(4.5f)
-                        .userRatingsTotal(1316)
-                        .latitude(LATITUDE + 0.00204)
-                        .longitude(LONGITUDE)
-                        .googleTypes("cafe")
-                        .address("Rua")
-                        .build();
+        Place real = googleCafe("gp-real", "Cafe Pair", 4.5f, 1316, LATITUDE + 0.00204);
 
         // action
-        MvcResult first =
-                mockMvc.perform(
-                                post("/v1/places/search")
-                                        .param("place", "cafe")
-                                        .param("latitude", String.valueOf(LATITUDE))
-                                        .param("longitude", String.valueOf(LONGITUDE))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content("{}"))
-                        .andExpect(status().isOk())
-                        .andReturn();
-        JsonNode firstBody = objectMapper.readTree(first.getResponse().getContentAsString());
-        String token = firstBody.path("nextPageToken").asText();
+        JsonNode firstBody = searchBody("cafe", null);
+        String token = requireToken(firstBody);
         when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
                 .thenReturn(new NearbyPlaces(List.of(real), "more"));
-        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
-        MvcResult secondResult =
-                mockMvc.perform(
-                                post("/v1/places/search")
-                                        .param("place", "cafe")
-                                        .param("latitude", String.valueOf(LATITUDE))
-                                        .param("longitude", String.valueOf(LONGITUDE))
-                                        .param("nextPageToken", token)
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content("{}"))
-                        .andExpect(status().isOk())
-                        .andReturn();
-        JsonNode secondBody =
-                objectMapper.readTree(secondResult.getResponse().getContentAsString());
+        JsonNode secondBody = searchBody("cafe", token);
         String secondToken = secondBody.path("nextPageToken").asText();
 
         // validation
@@ -387,34 +332,13 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
                     null,
                     false);
         }
-        Place real =
-                Place.builder()
-                        .googlePlaceId("gp-real")
-                        .name("Cafe Pair")
-                        .rating(4.5f)
-                        .userRatingsTotal(1316)
-                        .latitude(LATITUDE + 0.00004)
-                        .longitude(LONGITUDE)
-                        .googleTypes("cafe")
-                        .address("Rua")
-                        .build();
+        Place real = googleCafe("gp-real", "Cafe Pair", 4.5f, 1316, LATITUDE + 0.00004);
 
         // action
-        MvcResult first =
-                mockMvc.perform(
-                                post("/v1/places/search")
-                                        .param("place", "cafe")
-                                        .param("latitude", String.valueOf(LATITUDE))
-                                        .param("longitude", String.valueOf(LONGITUDE))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content("{}"))
-                        .andExpect(status().isOk())
-                        .andReturn();
-        JsonNode firstBody = objectMapper.readTree(first.getResponse().getContentAsString());
-        String token = firstBody.path("nextPageToken").asText();
+        JsonNode firstBody = searchBody("cafe", null);
+        String token = requireToken(firstBody);
         when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
                 .thenReturn(new NearbyPlaces(List.of(real), null));
-        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
         JsonNode second = search("cafe", null, token);
 
         // validation
@@ -471,19 +395,8 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
                 .thenReturn(new NearbyPlaces(List.of(googlePageTwo), null));
 
         // action
-        MvcResult first =
-                mockMvc.perform(
-                                post("/v1/places/search")
-                                        .param("place", "cafe")
-                                        .param("latitude", String.valueOf(LATITUDE))
-                                        .param("longitude", String.valueOf(LONGITUDE))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content("{}"))
-                        .andExpect(status().isOk())
-                        .andReturn();
-        JsonNode firstBody = objectMapper.readTree(first.getResponse().getContentAsString());
-        String token = firstBody.path("nextPageToken").asText();
-        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
+        JsonNode firstBody = searchBody("cafe", null);
+        String token = requireToken(firstBody);
         JsonNode second = search("cafe", null, token);
 
         // validation
@@ -780,6 +693,15 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
 
     private JsonNode search(String place, String ordination, String nextPageToken)
             throws Exception {
+        return searchBody(place, nextPageToken, ordination).path("places");
+    }
+
+    private JsonNode searchBody(String place, String nextPageToken) throws Exception {
+        return searchBody(place, nextPageToken, null);
+    }
+
+    private JsonNode searchBody(String place, String nextPageToken, String ordination)
+            throws Exception {
         var request =
                 post("/v1/places/search")
                         .param("place", place)
@@ -794,7 +716,31 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
             request.param("nextPageToken", nextPageToken);
         }
         MvcResult result = mockMvc.perform(request).andExpect(status().isOk()).andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsString()).path("places");
+        return objectMapper.readTree(result.getResponse().getContentAsString());
+    }
+
+    private static String requireToken(JsonNode body) {
+        String token = body.path("nextPageToken").asText();
+        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
+        return token;
+    }
+
+    private static Place googleCafe(
+            String googlePlaceId,
+            String name,
+            float rating,
+            int userRatingsTotal,
+            double latitude) {
+        return Place.builder()
+                .googlePlaceId(googlePlaceId)
+                .name(name)
+                .rating(rating)
+                .userRatingsTotal(userRatingsTotal)
+                .latitude(latitude)
+                .longitude(LONGITUDE)
+                .googleTypes("cafe")
+                .address("Rua")
+                .build();
     }
 
     private Long insertSearchPlace(

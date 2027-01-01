@@ -622,12 +622,8 @@ class SearchPlacesServiceTest {
 
         // action
         var firstPage = service.searchPlaces("cafe", USER, null, null, null);
-        doReturn(new NearbyPlaces(List.of(googleHit), null))
-                .when(googlePlacesPort)
-                .textSearch(eq("cafe"), any(), anyInt(), isNull(), isNull());
-        assertNotNull(firstPage.getNextTokenPage());
-        var secondPage =
-                service.searchPlaces("cafe", USER, null, null, firstPage.getNextTokenPage());
+        stubGoogle(List.of(googleHit), null);
+        var secondPage = nextCafePage(firstPage);
 
         // validation
         assertEquals(20, firstPage.getPlaces().size());
@@ -659,12 +655,8 @@ class SearchPlacesServiceTest {
 
         // action
         var firstPage = service.searchPlaces("cafe", USER, null, null, null);
-        doReturn(new NearbyPlaces(List.of(real), "more"))
-                .when(googlePlacesPort)
-                .textSearch(eq("cafe"), any(), anyInt(), isNull(), isNull());
-        assertNotNull(firstPage.getNextTokenPage());
-        var secondPage =
-                service.searchPlaces("cafe", USER, null, null, firstPage.getNextTokenPage());
+        stubGoogle(List.of(real), "more");
+        var secondPage = nextCafePage(firstPage);
 
         // validation
         assertEquals(20, firstPage.getPlaces().size());
@@ -699,12 +691,8 @@ class SearchPlacesServiceTest {
         // action
         var firstPage = service.searchPlaces("cafe", USER, null, null, null);
         verify(googlePlacesPort, never()).textSearch(anyString(), any(), anyInt(), any(), any());
-        doReturn(new NearbyPlaces(List.of(real), null))
-                .when(googlePlacesPort)
-                .textSearch(eq("cafe"), any(), anyInt(), isNull(), isNull());
-        assertNotNull(firstPage.getNextTokenPage());
-        var secondPage =
-                service.searchPlaces("cafe", USER, null, null, firstPage.getNextTokenPage());
+        stubGoogle(List.of(real), null);
+        var secondPage = nextCafePage(firstPage);
 
         // validation
         assertEquals(20, firstPage.getPlaces().size());
@@ -793,6 +781,17 @@ class SearchPlacesServiceTest {
                         place("gp1", "Low", "restaurant", 3.0f, 200, -29.37, -50.88),
                         place("gp2", "High", "restaurant", 4.9f, 10, -29.38, -50.89),
                         place("gp3", "Mid", "restaurant", 4.0f, 50, -29.39, -50.90)));
+    }
+
+    private NearbyPlaces nextCafePage(NearbyPlaces firstPage) {
+        assertNotNull(firstPage.getNextTokenPage());
+        return service.searchPlaces("cafe", USER, null, null, firstPage.getNextTokenPage());
+    }
+
+    private void stubGoogle(List<Place> places, String nextToken) {
+        doReturn(new NearbyPlaces(places, nextToken))
+                .when(googlePlacesPort)
+                .textSearch(eq("cafe"), any(), anyInt(), isNull(), isNull());
     }
 
     private void stubDb(String term, List<Place> places) {
