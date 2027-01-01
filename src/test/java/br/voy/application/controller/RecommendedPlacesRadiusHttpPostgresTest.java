@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -61,7 +62,10 @@ class RecommendedPlacesRadiusHttpPostgresTest {
     @Autowired private ObjectMapper objectMapper;
 
     @Test
+    @DisplayName("Must return 404 for Porto Alegre range 50 without Gramado seeds")
     void portoAlegreRange50DoesNotReturnGramadoSeeds() throws Exception {
+        // cenary
+        // action
         MvcResult result =
                 mockMvc.perform(
                                 get(RECOMMENDATIONS)
@@ -71,12 +75,17 @@ class RecommendedPlacesRadiusHttpPostgresTest {
                         .andExpect(status().isNotFound())
                         .andReturn();
         String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        // validation
         assertNotFoundMessage(body);
         assertNoGramadoSeeds(body);
     }
 
     @Test
+    @DisplayName("Must return 404 for Porto Alegre default range without Gramado seeds")
     void portoAlegreDefaultRangeDoesNotReturnGramadoSeeds() throws Exception {
+        // cenary
+        // action
         MvcResult result =
                 mockMvc.perform(
                                 get(RECOMMENDATIONS)
@@ -87,13 +96,20 @@ class RecommendedPlacesRadiusHttpPostgresTest {
                         .andExpect(status().isNotFound())
                         .andReturn();
         String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        // validation
         assertNotFoundMessage(body);
         assertNoGramadoSeeds(body);
     }
 
     @Test
+    @DisplayName("Must keep Gramado default range on local V21 sponsored places")
     void gramadoDefaultRangeStillReturnsLocalSponsoredPlaces() throws Exception {
+        // cenary
+        // action
         NearbyPlacesResponse response = gramadoRecommendations(null, "5", null);
+
+        // validation
         assertNotNull(response.getPlaces());
         assertFalse(response.getPlaces().isEmpty());
         Set<String> names =
@@ -110,8 +126,13 @@ class RecommendedPlacesRadiusHttpPostgresTest {
     }
 
     @Test
+    @DisplayName("Must keep every Gramado range 10 distance within 10 km")
     void gramadoRange10KeepsEveryDistanceWithinTenKm() throws Exception {
+        // cenary
+        // action
         NearbyPlacesResponse response = gramadoRecommendations("10", "20", null);
+
+        // validation
         assertFalse(response.getPlaces().isEmpty());
         for (PlaceResponse place : response.getPlaces()) {
             assertNotNull(place.getDistanceFromUserLocation());
@@ -120,29 +141,36 @@ class RecommendedPlacesRadiusHttpPostgresTest {
     }
 
     @Test
+    @DisplayName("Must return 200 with an empty page past the last Gramado page")
     void gramadoPagePastEndReturns200Empty() throws Exception {
+        // cenary
+        // action
         NearbyPlacesResponse response =
                 gramadoRecommendations(null, "5", PaginationTokenEncoder.encode(10_000));
+
+        // validation
         assertNotNull(response.getPlaces());
         assertTrue(response.getPlaces().isEmpty());
     }
 
     @Test
+    @DisplayName("Must keep the current HTTP contract for sibling recommendation bugs")
     void siblingContractsUnchangedLatitude123InvalidTokenPageSizeZeroAndNegativeRange()
             throws Exception {
+        // cenary
+        // action
         mockMvc.perform(
                         get(RECOMMENDATIONS)
                                 .param("latitude", "123")
                                 .param("longitude", Double.toString(GRAMADO_LONGITUDE)))
                 .andExpect(status().isNotFound());
-
         NearbyPlacesResponse invalidToken = gramadoRecommendations(null, "5", "invalido");
-        assertFalse(invalidToken.getPlaces().isEmpty());
-
         NearbyPlacesResponse pageSizeZero = gramadoRecommendations(null, "0", null);
-        assertFalse(pageSizeZero.getPlaces().isEmpty());
-
         NearbyPlacesResponse negativeRange = gramadoRecommendations("-1", "5", null);
+
+        // validation
+        assertFalse(invalidToken.getPlaces().isEmpty());
+        assertFalse(pageSizeZero.getPlaces().isEmpty());
         assertFalse(negativeRange.getPlaces().isEmpty());
     }
 

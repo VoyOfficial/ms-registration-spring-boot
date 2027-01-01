@@ -13,8 +13,10 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -30,6 +32,7 @@ class GetRecommendedPlacesRadiusTest {
     private static final double GRAMADO_LATITUDE = -29.37855;
     private static final double GRAMADO_LONGITUDE = -50.8744;
     private static final double EARTH_RADIUS_KM = 6371.0;
+    private static final double DEFAULT_RADIUS_KM = 10.0;
 
     @Mock private PlaceRepository placeRepository;
     @Mock private UserSavedPlaceRepository userSavedPlaceRepository;
@@ -47,13 +50,20 @@ class GetRecommendedPlacesRadiusTest {
     }
 
     @Test
+    @DisplayName("Must drop a Gramado place when Porto Alegre asks for range 50")
     void haversineDropsPlaceBeyondRequestedRange() {
+        // cenary
         stubGramadoSponsored();
+
+        // action
+        // validation
         assertPortoAlegreMiss(50.0);
     }
 
     @Test
+    @DisplayName("Must drop a bounding-box corner that sits beyond the requested range")
     void boundingBoxCornerBeyondRangeIsDropped() {
+        // cenary
         double rangeKm = 10.0;
         BoundingBox box =
                 GeoCalculator.boundingBox(
@@ -72,16 +82,17 @@ class GetRecommendedPlacesRadiusTest {
                 cornerLatitude >= box.getMinLat() && cornerLatitude <= box.getMaxLat());
         Assertions.assertTrue(
                 cornerLongitude >= box.getMinLon() && cornerLongitude <= box.getMaxLon());
-
         Place corner = sponsored("Corner", cornerLatitude, cornerLongitude);
         Mockito.when(
                         placeRepository.findPlacesWithinBoundingBox(
                                 ArgumentMatchers.any(BoundingBox.class)))
                 .thenReturn(Optional.of(List.of(corner, gramadoSponsored())));
 
+        // action
         List<Place> response =
                 service.getRecommendedPlaces(GRAMADO_LATITUDE, GRAMADO_LONGITUDE, rangeKm);
 
+        // validation
         Assertions.assertEquals(1, response.size());
         Assertions.assertEquals("Fonte do Amor Eterno", response.get(0).getName());
         Assertions.assertFalse(
@@ -89,23 +100,41 @@ class GetRecommendedPlacesRadiusTest {
     }
 
     @Test
+    @DisplayName("Must read candidates once with the default 10 km bounding box")
     void searchUsesSingleBoundingBoxQuery() {
+        // cenary
         Mockito.when(
                         placeRepository.findPlacesWithinBoundingBox(
                                 ArgumentMatchers.any(BoundingBox.class)))
                 .thenReturn(Optional.of(List.of(gramadoSponsored())));
+        ArgumentCaptor<BoundingBox> boxCaptor = ArgumentCaptor.forClass(BoundingBox.class);
+        BoundingBox expectedBox =
+                GeoCalculator.boundingBox(
+                        GRAMADO_LATITUDE, GRAMADO_LONGITUDE, DEFAULT_RADIUS_KM, EARTH_RADIUS_KM);
 
+        // action
         List<Place> response =
                 service.getRecommendedPlaces(GRAMADO_LATITUDE, GRAMADO_LONGITUDE, null);
 
+        // validation
         Assertions.assertFalse(response.isEmpty());
         Mockito.verify(placeRepository, Mockito.times(1))
-                .findPlacesWithinBoundingBox(ArgumentMatchers.any(BoundingBox.class));
+                .findPlacesWithinBoundingBox(boxCaptor.capture());
+        BoundingBox captured = boxCaptor.getValue();
+        Assertions.assertEquals(expectedBox.getMinLat(), captured.getMinLat(), 1e-9);
+        Assertions.assertEquals(expectedBox.getMaxLat(), captured.getMaxLat(), 1e-9);
+        Assertions.assertEquals(expectedBox.getMinLon(), captured.getMinLon(), 1e-9);
+        Assertions.assertEquals(expectedBox.getMaxLon(), captured.getMaxLon(), 1e-9);
     }
 
     @Test
+    @DisplayName("Must not return Gramado from Porto Alegre when range is omitted")
     void defaultRangeDoesNotReturnGramadoFromPortoAlegre() {
+        // cenary
         stubGramadoSponsored();
+
+        // action
+        // validation
         assertPortoAlegreMiss(null);
         Mockito.verify(placeRepository, Mockito.times(1))
                 .findPlacesWithinBoundingBox(ArgumentMatchers.any(BoundingBox.class));
@@ -127,7 +156,10 @@ class GetRecommendedPlacesRadiusTest {
     }
 
     @Test
+    @DisplayName("Don't should accept a range above the configured ceiling")
     void rangeAboveLimitStillReturns400() {
+        // cenary
+        // action
         PlaceSearchRangeExceededException exception =
                 Assertions.assertThrows(
                         PlaceSearchRangeExceededException.class,
@@ -135,6 +167,7 @@ class GetRecommendedPlacesRadiusTest {
                                 service.getRecommendedPlaces(
                                         GRAMADO_LATITUDE, GRAMADO_LONGITUDE, 130.0));
 
+        // validation
         Assertions.assertEquals(50.0, exception.getLimitKm());
     }
 

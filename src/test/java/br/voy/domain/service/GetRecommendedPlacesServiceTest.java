@@ -485,7 +485,7 @@ public class GetRecommendedPlacesServiceTest {
 
     @Test
     @DisplayName("Should keep a single bounding-box read when the first radius has few places")
-    void shouldExpandBoundingBoxWhenInitialRadiusHasInsufficientPlaces() {
+    void shouldKeepSingleBoundingBoxReadWhenInitialRadiusHasInsufficientPlaces() {
         List<Place> singlePlace = generatePlaceList().subList(0, 1);
 
         when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
@@ -498,8 +498,8 @@ public class GetRecommendedPlacesServiceTest {
     }
 
     @Test
-    @DisplayName("Should not expand radius when the first bounding box is empty")
-    void shouldExpandRadiusWhenFirstBoundingBoxIsEmpty() {
+    @DisplayName("Should return 404 when the first bounding box is empty")
+    void shouldReturnNotFoundWhenFirstBoundingBoxIsEmpty() {
         when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
                 .thenReturn(Optional.of(List.of()));
 
