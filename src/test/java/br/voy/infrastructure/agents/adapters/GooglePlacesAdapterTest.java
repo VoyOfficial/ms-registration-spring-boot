@@ -193,6 +193,28 @@ class GooglePlacesAdapterTest {
         verify(placesApiClient, org.mockito.Mockito.never()).getPlacePhotos(any());
     }
 
+    @Test
+    @DisplayName("List photo download failure is propagated instead of returning null")
+    void fetchListPhotoPropagatesClientFailure() {
+        when(placesApiClient.fetchListPhoto("slow-ref"))
+                .thenThrow(new br.voy.domain.exception.googlePlaces.ListPhotoFetchException());
+        org.junit.jupiter.api.Assertions.assertThrows(
+                br.voy.domain.exception.googlePlaces.ListPhotoFetchException.class,
+                () -> adapter.fetchListPhoto("slow-ref"));
+    }
+
+    @Test
+    @DisplayName("List photo success without bytes returns the empty payload")
+    void fetchListPhotoReturnsEmptyBytesOnConfirmedMiss() {
+        when(placesApiClient.fetchListPhoto("empty-ref"))
+                .thenReturn(
+                        PlacePhoto.builder().photoReference("empty-ref").imageBase64("").build());
+        PlacePhoto photo = adapter.fetchListPhoto("empty-ref");
+        assertEquals("empty-ref", photo.getPhotoReference());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                photo.getImageBase64() == null || photo.getImageBase64().isBlank());
+    }
+
     private static PlacesSearchResult searchResult(String placeId, String name, String photoRef) {
         PlacesSearchResult result = new PlacesSearchResult();
         result.placeId = placeId;

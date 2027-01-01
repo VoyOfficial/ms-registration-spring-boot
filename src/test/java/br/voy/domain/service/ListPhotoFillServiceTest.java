@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlacePhoto;
+import br.voy.domain.exception.googlePlaces.ListPhotoFetchException;
 import br.voy.domain.exception.googlePlaces.PlaceDetailsNotFoundApiClientException;
 import br.voy.domain.ports.DestinationQuotaPort;
 import br.voy.domain.ports.GooglePlacesPort;
@@ -101,5 +102,30 @@ class ListPhotoFillServiceTest {
                 .thenThrow(new PlaceDetailsNotFoundApiClientException());
         when(placeRepository.savePlace(any())).thenAnswer(invocation -> invocation.getArgument(0));
         assertDoesNotThrow(() -> service.fill(List.of(place), -29.37, -50.87, 1000));
+    }
+
+    @Test
+    @DisplayName("A swallowed photo failure does not stamp photo_checked_at")
+    void photoFetchFailureDoesNotStamp() {
+        Place place =
+                Place.builder()
+                        .id(4L)
+                        .googlePlaceId("ChIJ-fail")
+                        .principalPhoto("fail-ref")
+                        .build();
+        when(placeRepository.findAllPlacePhotoById(4L)).thenReturn(Optional.empty());
+        when(destinationRepository.findAll()).thenReturn(List.of());
+        when(destinationResolver.resolve(any(Double.class), any(Double.class), any()))
+                .thenReturn(
+                        Destination.builder()
+                                .id(9L)
+                                .dailyGoogleCalls(150)
+                                .peakMultiplier(java.math.BigDecimal.valueOf(2.5))
+                                .build());
+        when(destinationQuotaPort.tryConsume(anyLong(), any(), anyInt())).thenReturn(true);
+        when(googlePlacesPort.fetchListPhoto("fail-ref")).thenThrow(new ListPhotoFetchException());
+        List<Place> filled = service.fill(List.of(place), -29.37, -50.87, 1000);
+        assertNull(filled.get(0).getPhotoCheckedAt());
+        verify(placeRepository, never()).savePlace(any());
     }
 }

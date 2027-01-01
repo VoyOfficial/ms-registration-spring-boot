@@ -2,6 +2,7 @@ package br.voy.application.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -17,6 +18,7 @@ import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlaceDetails;
 import br.voy.domain.entity.PlacePhoto;
 import br.voy.domain.entity.PlaceVisibility;
+import br.voy.domain.exception.googlePlaces.ListPhotoFetchException;
 import br.voy.domain.exception.googlePlaces.PlaceDetailsNotFoundApiClientException;
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -31,7 +33,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 
-@SpringBootTest
+@SpringBootTest(properties = {"voy.places.fallback.timeout-ms=400"})
 @AutoConfigureMockMvc
 class MissingListPhotosDiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
 
@@ -175,7 +177,7 @@ class MissingListPhotosDiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixt
     @DisplayName("Discover photo fill failure keeps 200")
     void photoFillFailureKeepsDiscoverOk() throws Exception {
         insertGooglePlace("Disc Fail", "ChIJ-disc-fail", -29.441, -50.941, "fail-ref");
-        when(googlePlacesPort.fetchListPhoto("fail-ref")).thenThrow(new RuntimeException("down"));
+        when(googlePlacesPort.fetchListPhoto("fail-ref")).thenThrow(new ListPhotoFetchException());
         mockMvc.perform(
                         get("/v1/places/discover")
                                 .param("latitude", "-29.441")
@@ -207,6 +209,126 @@ class MissingListPhotosDiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixt
                                 .param("radius", "800"))
                 .andExpect(status().isOk());
         verify(googlePlacesPort, never()).getPlaceDetailsWithoutPhotos("ChIJ-missing-1");
+    }
+
+    @Test
+    @DisplayName("Discover transient photo failure does not stamp and a later GET retries")
+    void discoverTransientPhotoFailureDoesNotStampAndRetries() throws Exception {
+        insertGooglePlace(
+                "Disc Transient", "ChIJ-disc-transient", -29.481, -50.981, "transient-ref");
+        when(googlePlacesPort.fetchListPhoto("transient-ref"))
+                .thenThrow(new ListPhotoFetchException());
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.481")
+                                .param("longitude", "-50.981")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        assertNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT photo_checked_at FROM registration.place WHERE google_place_id = ?",
+                        java.sql.Timestamp.class,
+                        "ChIJ-disc-transient"));
+        org.mockito.Mockito.clearInvocations(googlePlacesPort);
+        org.mockito.Mockito.doReturn(
+                        PlacePhoto.builder()
+                                .photoReference("transient-ref")
+                                .imageBase64("AQID")
+                                .build())
+                .when(googlePlacesPort)
+                .fetchListPhoto("transient-ref");
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.481")
+                                .param("longitude", "-50.981")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        verify(googlePlacesPort).fetchListPhoto("transient-ref");
+    }
+
+    @Test
+    @DisplayName("Discover Details without a photo reference stamps and skips retry")
+    void discoverDetailsWithoutPhotoReferenceStampCheckedAtAndSkipRetry() throws Exception {
+        insertGooglePlace("Disc No Ref", "ChIJ-disc-noref", -29.491, -50.991, "");
+        when(googlePlacesPort.getPlaceDetailsWithoutPhotos("ChIJ-disc-noref"))
+                .thenReturn(
+                        PlaceDetails.builder()
+                                .googlePlaceId("ChIJ-disc-noref")
+                                .principalPhotoReference("")
+                                .build());
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.491")
+                                .param("longitude", "-50.991")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        assertNotNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT photo_checked_at FROM registration.place WHERE google_place_id = ?",
+                        java.sql.Timestamp.class,
+                        "ChIJ-disc-noref"));
+        org.mockito.Mockito.clearInvocations(googlePlacesPort);
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.491")
+                                .param("longitude", "-50.991")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        verify(googlePlacesPort, never()).getPlaceDetailsWithoutPhotos("ChIJ-disc-noref");
+    }
+
+    @Test
+    @DisplayName("Discover Photo without bytes stamps and skips retry")
+    void discoverPhotoWithoutBytesStampsCheckedAtAndSkipRetry() throws Exception {
+        insertGooglePlace("Disc Empty Photo", "ChIJ-disc-empty", -29.501, -51.001, "empty-ref");
+        when(googlePlacesPort.fetchListPhoto("empty-ref"))
+                .thenReturn(
+                        PlacePhoto.builder().photoReference("empty-ref").imageBase64("").build());
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.501")
+                                .param("longitude", "-51.001")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        assertNotNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT photo_checked_at FROM registration.place WHERE google_place_id = ?",
+                        java.sql.Timestamp.class,
+                        "ChIJ-disc-empty"));
+        org.mockito.Mockito.clearInvocations(googlePlacesPort);
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.501")
+                                .param("longitude", "-51.001")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        verify(googlePlacesPort, never()).fetchListPhoto("empty-ref");
+    }
+
+    @Test
+    @DisplayName("Discover timeout does not stamp photo_checked_at")
+    void discoverTimeoutDoesNotStampPhotoCheckedAt() throws Exception {
+        insertGooglePlace("Disc Timeout", "ChIJ-disc-timeout", -29.511, -51.011, "timeout-ref");
+        when(googlePlacesPort.fetchListPhoto("timeout-ref"))
+                .thenAnswer(
+                        invocation -> {
+                            Thread.sleep(1500);
+                            return PlacePhoto.builder()
+                                    .photoReference("timeout-ref")
+                                    .imageBase64("AQID")
+                                    .build();
+                        });
+        mockMvc.perform(
+                        get("/v1/places/discover")
+                                .param("latitude", "-29.511")
+                                .param("longitude", "-51.011")
+                                .param("radius", "800"))
+                .andExpect(status().isOk());
+        assertNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT photo_checked_at FROM registration.place WHERE google_place_id = ?",
+                        java.sql.Timestamp.class,
+                        "ChIJ-disc-timeout"));
     }
 
     @Test

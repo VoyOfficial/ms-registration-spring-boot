@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.voy.domain.entity.PlaceDetails;
 import br.voy.domain.entity.PlacePhoto;
+import br.voy.domain.exception.googlePlaces.ListPhotoFetchException;
 import br.voy.domain.exception.googlePlaces.PlaceDetailsNotFoundApiClientException;
 import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.ports.TripadvisorPort;
@@ -123,6 +124,13 @@ class MissingListPhotosHttpPostgresTest {
         assertEquals(5, firstIds.size());
         String token = firstBody.path("nextPageToken").asText();
         assertFalse(token.isBlank());
+        Set<String> remaining = seedGoogleIds();
+        remaining.removeAll(firstIds);
+        remaining.remove(TEST_GOOGLE_ID);
+        for (String googleId : remaining) {
+            verify(googlePlacesPort, never()).fetchListPhoto("ref-" + googleId);
+        }
+        org.mockito.Mockito.clearInvocations(googlePlacesPort);
         MvcResult second =
                 mockMvc.perform(
                                 get("/v1/places/recommendations")
@@ -142,6 +150,9 @@ class MissingListPhotosHttpPostgresTest {
         }
         for (String googleId : firstIds) {
             assertFalse(secondIds.contains(googleId));
+            if (!TEST_GOOGLE_ID.equals(googleId)) {
+                verify(googlePlacesPort, never()).fetchListPhoto("ref-" + googleId);
+            }
         }
     }
 
@@ -203,7 +214,7 @@ class MissingListPhotosHttpPostgresTest {
     @Test
     @DisplayName("Photo fill failure keeps recommendations at 200")
     void photoFillFailureKeepsRecommendationsOk() throws Exception {
-        when(googlePlacesPort.fetchListPhoto(any())).thenThrow(new RuntimeException("photo down"));
+        when(googlePlacesPort.fetchListPhoto(any())).thenThrow(new ListPhotoFetchException());
         mockMvc.perform(
                         get("/v1/places/recommendations")
                                 .param("latitude", "-29.3746")
@@ -289,6 +300,124 @@ class MissingListPhotosHttpPostgresTest {
     }
 
     @Test
+    @DisplayName("Transient photo failure does not stamp and a later GET retries Google")
+    void transientPhotoFailureDoesNotStampAndRetries() throws Exception {
+        when(googlePlacesPort.fetchListPhoto(any())).thenThrow(new ListPhotoFetchException());
+        mockMvc.perform(
+                        get("/v1/places/recommendations")
+                                .param("latitude", "-29.3746")
+                                .param("longitude", "-50.8764")
+                                .param("pageSize", "20"))
+                .andExpect(status().isOk());
+        assertNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT photo_checked_at FROM registration.place WHERE google_place_id = ?",
+                        java.sql.Timestamp.class,
+                        "ChIJsdUuyRc1GZURg7Hy1kfaAeU"));
+        org.mockito.Mockito.clearInvocations(googlePlacesPort);
+        org.mockito.Mockito.doAnswer(
+                        invocation ->
+                                PlacePhoto.builder()
+                                        .photoReference(invocation.getArgument(0))
+                                        .imageBase64("AQID")
+                                        .build())
+                .when(googlePlacesPort)
+                .fetchListPhoto(any());
+        mockMvc.perform(
+                        get("/v1/places/recommendations")
+                                .param("latitude", "-29.3746")
+                                .param("longitude", "-50.8764")
+                                .param("pageSize", "20"))
+                .andExpect(status().isOk());
+        verify(googlePlacesPort).fetchListPhoto("ref-ChIJsdUuyRc1GZURg7Hy1kfaAeU");
+    }
+
+    @Test
+    @DisplayName("Details without a photo reference stamps photo_checked_at and skips retry")
+    void detailsWithoutPhotoReferenceStampCheckedAtAndSkipRetry() throws Exception {
+        when(googlePlacesPort.getPlaceDetailsWithoutPhotos(any()))
+                .thenAnswer(
+                        invocation ->
+                                PlaceDetails.builder()
+                                        .googlePlaceId(invocation.getArgument(0))
+                                        .principalPhotoReference("")
+                                        .build());
+        mockMvc.perform(
+                        get("/v1/places/recommendations")
+                                .param("latitude", "-29.3746")
+                                .param("longitude", "-50.8764")
+                                .param("pageSize", "20"))
+                .andExpect(status().isOk());
+        assertNotNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT photo_checked_at FROM registration.place WHERE google_place_id = ?",
+                        java.sql.Timestamp.class,
+                        "ChIJsdUuyRc1GZURg7Hy1kfaAeU"));
+        org.mockito.Mockito.clearInvocations(googlePlacesPort);
+        mockMvc.perform(
+                        get("/v1/places/recommendations")
+                                .param("latitude", "-29.3746")
+                                .param("longitude", "-50.8764")
+                                .param("pageSize", "20"))
+                .andExpect(status().isOk());
+        verify(googlePlacesPort, never())
+                .getPlaceDetailsWithoutPhotos("ChIJsdUuyRc1GZURg7Hy1kfaAeU");
+    }
+
+    @Test
+    @DisplayName("Photo success without bytes stamps photo_checked_at and skips retry")
+    void photoWithoutBytesStampsCheckedAtAndSkipRetry() throws Exception {
+        when(googlePlacesPort.fetchListPhoto(any()))
+                .thenAnswer(
+                        invocation ->
+                                PlacePhoto.builder()
+                                        .photoReference(invocation.getArgument(0))
+                                        .imageBase64("")
+                                        .build());
+        mockMvc.perform(
+                        get("/v1/places/recommendations")
+                                .param("latitude", "-29.3746")
+                                .param("longitude", "-50.8764")
+                                .param("pageSize", "20"))
+                .andExpect(status().isOk());
+        assertNotNull(
+                jdbcTemplate.queryForObject(
+                        "SELECT photo_checked_at FROM registration.place WHERE google_place_id = ?",
+                        java.sql.Timestamp.class,
+                        "ChIJsdUuyRc1GZURg7Hy1kfaAeU"));
+        org.mockito.Mockito.clearInvocations(googlePlacesPort);
+        mockMvc.perform(
+                        get("/v1/places/recommendations")
+                                .param("latitude", "-29.3746")
+                                .param("longitude", "-50.8764")
+                                .param("pageSize", "20"))
+                .andExpect(status().isOk());
+        verify(googlePlacesPort, never()).fetchListPhoto("ref-ChIJsdUuyRc1GZURg7Hy1kfaAeU");
+    }
+
+    @Test
+    @DisplayName("Exhausted quota keeps recommendations at 200 and skips Google fill")
+    void exhaustedQuotaKeepsRecommendationsOkAndSkipsFill() throws Exception {
+        Long destinationId =
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM registration.destination WHERE slug = 'gramado-canela'",
+                        Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO registration.google_call_usage (destination_id, usage_date, calls) VALUES (?, CURRENT_DATE, ?)",
+                destinationId,
+                450);
+        mockMvc.perform(
+                        get("/v1/places/recommendations")
+                                .param("latitude", "-29.3746")
+                                .param("longitude", "-50.8764")
+                                .param("pageSize", "20"))
+                .andExpect(status().isOk());
+        verify(googlePlacesPort, never())
+                .getPlaceDetailsWithoutPhotos("ChIJsdUuyRc1GZURg7Hy1kfaAeU");
+        verify(googlePlacesPort, never()).fetchListPhoto(any());
+    }
+
+    @Test
     @DisplayName("Each new Details and Photo call consumes destination quota")
     void eachGooglePhotoCallConsumesDestinationQuota() throws Exception {
         mockMvc.perform(
@@ -303,6 +432,13 @@ class MissingListPhotosHttpPostgresTest {
                         Integer.class);
         assertNotNull(calls);
         assertTrue(calls >= 20);
+    }
+
+    private Set<String> seedGoogleIds() {
+        return new HashSet<>(
+                jdbcTemplate.queryForList(
+                        "SELECT google_place_id FROM registration.place WHERE google_place_id IS NOT NULL AND status = TRUE",
+                        String.class));
     }
 
     private static Set<String> googleIds(JsonNode places) {
