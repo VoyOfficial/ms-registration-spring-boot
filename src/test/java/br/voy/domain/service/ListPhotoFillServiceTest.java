@@ -88,16 +88,8 @@ class ListPhotoFillServiceTest {
     void detailsNotFoundDoesNotEscape() {
         Place place =
                 Place.builder().id(3L).googlePlaceId("ChIJ-missing").principalPhoto("").build();
+        stubQuota();
         when(placeRepository.findAllPlacePhotoById(3L)).thenReturn(Optional.empty());
-        when(destinationRepository.findAll()).thenReturn(List.of());
-        when(destinationResolver.resolve(any(Double.class), any(Double.class), any()))
-                .thenReturn(
-                        Destination.builder()
-                                .id(9L)
-                                .dailyGoogleCalls(150)
-                                .peakMultiplier(java.math.BigDecimal.valueOf(2.5))
-                                .build());
-        when(destinationQuotaPort.tryConsume(anyLong(), any(), anyInt())).thenReturn(true);
         when(googlePlacesPort.getPlaceDetailsWithoutPhotos("ChIJ-missing"))
                 .thenThrow(new PlaceDetailsNotFoundApiClientException());
         when(placeRepository.savePlace(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -113,7 +105,15 @@ class ListPhotoFillServiceTest {
                         .googlePlaceId("ChIJ-fail")
                         .principalPhoto("fail-ref")
                         .build();
+        stubQuota();
         when(placeRepository.findAllPlacePhotoById(4L)).thenReturn(Optional.empty());
+        when(googlePlacesPort.fetchListPhoto("fail-ref")).thenThrow(new ListPhotoFetchException());
+        List<Place> filled = service.fill(List.of(place), -29.37, -50.87, 1000);
+        assertNull(filled.get(0).getPhotoCheckedAt());
+        verify(placeRepository, never()).savePlace(any());
+    }
+
+    private void stubQuota() {
         when(destinationRepository.findAll()).thenReturn(List.of());
         when(destinationResolver.resolve(any(Double.class), any(Double.class), any()))
                 .thenReturn(
@@ -123,9 +123,5 @@ class ListPhotoFillServiceTest {
                                 .peakMultiplier(java.math.BigDecimal.valueOf(2.5))
                                 .build());
         when(destinationQuotaPort.tryConsume(anyLong(), any(), anyInt())).thenReturn(true);
-        when(googlePlacesPort.fetchListPhoto("fail-ref")).thenThrow(new ListPhotoFetchException());
-        List<Place> filled = service.fill(List.of(place), -29.37, -50.87, 1000);
-        assertNull(filled.get(0).getPhotoCheckedAt());
-        verify(placeRepository, never()).savePlace(any());
     }
 }
