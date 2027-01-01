@@ -5,7 +5,7 @@
 > Branch: `fix/97-suspicious-records`. Slug: `specs/97-suspicious-records/plan.md`.
 > Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`.
 > Marlon pediu execução autônoma: cada ponto em aberto lista 2–3 opções, a recomendação é adotada e fica em **Decisões acordadas**.
-> Lean-checks independente em 31/12/2026 fechou gaps de ranking, colapso, persistência, arquitetura e provas Maven. Sem código de produção. Sem `/speckit.tasks`. Sem `/speckit.implement`. Sem pull request.
+> Lean-checks independente em 31/12/2026 fechou gaps de ranking, colapso, persistência, arquitetura e provas Maven. Lean-checks independente em 01/01/2027 alinhou Flow, Criteria 4, Landing e provas com a paginação da rodada 4: se o perdedor já saiu numa página só de banco, a página seguinte devolve o vencedor Google ainda não mostrado e não repete o perdedor. Sem pull request.
 
 ## Problem
 
@@ -27,14 +27,14 @@ Verdade desejada: a busca aplica **regras genéricas**, iguais para qualquer des
 2. `PlaceController` valida `place`, `latitude` e `longitude` como hoje (ausência → **400**) e chama `SearchPlacesUseCase`.
 3. `SearchPlacesService` lê o banco por trecho de nome, aplica tipos e o raio duro de 5 km, depois:
    - descarta o que `HardExclusionPolicy` já exclui nas outras listas (`PENDING_REVIEW`, `merged_into_id` preenchido, fechado permanente, coordenada inválida). A exclusão corre **antes** de `normalizePlace`, porque esse recorte descarta `visibility`, `mergedIntoId` e `permanentlyClosed`;
-   - colapsa o conjunto elegível **inteiro** com `SearchDuplicateCollapser` (decisão B), **antes** do `offset`/`pageSize`;
+   - colapsa o conjunto elegível do banco com `SearchDuplicateCollapser` (decisão B);
    - ordena com a confiança da decisão A: em `Mais avaliados`, lugar com nota ranqueável vem **antes** de lugar sem nota ranqueável; entre ranqueáveis, nota desc e distância; entre não ranqueáveis, só distância.
-4. Página incompleta dispara `GooglePlacesPort.textSearch` como hoje. Cada hit Google passa pelo mesmo filtro de exclusão e pelo mesmo colapso contra os sobreviventes já elegíveis (banco e página). Persistência, **depois** do colapso:
-   - hit cujo `googlePlaceId` já existe: `saveIfAbsent` segue o no-op atual;
+4. Se os sobreviventes do banco ainda não mostrados enchem a página, a busca emite essa página só de banco e **não** chama o Google. Página incompleta dispara `GooglePlacesPort.textSearch` como hoje. Cada hit Google passa pelo mesmo filtro de exclusão; o conjunto combinado (banco + Google) é colapsado **uma vez** antes de preencher vagas. Persistência, **depois** do colapso:
+   - hit cujo `googlePlaceId` já existe (`findExistingGooglePlaceIds` ou linha já casada pelo nome): `saveIfAbsent` segue o no-op atual;
    - hit que casa com grupo publicado e **não** é o sobrevivente: **não** chama `saveIfAbsent`;
    - hit que casa e **é** o sobrevivente (volume maior que a linha publicada), ou hit sem casamento: chama `saveIfAbsent` como hoje.
-   Todo `googlePlaceId` do grupo colapsado entra em `shownPlaceIds`, para o não sobrevivente não voltar pelo Google nem pela página seguinte.
-5. A página é reordenada com o mesmo comparador e o `nextPageToken` HMAC segue o formato atual. Este plano **não** corrige a ordem global entre páginas (#94) nem o token inválido aceito como primeira página (#86).
+   Ao emitir um sobrevivente, todo `googlePlaceId` do grupo colapsado entra em `shownPlaceIds`. A página seguinte só pula um candidato quando o **próprio** `googlePlaceId` desse candidato já está em `shownPlaceIds`. Se o perdedor já saiu numa página só de banco, a página seguinte ainda devolve o vencedor Google que não foi mostrado e não repete o perdedor.
+5. A página é reordenada com o mesmo comparador e o `nextPageToken` HMAC segue o formato atual (`shownPlaceIds` + token Google). Este plano **não** corrige a ordem global entre páginas (#94) nem o token inválido aceito como primeira página (#86).
 6. Respostas: itens → **200** `NearbyPlacesResponse`; zero itens na 1ª página → **204**; página seguinte vazia → **200** `{ places: [], nextPageToken: null }`; parâmetro inválido → **400**. Sem status novo. Sem chave i18n nova.
 
 ## Impact
@@ -86,6 +86,7 @@ Verdade desejada: a busca aplica **regras genéricas**, iguais para qualquer des
 | `EntityResolutionService` | **Reuso de limiar espacial** (≤ 30–50 m já pontua distância alta). Sem disparar o job nem gravar fusão nesta issue |
 | `PlacePersistService.saveIfAbsent` | **Reuso** — insert quando o hit não perde para sobrevivente publicado; a busca consulta o colapso **antes** de gravar |
 | `PlaceRepository.findPlacesByNameContaining` | **Reuso** da query; o filtro de visibilidade fica no serviço via `HardExclusionPolicy`, sem mudar a assinatura |
+| `PlaceRepository.findExistingGooglePlaceIds` | **Criar** lookup só de ids já gravados, para `saveIfAbsent` no-op sem carregar foto |
 | `PlaceResponse` / `NearbyPlacesResponse` | **Reuso** — `rating` e `userRatingsTotal` intactos |
 | `SearchDuplicateCollapser` | **Criar** em `domain.service` — agrupa por `matchKey`; entra no grupo só quem está a ≤ raio **do sobrevivente**; escolhe o sobrevivente |
 | `SearchRatingConfidence` (ou métodos no collapser/serviço) | **Criar** regra única: nota ranqueável sse `userRatingsTotal >= min` |
@@ -124,13 +125,14 @@ Sem segredo. Sem flag por destino.
 
 ## Landing
 
-Só o que a implementação cria ou edita. Sem código de produção neste passo.
+Só o que a implementação cria ou edita.
 
 **domain**
 
-- `service/SearchPlacesService.java` — exclusão dura antes de `normalizePlace`, colapso do conjunto elegível antes de ordenar/paginar, comparador de `Mais avaliados` com ranqueável antes de não ranqueável, persistência Google só quando o hit não perde para sobrevivente publicado, `@Value` para mínimo e raio, `shownPlaceIds` com todos os `googlePlaceId` do grupo
+- `service/SearchPlacesService.java` — exclusão dura antes de `normalizePlace`, colapso do banco e, na página curta, colapso combinado banco+Google antes de preencher vagas, comparador de `Mais avaliados` com ranqueável antes de não ranqueável, persistência Google só quando o hit não perde para sobrevivente publicado, `@Value` para mínimo e raio, `shownPlaceIds` com todos os `googlePlaceId` do grupo emitido, página seguinte que bloqueia só o id já mostrado e ainda devolve o vencedor não mostrado
 - `service/SearchDuplicateCollapser.java` — **criar**; entra qualquer origem publicada; ordena candidatos por volume desc, nota desc, `id` asc (`id` nulo por último); o primeiro ainda livre vira sobrevivente e absorve só quem tem o mesmo `matchKey` e distância ≤ raio **desse** sobrevivente (sem encadear A–B–C além do raio)
 - `service/SearchRatingConfidence.java` — **criar**; `eligible(place, minRatings)` verdadeiro só com `userRatingsTotal != null && userRatingsTotal >= minRatings` e `rating != null`
+- `PlaceRepository.java` — `findExistingGooglePlaceIds`
 - `service/HardExclusionPolicy.java` — **reuso**, sem mudar as regras da #67
 
 **application**
@@ -141,6 +143,8 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 **infrastructure**
 
 - `resources/application.yaml` — defaults `voy.places.search.min-ratings-for-rank` e `duplicate-radius-meters`
+- `PlaceJpaRepository.java` — query só de `googlePlaceId` para `findExistingGooglePlaceIds`
+- `RelationalPlaceRepository.java` — existência sem foto para `findExistingGooglePlaceIds`
 - Sem `SearchPlacesProperties` / `SearchRatingProperties`
 - Flyway: nenhum arquivo
 
@@ -152,9 +156,11 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 - `SearchRatingConfidenceTest` — 9 avaliações inelegível; 10 elegível; nulo inelegível; nota nula inelegível
 - `SearchDuplicateCollapserTest` — "Café da banca" e "Café da Banca" a 5 m viram um; 51 m permanecem dois; nomes diferentes a 5 m permanecem dois; sobrevivente é o de 1.316 avaliações; empate de volume fica o menor `id`; origem GOOGLE entra no grupo; A–B 40 m e B–C 40 m com A–C 80 m **não** funde A com C
-- `SearchPlacesServiceTest` — `Mais avaliados` com 5,0/2 atrás de 4,5/1316 mesmo quando o 5,0/2 está mais perto; dois não ranqueáveis ordenam por distância; `Mais comentados` e `Mais próximo` inalterados na ordem relativa dos sobreviventes; `PENDING_REVIEW` / `merged_into_id` / fechado somem; hit Google que perde para sobrevivente publicado não chama `saveIfAbsent`; hit Google que vence o grupo chama `saveIfAbsent`
+- `SearchPlacesServiceTest` — `Mais avaliados` com 5,0/2 atrás de 4,5/1316 mesmo quando o 5,0/2 está mais perto; dois não ranqueáveis ordenam por distância; `Mais comentados` e `Mais próximo` inalterados na ordem relativa dos sobreviventes; `PENDING_REVIEW` / `merged_into_id` / fechado somem; hit Google que perde para sobrevivente publicado não chama `saveIfAbsent`; hit Google que vence o grupo chama `saveIfAbsent`; página 2 depois de página só de banco; leftover do banco que perde o par; fantasma já emitido na página só de banco e vencedor Google na página seguinte; leftovers da página Google
 - `SearchPlacesServiceTest.mustOrderByMostRated` — o fixture atual (`High` 4,9 com 10 avaliações) continua High > Mid > Low com mínimo 10
-- `SearchSuspiciousRecordsHttpPostgresTest` — Surefire + `NearbyV2PostgresSupport` / `IT_DATASOURCE_*` (sufixo `*Test`, **não** Failsafe `*IT`): HTTP + Postgres migrado até V46; par do QA some para um item (o de 1.316); `Mais avaliados` não põe 5,0/2 na frente de 4,5/1316; mínimo e raio lidos de `voy.places.search.*`; linha duplicada **permanece** no banco; hit Google perdedor não insere segunda linha; hit Google vencedor insere; raio 5 km; página 20; JSON conserva `rating` e `userRatingsTotal` gravados
+- `SearchSuspiciousRecordsHttpPostgresTest` — Surefire + `NearbyV2PostgresSupport` / `IT_DATASOURCE_*` (sufixo `*Test`, **não** Failsafe `*IT`): HTTP + Postgres migrado até V46; par do QA some para um item (o de 1.316); `Mais avaliados` não põe 5,0/2 na frente de 4,5/1316; linha duplicada **permanece** no banco; hit Google perdedor não insere segunda linha; hit Google vencedor insere; raio 5 km; página 20; JSON conserva `rating` e `userRatingsTotal` gravados; as mesmas provas de página 2 da unidade, inclusive o fantasma no top 20 do banco
+- `SearchSuspiciousRecordsPropertiesHttpPostgresTest.java` — mínimo e raio lidos de `voy.places.search.*` contra Postgres migrado
+- `MapPlaceRepository.java` — implementa `findExistingGooglePlaceIds`
 - `SearchPlacesRadiusIntegrationTest` — raio 5 km no teste H2 já existente (não fecha sozinho o critério 10)
 - `PlaceSearchControllerTest` — 200/204/400
 - `OpenApiDocsSmokeTest` — path `/v1/places/search` segue documentado; schema de `ordination` cita o mínimo de avaliações
@@ -179,7 +185,7 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 1. Com `ordination = Mais avaliados`, um lugar com `userRatingsTotal` abaixo de `voy.places.search.min-ratings-for-rank` (default 10) não fica à frente de um lugar com volume no mínimo, mesmo que a nota crua seja maior **ou** que o lugar de pouco volume esteja mais perto. Caso do QA: 4,5/1316 vem antes de 5,0/2.
 2. Com o mínimo default, `userRatingsTotal = 10` ainda ranqueia pela nota; `9` não ranqueia pela nota. Nota nula ou volume nulo não ranqueia pela nota. Entre não ranqueáveis, e no empate de nota ranqueável, o desempate é distância.
 3. `Mais comentados` continua ordenando por `userRatingsTotal` desc e distância. `Mais próximo` (default) continua ordenando por distância. O mínimo de avaliações não esconde o lugar nessas duas ordens.
-4. Dois publicados com o mesmo `PlaceNameNormalizer.matchKey` e distância ≤ `duplicate-radius-meters` (default 50) **do sobrevivente** aparecem uma vez na busca. O sobrevivente é o de maior `userRatingsTotal`; empate de volume, maior nota; empate de nota, menor `id` (`id` nulo perde para `id` preenchido). Vale para origem Google. Encadeamento A–B e B–C dentro do raio não junta A com C se A–C passa do raio. Todo `googlePlaceId` do grupo entra em `shownPlaceIds`.
+4. Dois publicados com o mesmo `PlaceNameNormalizer.matchKey` e distância ≤ `duplicate-radius-meters` (default 50) **do sobrevivente** aparecem uma vez na busca. O sobrevivente é o de maior `userRatingsTotal`; empate de volume, maior nota; empate de nota, menor `id` (`id` nulo perde para `id` preenchido). Vale para origem Google. Encadeamento A–B e B–C dentro do raio não junta A com C se A–C passa do raio. Todo `googlePlaceId` do grupo entra em `shownPlaceIds` quando o sobrevivente é emitido. A página seguinte só bloqueia o candidato cujo próprio `googlePlaceId` já foi mostrado. Se o perdedor já saiu numa página só de banco, a página seguinte devolve o vencedor Google ainda não mostrado e não repete o perdedor.
 5. O par do QA ("Café da banca" 5,0/2 e "Café da Banca" 4,5/1316, ~5 m) devolve só o de 1.316 avaliações. A regra não cita esses nomes no código de produção.
 6. Distância > 50 m do sobrevivente ou `matchKey` diferente: os dois continuam na lista. A #95 (nomes PT/EN distintos) fica fora.
 7. Hit Google da busca que casa pelo critério 4 e **perde** para o sobrevivente publicado não cria linha nova via `saveIfAbsent`. Hit que **vence** o grupo, ou hit sem casamento, continua gravando como hoje.
@@ -269,7 +275,6 @@ Opções:
 
 ## Fora de escopo
 
-- Implementar neste passo; `/speckit.tasks`; `/speckit.implement`.
 - Confirmar em produção se "Café da banca" é fantasma; qualquer ação pontual nesse registro.
 - Ranking local-first (#80, #82), base própria (#81), duplicata PT/EN no discover (#95), seed de teste (#96), fotos ausentes (#98).
 - Paginação global da busca (#94), token inválido (#86), busca que rechama Google (#92), `varchar(50)` (#91).
@@ -278,4 +283,4 @@ Opções:
 
 ## Próximo passo
 
-Implementação numa sessão seguinte, a partir de `plan.md` e `checks.md`. Sem pull request neste passo.
+`/speckit.verify` numa sessão que não implementou este código. Sem pull request neste passo.
