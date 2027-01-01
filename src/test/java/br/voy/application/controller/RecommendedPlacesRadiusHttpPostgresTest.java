@@ -1,5 +1,9 @@
 package br.voy.application.controller;
 
+import static br.voy.testsupport.RecommendedPlaceFixtures.GRAMADO_LATITUDE;
+import static br.voy.testsupport.RecommendedPlaceFixtures.GRAMADO_LONGITUDE;
+import static br.voy.testsupport.RecommendedPlaceFixtures.PORTO_ALEGRE_LATITUDE;
+import static br.voy.testsupport.RecommendedPlaceFixtures.PORTO_ALEGRE_LONGITUDE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -31,10 +35,6 @@ import org.springframework.test.web.servlet.MvcResult;
 class RecommendedPlacesRadiusHttpPostgresTest {
 
     private static final String RECOMMENDATIONS = "/v1/places/recommendations";
-    private static final double PORTO_ALEGRE_LATITUDE = -30.0410;
-    private static final double PORTO_ALEGRE_LONGITUDE = -51.2229;
-    private static final double GRAMADO_LATITUDE = -29.37855;
-    private static final double GRAMADO_LONGITUDE = -50.8744;
     private static final Set<String> V21_NAMES =
             Set.of(
                     "Fonte do Amor Eterno",
@@ -64,7 +64,6 @@ class RecommendedPlacesRadiusHttpPostgresTest {
     @Test
     @DisplayName("Must return 404 for Porto Alegre range 50 without Gramado seeds")
     void portoAlegreRange50DoesNotReturnGramadoSeeds() throws Exception {
-        // cenary
         // action
         MvcResult result =
                 mockMvc.perform(
@@ -84,7 +83,6 @@ class RecommendedPlacesRadiusHttpPostgresTest {
     @Test
     @DisplayName("Must return 404 for Porto Alegre default range without Gramado seeds")
     void portoAlegreDefaultRangeDoesNotReturnGramadoSeeds() throws Exception {
-        // cenary
         // action
         MvcResult result =
                 mockMvc.perform(
@@ -105,7 +103,6 @@ class RecommendedPlacesRadiusHttpPostgresTest {
     @Test
     @DisplayName("Must keep Gramado default range on local V21 sponsored places")
     void gramadoDefaultRangeStillReturnsLocalSponsoredPlaces() throws Exception {
-        // cenary
         // action
         NearbyPlacesResponse response = gramadoRecommendations(null, "5", null);
 
@@ -128,7 +125,6 @@ class RecommendedPlacesRadiusHttpPostgresTest {
     @Test
     @DisplayName("Must keep every Gramado range 10 distance within 10 km")
     void gramadoRange10KeepsEveryDistanceWithinTenKm() throws Exception {
-        // cenary
         // action
         NearbyPlacesResponse response = gramadoRecommendations("10", "20", null);
 
@@ -143,7 +139,6 @@ class RecommendedPlacesRadiusHttpPostgresTest {
     @Test
     @DisplayName("Must return 200 with an empty page past the last Gramado page")
     void gramadoPagePastEndReturns200Empty() throws Exception {
-        // cenary
         // action
         NearbyPlacesResponse response =
                 gramadoRecommendations(null, "5", PaginationTokenEncoder.encode(10_000));
@@ -157,7 +152,6 @@ class RecommendedPlacesRadiusHttpPostgresTest {
     @DisplayName("Must keep the current HTTP contract for sibling recommendation bugs")
     void siblingContractsUnchangedLatitude123InvalidTokenPageSizeZeroAndNegativeRange()
             throws Exception {
-        // cenary
         // action
         mockMvc.perform(
                         get(RECOMMENDATIONS)

@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import br.voy.domain.entity.BusinessHours;
+import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.domain.entity.PlacePhoto;
 import br.voy.domain.exception.PlacePageSizeExceededException;
@@ -25,6 +26,7 @@ import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.UserSavedPlaceRepository;
 import br.voy.domain.utils.BoundingBox;
 import br.voy.domain.utils.PaginationTokenEncoder;
+import br.voy.testsupport.RecommendedPlacesServiceFixture;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +40,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 public class GetRecommendedPlacesServiceTest {
@@ -54,45 +55,29 @@ public class GetRecommendedPlacesServiceTest {
     @BeforeEach
     public void setup() {
         MockitoAnnotations.openMocks(this);
-        ReflectionTestUtils.setField(placeService, "INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM", 10.0);
-        ReflectionTestUtils.setField(placeService, "MAX_PLACE_SIZE_LIST", 5);
-        ReflectionTestUtils.setField(placeService, "LIMIT_MAX_BOUNDING_BOX", 50);
-        ReflectionTestUtils.setField(placeService, "EARTH_RADIUS_KM", 6371.0);
-        ReflectionTestUtils.setField(placeService, "MAX_PAGE_SIZE", 50);
+        RecommendedPlacesServiceFixture.applyDefaultConfig(placeService);
     }
 
     @Test
     @DisplayName(
             "O método GetRecommendedPlaces deve retornar cinco lugares recomendados próximos da localização do usuário")
     void testGetRecommendedPlacesShouldReturnFiveNearbyRecommendedPlacesToUsersLocation() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
 
-        var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
+        var response = recommendDefault();
 
-        assertNotNull(response, "esperado que a response não seja null");
-        assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
-        assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
+        assertAtMostFiveNearby(response);
     }
 
     @Test
     @DisplayName("O método GetRecommendedPlaces deve remover lugares para além do raio de busca")
     void testFilterByHaversineShouldRemovePlacesLocatedFarFromRadius() {
 
-        List<Place> placeList = new ArrayList<>();
-        placeList.add(generateFarPlace());
-        for (int i = 0; i < 5; i++) {
-            placeList.add(generatePlaceList().get(i));
-        }
+        stubCandidates(fiveNearbyPlus(generateFarPlace()));
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
+        var response = recommendDefault();
 
-        var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
-
-        assertNotNull(response, "esperado que a response não seja null");
-        assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
-        assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
+        assertAtMostFiveNearby(response);
         assertNotEquals(
                 "Far Place", response.get(0).getName(), "esperado que esse lugar seja removido");
     }
@@ -102,20 +87,11 @@ public class GetRecommendedPlacesServiceTest {
             "O método GetRecommendedPlaces deve lançar uma exceção quando o repositório retornar uma lista vazio")
     void testGetRecommendedPlacesShouldRemovePlacesWithoutEndRecommendationDate() {
 
-        List<Place> placeList = new ArrayList<>();
-        placeList.add(generateNonEndRecommendationPlace());
-        for (int i = 0; i < 5; i++) {
-            placeList.add(generatePlaceList().get(i));
-        }
+        stubCandidates(fiveNearbyPlus(generateNonEndRecommendationPlace()));
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
+        var response = recommendDefault();
 
-        var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
-
-        assertNotNull(response, "esperado que a response não seja null");
-        assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
-        assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
+        assertAtMostFiveNearby(response);
         assertNotEquals(
                 "generateNonEndRecommendationPlace",
                 response.get(0).getName(),
@@ -127,20 +103,11 @@ public class GetRecommendedPlacesServiceTest {
             "O método GetRecommendedPlaces deve remover o place quando o end date for antes de hoje")
     void testGetRecommendedPlacesShouldRemovePlacesEndRecommendationDateBeforeToday() {
 
-        List<Place> placeList = new ArrayList<>();
-        placeList.add(generateEndRecommendationBeforeTodayPlace());
-        for (int i = 0; i < 5; i++) {
-            placeList.add(generatePlaceList().get(i));
-        }
+        stubCandidates(fiveNearbyPlus(generateEndRecommendationBeforeTodayPlace()));
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
+        var response = recommendDefault();
 
-        var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
-
-        assertNotNull(response, "esperado que a response não seja null");
-        assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
-        assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
+        assertAtMostFiveNearby(response);
         assertNotEquals(
                 "generateEndRecommendationBeforeTodayPlace",
                 response.get(0).getName(),
@@ -151,28 +118,22 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces deve retornar cinco lugares recomendados próximos da localização do usuário com um raio de busca providenciado")
     void testGetRecommendedPlacesShouldUseProvidedRadiusWhenProvidedRadiusIsPositive() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, 30.0);
 
-        assertNotNull(response, "esperado que a response não seja null");
-        assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
-        assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
+        assertAtMostFiveNearby(response);
     }
 
     @Test
     @DisplayName(
             "O método GetRecommendedPlaces deve utilizar o raio de busca padrão quando o providenciado for negativo")
     void testGetRecommendedPlacesShouldUseDefaultRadiusWhenProvidedRadiusIsZeroOrNegative() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, -30.0);
 
-        assertNotNull(response, "esperado que a response não seja null");
-        assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
-        assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
+        assertAtMostFiveNearby(response);
     }
 
     @Test
@@ -225,15 +186,11 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve retornar a primeira página de resultados")
     void testGetRecommendedPlacesWithPaginationShouldReturnFirstPage() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, null);
 
-        assertNotNull(response, "esperado que a response não seja null");
-        assertNotNull(response.getPlaces(), "esperado que a lista de lugares não seja null");
-        assertFalse(response.getPlaces().isEmpty(), "esperado que a response não seja vazio");
-        assertEquals(3, response.getPlaces().size(), "esperado que a response tenha 3 lugares");
+        assertFirstPageOfThree(response);
         assertNotNull(
                 response.getNextTokenPage(), "esperado que tenha um token para a próxima página");
 
@@ -246,24 +203,19 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve decodificar o token corretamente")
     void testGetRecommendedPlacesWithPaginationShouldDecodeTokenCorrectly() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
 
         String token = PaginationTokenEncoder.encode(3);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, token);
 
-        assertNotNull(response, "esperado que a response não seja null");
-        assertNotNull(response.getPlaces(), "esperado que a lista de lugares não seja null");
-        assertFalse(response.getPlaces().isEmpty(), "esperado que a response não seja vazio");
-        assertEquals(3, response.getPlaces().size(), "esperado que a response tenha 3 lugares");
+        assertFirstPageOfThree(response);
     }
 
     @Test
     @DisplayName("O método GetRecommendedPlaces com paginação deve retornar token codificado")
     void testGetRecommendedPlacesWithPaginationShouldReturnEncodedToken() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, null);
 
@@ -288,8 +240,7 @@ public class GetRecommendedPlacesServiceTest {
             fivePlaces.add(generatePlaceList().get(i));
         }
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(fivePlaces));
+        stubCandidates(fivePlaces);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
@@ -304,8 +255,7 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve usar pageSize padrão quando não providenciado")
     void testGetRecommendedPlacesWithPaginationShouldUseDefaultPageSize() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, null, null);
 
@@ -318,8 +268,7 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("O método GetRecommendedPlaces com paginação deve lidar com token inválido")
     void testGetRecommendedPlacesWithPaginationShouldHandleInvalidToken() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
 
         var response =
                 placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, "invalid-token");
@@ -333,8 +282,7 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("O método GetRecommendedPlaces com paginação deve navegar por múltiplas páginas")
     void testGetRecommendedPlacesWithPaginationShouldNavigateThroughMultiplePages() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
 
         var page1 = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, null);
         assertNotNull(page1, "esperado que a primeira página não seja null");
@@ -372,8 +320,7 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve retornar lista vazia quando o offset for maior que o total")
     void testGetRecommendedPlacesWithPaginationReturnsEmptyWhenOffsetExceedsTotal() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
 
         String nextPageToken = PaginationTokenEncoder.encode(10_000);
         var response =
@@ -402,14 +349,7 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("O método GetRecommendedPlaces com paginação deve remover lugares expirados")
     void testGetRecommendedPlacesWithPaginationShouldRemoveExpiredPlaces() {
-        List<Place> placeList = new ArrayList<>();
-        placeList.add(generateEndRecommendationBeforeTodayPlace());
-        for (int i = 0; i < 5; i++) {
-            placeList.add(generatePlaceList().get(i));
-        }
-
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
+        stubCandidates(fiveNearbyPlus(generateEndRecommendationBeforeTodayPlace()));
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
@@ -431,49 +371,33 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("Should mark place as saved when user has saved it")
     void shouldMarkPlaceAsSavedWhenUserHasSavedIt() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
         when(currentUserPort.getCurrentUserId()).thenReturn(42L);
         when(userSavedPlaceRepository.findSavedPlaceIdsByUser(42L))
                 .thenReturn(Set.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L));
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
-        assertNotNull(response.getPlaces());
-        assertFalse(response.getPlaces().isEmpty());
-        response.getPlaces()
-                .forEach(
-                        place ->
-                                assertTrue(
-                                        place.getIsSaved(), "esperado que o lugar esteja salvo"));
+        assertSavedFlag(response.getPlaces(), true);
         verify(userSavedPlaceRepository, times(1)).findSavedPlaceIdsByUser(42L);
     }
 
     @Test
     @DisplayName("Should mark place as not saved when user has not saved it")
     void shouldMarkPlaceAsNotSavedWhenUserHasNotSavedIt() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
         when(currentUserPort.getCurrentUserId()).thenReturn(42L);
         when(userSavedPlaceRepository.findSavedPlaceIdsByUser(42L)).thenReturn(Set.of());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
-        assertNotNull(response.getPlaces());
-        assertFalse(response.getPlaces().isEmpty());
-        response.getPlaces()
-                .forEach(
-                        place ->
-                                assertFalse(
-                                        place.getIsSaved(),
-                                        "esperado que o lugar não esteja salvo"));
+        assertSavedFlag(response.getPlaces(), false);
     }
 
     @Test
     @DisplayName("Should skip saved check when no authenticated user")
     void shouldSkipSavedCheckWhenNoAuthenticatedUser() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        stubCandidates(generatePlaceList());
         when(currentUserPort.getCurrentUserId()).thenReturn(null);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
@@ -488,8 +412,7 @@ public class GetRecommendedPlacesServiceTest {
     void shouldKeepSingleBoundingBoxReadWhenInitialRadiusHasInsufficientPlaces() {
         List<Place> singlePlace = generatePlaceList().subList(0, 1);
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(singlePlace));
+        stubCandidates(singlePlace);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
@@ -500,8 +423,7 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("Should return 404 when the first bounding box is empty")
     void shouldReturnNotFoundWhenFirstBoundingBoxIsEmpty() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of()));
+        stubCandidates(List.of());
 
         assertThrows(
                 RecommendedPlacesNotFoundException.class,
@@ -545,8 +467,7 @@ public class GetRecommendedPlacesServiceTest {
         mixed.add(future);
         mixed.addAll(generatePlaceList());
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(mixed));
+        stubCandidates(mixed);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 
@@ -555,37 +476,23 @@ public class GetRecommendedPlacesServiceTest {
     }
 
     private Place generateFarPlace() {
-        return Place.builder()
-                .id(123L)
-                .googlePlaceId("123")
-                .name("Far Place")
-                .about("cafeteria do Hard Rock café")
-                .contact("(54) 3286-4040")
-                .businessHours(null)
-                .rating(null)
-                .userRatingsTotal(null)
-                .principalPhoto("photoString")
-                .photos(new ArrayList<>())
-                .address("R. Wilma Dinnebier - Bairro Belverede, Gramado - RS, 95670-192, Brazil")
-                .city("Gramado")
-                .status(false)
-                .ranking(2)
-                .startRecommendation(LocalDate.of(2023, 11, 17))
-                .endRecommendation(LocalDate.of(2023, 12, 17))
-                .createdAt(LocalDate.of(2023, 11, 17))
-                .lastCancel(null)
-                .distanceOfLocal(null)
-                .latitude(29.3810171)
-                .longitude(-50.8711053)
-                .distanceFromUserLocation(null)
-                .build();
+        return inactiveRecommendationPlace("Far Place", LocalDate.of(2023, 12, 17));
     }
 
     private Place generateNonEndRecommendationPlace() {
+        return inactiveRecommendationPlace("generateNonEndRecommendationPlace", null);
+    }
+
+    private Place generateEndRecommendationBeforeTodayPlace() {
+        return inactiveRecommendationPlace(
+                "generateEndRecommendationBeforeTodayPlace", LocalDate.now().minusDays(1));
+    }
+
+    private Place inactiveRecommendationPlace(String name, LocalDate endRecommendation) {
         return Place.builder()
                 .id(123L)
                 .googlePlaceId("123")
-                .name("generateNonEndRecommendationPlace")
+                .name(name)
                 .about("cafeteria do Hard Rock café")
                 .contact("(54) 3286-4040")
                 .businessHours(null)
@@ -598,7 +505,7 @@ public class GetRecommendedPlacesServiceTest {
                 .status(false)
                 .ranking(2)
                 .startRecommendation(LocalDate.of(2023, 11, 17))
-                .endRecommendation(null)
+                .endRecommendation(endRecommendation)
                 .createdAt(LocalDate.of(2023, 11, 17))
                 .lastCancel(null)
                 .distanceOfLocal(null)
@@ -608,31 +515,46 @@ public class GetRecommendedPlacesServiceTest {
                 .build();
     }
 
-    private Place generateEndRecommendationBeforeTodayPlace() {
-        return Place.builder()
-                .id(123L)
-                .googlePlaceId("123")
-                .name("generateEndRecommendationBeforeTodayPlace")
-                .about("cafeteria do Hard Rock café")
-                .contact("(54) 3286-4040")
-                .businessHours(null)
-                .rating(null)
-                .userRatingsTotal(null)
-                .principalPhoto("photoString")
-                .photos(new ArrayList<>())
-                .address("R. Wilma Dinnebier - Bairro Belverede, Gramado - RS, 95670-192, Brazil")
-                .city("Gramado")
-                .status(false)
-                .ranking(2)
-                .startRecommendation(LocalDate.of(2023, 11, 17))
-                .endRecommendation(LocalDate.now().minusDays(1))
-                .createdAt(LocalDate.of(2023, 11, 17))
-                .lastCancel(null)
-                .distanceOfLocal(null)
-                .latitude(29.3810171)
-                .longitude(-50.8711053)
-                .distanceFromUserLocation(null)
-                .build();
+    private void stubCandidates(List<Place> places) {
+        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
+                .thenReturn(Optional.of(places));
+    }
+
+    private List<Place> fiveNearbyPlus(Place extra) {
+        List<Place> placeList = new ArrayList<>();
+        placeList.add(extra);
+        placeList.addAll(generatePlaceList().subList(0, 5));
+        return placeList;
+    }
+
+    private List<Place> recommendDefault() {
+        return placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
+    }
+
+    private void assertAtMostFiveNearby(List<Place> response) {
+        assertNotNull(response, "esperado que a response não seja null");
+        assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
+        assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
+    }
+
+    private void assertFirstPageOfThree(NearbyPlaces response) {
+        assertNotNull(response, "esperado que a response não seja null");
+        assertNotNull(response.getPlaces(), "esperado que a lista de lugares não seja null");
+        assertFalse(response.getPlaces().isEmpty(), "esperado que a response não seja vazio");
+        assertEquals(3, response.getPlaces().size(), "esperado que a response tenha 3 lugares");
+    }
+
+    private void assertSavedFlag(List<Place> places, boolean saved) {
+        assertNotNull(places);
+        assertFalse(places.isEmpty());
+        places.forEach(
+                place -> {
+                    if (saved) {
+                        assertTrue(place.getIsSaved(), "esperado que o lugar esteja salvo");
+                    } else {
+                        assertFalse(place.getIsSaved(), "esperado que o lugar não esteja salvo");
+                    }
+                });
     }
 
     private static Place createPlace(

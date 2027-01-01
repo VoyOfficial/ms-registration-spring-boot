@@ -16,6 +16,7 @@ import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.UserSavedPlaceRepository;
 import br.voy.domain.utils.BoundingBox;
+import br.voy.testsupport.RecommendedPlacesServiceFixture;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -27,7 +28,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class GetRecommendedPlacesDefaultWindowTest {
@@ -46,11 +46,7 @@ class GetRecommendedPlacesDefaultWindowTest {
 
     @BeforeEach
     void setup() {
-        ReflectionTestUtils.setField(placeService, "INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM", 10.0);
-        ReflectionTestUtils.setField(placeService, "MAX_PLACE_SIZE_LIST", 5L);
-        ReflectionTestUtils.setField(placeService, "LIMIT_MAX_BOUNDING_BOX", 50.0);
-        ReflectionTestUtils.setField(placeService, "EARTH_RADIUS_KM", 6371.0);
-        ReflectionTestUtils.setField(placeService, "MAX_PAGE_SIZE", 50);
+        RecommendedPlacesServiceFixture.applyDefaultConfig(placeService);
     }
 
     @Test
