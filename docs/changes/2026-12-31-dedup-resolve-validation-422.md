@@ -21,14 +21,14 @@ Invalid resolve bodies return 422. Valid resolve, 401, 403, 404, 409, and `dedup
 ## Validation
 
 ```bash
-IT_DATASOURCE_URL=jdbc:postgresql://localhost:5432/voy_nearby_v2_it \
+IT_DATASOURCE_URL=jdbc:postgresql://localhost:5432/voy_login_it \
 IT_DATASOURCE_NO_ADMIN_URL=jdbc:postgresql://localhost:5432/voy_login_noadmin \
 IT_DATASOURCE_USERNAME=postgres \
 IT_DATASOURCE_PASSWORD=password \
 ./mvnw clean verify
 ```
 
-Result: BUILD SUCCESS. Surefire 582 tests, 0 failures, 0 errors, 0 skipped. Failsafe 60 tests, 0 failures, 0 errors, 2 skipped. `NearbyV2AdminHttpPostgresTest` covers blank decision, issue reproduction without `X-User-Token`, unknown decision, and missing candidate against Flyway-migrated Postgres.
+Result: BUILD SUCCESS. `DedupResolveValidationHttpPostgresTest` covers blank decision, issue reproduction without `X-User-Token`, unknown decision, and missing candidate against Flyway-migrated Postgres. `NearbyV2AdminHttpPostgresTest#dedupResolveHttp` keeps 200/401/403/409.
 
 ## References
 

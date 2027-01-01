@@ -8,7 +8,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw test -Dtest=DedupResolveValidationHttpPostgresTest#dedupResolveBlankDecisionReturns422,DedupResolveValidationHttpPostgresTest#dedupResolveIssueReproductionReturns422,PlaceDedupAdminControllerTest#blankDecisionReturns422`
 
 - [ ] C2: A URI de produção com context-path `/api/registration/v1/admin/places/dedup/{id}/resolve` também cai no 422 (o advice remove o prefixo antes de classificar). A prova MockMvc envia essa URI com `.contextPath("/api/registration")`; sem isso o dispatcher devolve 404 e o advice nem classifica o path.
-  - Prova: `./mvnw test -Dtest=DedupResolveValidationHttpPostgresTest#dedupResolveIssueReproductionReturns422,PlaceDedupAdminControllerTest#blankDecisionWithContextPathReturns422`
+  - Prova: `./mvnw test -Dtest=DedupResolveValidationHttpPostgresTest#dedupResolveIssueReproductionReturns422,PlaceDedupAdminControllerTest#blankDecisionWithContextPathReturns422,PlaceDedupAdminControllerTest#prefixedUriWithoutContextPathReturns404`
 
 - [ ] C3: Decisão presente e diferente de `MERGE` / `KEEP_SEPARATE` continua **422** com `dedup.decision.invalid`.
   - Prova: `./mvnw test -Dtest=DedupResolveValidationHttpPostgresTest#dedupResolveUnknownDecisionReturns422`
@@ -53,13 +53,15 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - F exige IT no Postgres Flyway.
 - Landing cita overlap mínimo com a #88 em `ExceptionHandlerAdvice`.
 - Gates do projeto no plano: Postgres real + Flyway, `./mvnw clean verify`, sem comentário/javadoc de comportamento, teto de 1000 linhas, sem migration.
-- Esta sessão não implementa: o pedido foi só plano e checks.
+- A implementação já está no branch: advice, OpenAPI, fixture, classe Postgres dedicada e helper 422.
+- Lean-checks em `5ebeda96` alinhou tasks, Handoff e `docs/changes` à classe `DedupResolveValidationHttpPostgresTest`. A URI prefixada sem `.contextPath` ganhou a prova `prefixedUriWithoutContextPathReturns404`.
+- jscpd no range `origin/develop...HEAD` fica acima de 7% porque `ExceptionHandlerAdvice.java` entra inteiro no conjunto e já media 13.76% em `develop`. O review confirmou que essa duplicação é pré-existente. Esta issue não reescreve o advice para baixar o número; o diff de produção continua só em `usesUnprocessableValidation` e na descrição OpenAPI 422.
 
 ## Handoff
 
 - Plano: specs/89-dedup-422/plan.md
-- Landing: `ExceptionHandlerAdvice.usesUnprocessableValidation`, `PlaceDedupAdminController` (descrição OpenAPI 422), `NearbyV2HttpPostgresFixture`, `DedupResolveValidationHttpPostgresTest`, `ValidationErrorAssertions`, `PlaceDedupAdminControllerTest`, `CuratorPlaceControllerTest`, `OpenApiDocsSmokeTest`, `TripadvisorMappingIT`, `AuthControllerTest`, `UserControllerTest`, `AdminCuratorControllerTest`, `PlaceControllerTest`, `ArchitectureFitnessTest`, `docs/changes/2026-12-31-dedup-resolve-validation-422.md`
+- Landing: `ExceptionHandlerAdvice.usesUnprocessableValidation`, `PlaceDedupAdminController` (descrição OpenAPI 422), `NearbyV2HttpPostgresFixture`, `DedupResolveValidationHttpPostgresTest`, `ValidationErrorAssertions`, `NearbyV2AdminHttpPostgresTest`, `PlaceDedupAdminControllerTest`, `CuratorPlaceControllerTest`, `OpenApiDocsSmokeTest`, `TripadvisorMappingIT`, `AuthControllerTest`, `UserControllerTest`, `AdminCuratorControllerTest`, `PlaceControllerTest`, `ArchitectureFitnessTest`, `docs/changes/2026-12-31-dedup-resolve-validation-422.md`
 - Fora de escopo: #88 (auth antes da validação), 422 global, mapping Tripadvisor além da regressão, migration, `PlaceDedupResolveService`
 - Integração: overlap só no advice com a #88; reconciliar no merge
 - Verificador: `/speckit.verify` numa sessão que não implementou este código
-- Implementação: sessão seguinte; esta sessão só fecha o plano e os checks
+- Implementação: já no branch; próximo passo é `/speckit.verify`

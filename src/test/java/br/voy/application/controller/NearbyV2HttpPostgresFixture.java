@@ -155,17 +155,6 @@ abstract class NearbyV2HttpPostgresFixture {
         return userId;
     }
 
-    protected Long insertActiveCurator(String name, String phone, String cpf) {
-        Long userId = insertUser(name, phone, cpf);
-        jdbcTemplate.update(
-                "INSERT INTO registration.user_role (user_id, role_id) "
-                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
-                userId);
-        jdbcTemplate.update(
-                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
-        return userId;
-    }
-
     protected Long insertPendingDedupCandidate(String leftName, String rightName) {
         long a = insertPlace(leftName, -29.40, -50.90, false, false, null);
         long b = insertPlace(rightName, -29.40, -50.90, false, false, null);

@@ -1,16 +1,16 @@
 package br.voy.application.controller;
 
 import static br.voy.testsupport.ValidationErrorAssertions.expectBlankDecision;
+import static br.voy.testsupport.ValidationErrorAssertions.expectUnknownCandidate;
+import static br.voy.testsupport.ValidationErrorAssertions.expectUnknownDecision;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -33,7 +33,7 @@ class DedupResolveValidationHttpPostgresTest extends NearbyV2HttpPostgresFixture
     void dedupResolveBlankDecisionReturns422() throws Exception {
         Long adminId = insertAdminUser("Admin Blank", "54000000000801", "10987654301");
         Long candidateId = insertPendingDedupCandidate("Blank A", "Blank B");
-        for (String body : new String[] {"{}", "{\"decision\":\"\"}", "{\"decision\":\" \"}"}) {
+        for (String body : List.of("{}", "{\"decision\":\"\"}", "{\"decision\":\" \"}")) {
             expectBlankDecision(
                     mockMvc.perform(
                             post("/v1/admin/places/dedup/" + candidateId + "/resolve")
@@ -60,27 +60,23 @@ class DedupResolveValidationHttpPostgresTest extends NearbyV2HttpPostgresFixture
     void dedupResolveUnknownDecisionReturns422() throws Exception {
         Long adminId = insertAdminUser("Admin Unknown", "54000000000802", "10987654302");
         Long candidateId = insertPendingDedupCandidate("Unknown A", "Unknown B");
-        mockMvc.perform(
+        expectUnknownDecision(
+                mockMvc.perform(
                         post("/v1/admin/places/dedup/" + candidateId + "/resolve")
                                 .header("X-User-Token", jwt(adminId))
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"decision\":\"NOPE\"}"))
-                .andExpect(status().is(HttpStatus.UNPROCESSABLE_ENTITY.value()))
-                .andExpect(
-                        jsonPath("$.message")
-                                .value("Dedup decision must be MERGE or KEEP_SEPARATE"));
+                                .content("{\"decision\":\"NOPE\"}")));
     }
 
     @Test
     @DisplayName("Unknown dedup candidate returns 404")
     void dedupResolveUnknownCandidateReturns404() throws Exception {
         Long adminId = insertAdminUser("Admin Missing", "54000000000803", "10987654303");
-        mockMvc.perform(
+        expectUnknownCandidate(
+                mockMvc.perform(
                         post("/v1/admin/places/dedup/999999999/resolve")
                                 .header("X-User-Token", jwt(adminId))
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"decision\":\"MERGE\"}"))
-                .andExpect(status().is(HttpStatus.NOT_FOUND.value()))
-                .andExpect(jsonPath("$.message").value("Dedup candidate was not found"));
+                                .content("{\"decision\":\"MERGE\"}")));
     }
 }

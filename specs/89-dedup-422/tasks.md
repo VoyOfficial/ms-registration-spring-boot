@@ -44,13 +44,13 @@
 
 **Goal**: Bean Validation em `POST /v1/admin/places/dedup/{id}/resolve` devolve 422, inclusive na URI de produção e na reprodução da issue sem `X-User-Token`.
 
-**Independent Test**: `./mvnw test -Dtest=NearbyV2AdminHttpPostgresTest#dedupResolveBlankDecisionReturns422,NearbyV2AdminHttpPostgresTest#dedupResolveIssueReproductionReturns422,PlaceDedupAdminControllerTest#blankDecisionReturns422,PlaceDedupAdminControllerTest#blankDecisionWithContextPathReturns422`
+**Independent Test**: `./mvnw test -Dtest=DedupResolveValidationHttpPostgresTest#dedupResolveBlankDecisionReturns422,DedupResolveValidationHttpPostgresTest#dedupResolveIssueReproductionReturns422,PlaceDedupAdminControllerTest#blankDecisionReturns422,PlaceDedupAdminControllerTest#blankDecisionWithContextPathReturns422,PlaceDedupAdminControllerTest#prefixedUriWithoutContextPathReturns404`
 
 ### Tests for User Story 1
 
-- [X] T005 [P] [US1] Add `dedupResolveBlankDecisionReturns422` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` covering `{}`, `{"decision":""}` and `{"decision":" "}` with admin JWT, asserting 422, `Validation`, `Validation Error` and `errors.decision`
-- [X] T006 [P] [US1] Add `dedupResolveIssueReproductionReturns422` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` posting `/api/registration/v1/admin/places/dedup/999999999/resolve` with `.contextPath("/api/registration")`, body `{}`, no `X-User-Token`, asserting 422 and `$.path`
-- [X] T007 [P] [US1] Add `blankDecisionReturns422` and `blankDecisionWithContextPathReturns422` in `src/test/java/br/voy/application/controller/PlaceDedupAdminControllerTest.java` (context-path proof uses `.contextPath("/api/registration")`)
+- [X] T005 [P] [US1] Add `dedupResolveBlankDecisionReturns422` in `src/test/java/br/voy/application/controller/DedupResolveValidationHttpPostgresTest.java` covering `{}`, `{"decision":""}` and `{"decision":" "}` with admin JWT, asserting 422, `Validation`, `Validation Error` and `errors.decision`
+- [X] T006 [P] [US1] Add `dedupResolveIssueReproductionReturns422` in `src/test/java/br/voy/application/controller/DedupResolveValidationHttpPostgresTest.java` posting `/api/registration/v1/admin/places/dedup/999999999/resolve` with `.contextPath("/api/registration")`, body `{}`, no `X-User-Token`, asserting 422 and `$.path`
+- [X] T007 [P] [US1] Add `blankDecisionReturns422`, `blankDecisionWithContextPathReturns422` and `prefixedUriWithoutContextPathReturns404` in `src/test/java/br/voy/application/controller/PlaceDedupAdminControllerTest.java` (context-path proof uses `.contextPath("/api/registration")`)
 
 ### Implementation for User Story 1
 
@@ -64,12 +64,12 @@
 
 **Goal**: 200/401/403/404/409 do resolve, 422 de decisão inválida, 422 das rotas irmãs e 400 de `POST /v1/places` continuam iguais. OpenAPI declara 422 no resolve.
 
-**Independent Test**: `./mvnw test -Dtest=NearbyV2AdminHttpPostgresTest#dedupResolveHttp,NearbyV2AdminHttpPostgresTest#dedupResolveUnknownDecisionReturns422,NearbyV2AdminHttpPostgresTest#dedupResolveUnknownCandidateReturns404,OpenApiDocsSmokeTest`
+**Independent Test**: `./mvnw test -Dtest=NearbyV2AdminHttpPostgresTest#dedupResolveHttp,DedupResolveValidationHttpPostgresTest#dedupResolveUnknownDecisionReturns422,DedupResolveValidationHttpPostgresTest#dedupResolveUnknownCandidateReturns404,OpenApiDocsSmokeTest`
 
 ### Tests for User Story 2
 
-- [X] T009 [P] [US2] Add `dedupResolveUnknownDecisionReturns422` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` for `{"decision":"NOPE"}` asserting 422 `dedup.decision.invalid`
-- [X] T010 [P] [US2] Add `dedupResolveUnknownCandidateReturns404` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` with admin JWT and valid `MERGE`
+- [X] T009 [P] [US2] Add `dedupResolveUnknownDecisionReturns422` in `src/test/java/br/voy/application/controller/DedupResolveValidationHttpPostgresTest.java` for `{"decision":"NOPE"}` asserting 422 `dedup.decision.invalid`
+- [X] T010 [P] [US2] Add `dedupResolveUnknownCandidateReturns404` in `src/test/java/br/voy/application/controller/DedupResolveValidationHttpPostgresTest.java` with admin JWT and valid `MERGE`
 - [X] T011 [P] [US2] Keep `dedupResolveHttp` in `src/test/java/br/voy/application/controller/NearbyV2AdminHttpPostgresTest.java` covering 401/403/200/409
 - [X] T012 [P] [US2] Add `blankCuratorBodyReturns422` in `src/test/java/br/voy/application/controller/CuratorPlaceControllerTest.java` for `POST /v1/curators/places` with `{}`
 - [X] T013 [P] [US2] Assert `responses.422` on `/v1/admin/places/dedup/{id}/resolve` POST in `src/test/java/br/voy/infrastructure/config/openapi/OpenApiDocsSmokeTest.java`
@@ -88,7 +88,7 @@
 
 - [X] T017 Write `docs/changes/2026-12-31-dedup-resolve-validation-422.md` with problem, solution, impact, validation and issue 89
 - [X] T018 Confirm `ExceptionHandlerAdvice.java` stays ≤ 1000 lines and production diff has no explanatory comment or javadoc
-- [X] T019 Confirm `git diff origin/develop...HEAD -- src/main/resources/db/migration` is empty and `src/main/java` besides the advice is unchanged
+- [X] T019 Confirm `git diff origin/develop...HEAD -- src/main/resources/db/migration` is empty and `src/main/java` besides the advice and the OpenAPI 422 description of `PlaceDedupAdminController` is unchanged
 - [X] T020 Run `./mvnw clean verify` with the IT datasource env vars and record Surefire/Failsafe counts
 
 ---
@@ -126,9 +126,9 @@
 
 ```bash
 # After T003, write the Postgres and controller proofs together:
-Task: "T005 NearbyV2AdminHttpPostgresTest blank decision"
-Task: "T006 NearbyV2AdminHttpPostgresTest issue reproduction with contextPath"
-Task: "T007 PlaceDedupAdminControllerTest blank body and contextPath"
+Task: "T005 DedupResolveValidationHttpPostgresTest blank decision"
+Task: "T006 DedupResolveValidationHttpPostgresTest issue reproduction with contextPath"
+Task: "T007 PlaceDedupAdminControllerTest blank body, contextPath and prefixed 404"
 ```
 
 ---

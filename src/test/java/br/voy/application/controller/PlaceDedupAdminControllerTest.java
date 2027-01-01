@@ -95,4 +95,14 @@ class PlaceDedupAdminControllerTest {
                                 .content("{}")),
                 "/api/registration/v1/admin/places/dedup/9/resolve");
     }
+
+    @Test
+    @DisplayName("Prefixed production URI without context path returns 404")
+    void prefixedUriWithoutContextPathReturns404() throws Exception {
+        mockMvc.perform(
+                        post("/api/registration/v1/admin/places/dedup/9/resolve")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isNotFound());
+    }
 }
