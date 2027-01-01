@@ -1,10 +1,6 @@
 package br.voy.infrastructure.ingestion;
 
 import br.voy.domain.entity.GeoPolygon;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -22,7 +18,6 @@ public class OverpassOpenDataClient {
 
     static final double TILE_DEGREES = 0.12d;
     static final int TILE_ELEMENT_CAP = 250;
-    static final int TOTAL_ELEMENT_CAP = 2000;
     static final int DEFAULT_MAX_TILES = 48;
 
     private final String overpassUrl;
@@ -31,7 +26,6 @@ public class OverpassOpenDataClient {
     private final int maxBytes;
     private final int maxTiles;
     private final String allowedHosts;
-    private final ObjectMapper mapper = new ObjectMapper();
 
     public OverpassOpenDataClient(
             @Value("${voy.opendata.overpass-url:https://overpass-api.de/api/interpreter}")
@@ -49,40 +43,6 @@ public class OverpassOpenDataClient {
         this.allowedHosts = allowedHosts == null ? "" : allowedHosts;
     }
 
-    public byte[] fetchPlaces(GeoPolygon polygon, double bufferKm) {
-        try {
-            ObjectNode merged = mapper.createObjectNode();
-            ArrayNode elements = merged.putArray("elements");
-            forEachPlacePayload(
-                    polygon,
-                    bufferKm,
-                    payload -> {
-                        try {
-                            JsonNode tileElements = mapper.readTree(payload).path("elements");
-                            if (!tileElements.isArray()) {
-                                return;
-                            }
-                            for (JsonNode element : tileElements) {
-                                if (elements.size() >= TOTAL_ELEMENT_CAP) {
-                                    break;
-                                }
-                                elements.add(element);
-                            }
-                        } catch (IOException ex) {
-                            throw new IllegalStateException(
-                                    "open data file unreadable: overpass", ex);
-                        }
-                    });
-            byte[] payload = mapper.writeValueAsBytes(merged);
-            if (payload.length > maxBytes) {
-                throw new IllegalStateException("open data file exceeds max bytes");
-            }
-            return payload;
-        } catch (IOException ex) {
-            throw new IllegalStateException("open data file unreadable: overpass", ex);
-        }
-    }
-
     public boolean forEachPlacePayload(
             GeoPolygon polygon, double bufferKm, java.util.function.Consumer<byte[]> tiles) {
         if (polygon == null || polygon.ring().isEmpty()) {
@@ -94,25 +54,12 @@ public class OverpassOpenDataClient {
             tiles.accept(emptyPayload());
             return false;
         }
-        try {
-            List<double[]> boxes = tiles(box);
-            int limit = Math.min(boxes.size(), maxTiles);
-            int total = 0;
-            for (int i = 0; i < limit; i++) {
-                if (total >= TOTAL_ELEMENT_CAP) {
-                    break;
-                }
-                byte[] payload = post(placeQuery(boxes.get(i)), timeoutMs);
-                tiles.accept(payload);
-                JsonNode tileElements = mapper.readTree(payload).path("elements");
-                if (tileElements.isArray()) {
-                    total += tileElements.size();
-                }
-            }
-            return boxes.size() > maxTiles;
-        } catch (IOException ex) {
-            throw new IllegalStateException("open data file unreadable: overpass", ex);
+        List<double[]> boxes = tiles(box);
+        int limit = Math.min(boxes.size(), maxTiles);
+        for (int i = 0; i < limit; i++) {
+            tiles.accept(post(placeQuery(boxes.get(i)), timeoutMs));
         }
+        return boxes.size() > maxTiles;
     }
 
     public byte[] fetchMunicipality(double latitude, double longitude, int boundaryTimeoutMs) {

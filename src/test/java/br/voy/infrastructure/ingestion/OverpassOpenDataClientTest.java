@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import br.voy.domain.entity.GeoPolygon;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -83,14 +84,64 @@ class OverpassOpenDataClientTest {
                                     new double[] {-25.0, -50.0},
                                     new double[] {-25.0, -55.0}));
 
+            List<byte[]> payloads = new ArrayList<>();
+
             // action
-            byte[] payload = client.fetchPlaces(huge, 0d);
+            boolean truncated = client.forEachPlacePayload(huge, 0d, payloads::add);
 
             // validation
-            assertTrue(new String(payload, StandardCharsets.UTF_8).contains("Tile Keep"));
+            assertTrue(truncated);
+            assertEquals(4, payloads.size());
+            assertTrue(new String(payloads.get(0), StandardCharsets.UTF_8).contains("Tile Keep"));
             assertEquals(4, stub.requests());
         } finally {
             stub.stop();
         }
+    }
+
+    @Test
+    @DisplayName("Dense Sao Paulo tiles continue past 2000 elements until every tile is read")
+    void denseSaoPauloTilesContinuePastElementCap() throws Exception {
+        // cenary
+        OverpassStubServer stub = new OverpassStubServer(densePayload(250));
+        try {
+            OverpassOpenDataClient client =
+                    new OverpassOpenDataClient(stub.url(), "voy-test", 5000, 33554432, 48, "");
+            GeoPolygon saoPaulo =
+                    GeoPolygon.of(
+                            List.of(
+                                    new double[] {-24.0082209, -46.825514},
+                                    new double[] {-24.0082209, -46.3650844},
+                                    new double[] {-23.3566039, -46.3650844},
+                                    new double[] {-23.3566039, -46.825514},
+                                    new double[] {-24.0082209, -46.825514}));
+            List<byte[]> payloads = new ArrayList<>();
+
+            // action
+            boolean truncated = client.forEachPlacePayload(saoPaulo, 3d, payloads::add);
+
+            // validation
+            assertFalse(truncated);
+            assertEquals(30, payloads.size());
+            assertEquals(30, stub.requests());
+        } finally {
+            stub.stop();
+        }
+    }
+
+    private static String densePayload(int count) {
+        StringBuilder json = new StringBuilder("{\"elements\":[");
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append("{\"type\":\"node\",\"id\":")
+                    .append(i + 1)
+                    .append(",\"lat\":-23.55,\"lon\":-46.63,\"tags\":{\"name\":\"Dense ")
+                    .append(i + 1)
+                    .append("\",\"amenity\":\"cafe\"}}");
+        }
+        json.append("]}");
+        return json.toString();
     }
 }

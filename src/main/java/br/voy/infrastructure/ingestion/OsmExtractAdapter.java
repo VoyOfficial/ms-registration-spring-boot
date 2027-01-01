@@ -61,7 +61,7 @@ public class OsmExtractAdapter extends FileOpenDataAdapter {
             return List.of();
         }
         List<OpenPlaceRecord> records = new ArrayList<>();
-        readWithinBatches(polygon, bufferKm, records::addAll);
+        readWithinBatches(polygon, bufferKm, batch -> records.addAll(batch));
         return records;
     }
 
