@@ -33,9 +33,9 @@
 
 **Independent Test**: `OpenDataLiveOsmPostgresIT` (stub fails if query has no destination bbox)
 
-- [x] T011 [US1] Implement `OverpassOpenDataClient` and live `readWithin` in `OsmExtractAdapter`; live `readAll()` returns empty
-- [x] T012 [US1] Change `OpenDataIngestionService.syncAll` / `syncSource` so live OSM uses `readWithin` per destination; one destination failure does not abort the rest
-- [x] T013 [US1] Write `OpenDataLiveOsmPostgresIT` and `FileOpenDataAdapterMaxBytesTest`; keep `NearbyV2OpenDataIngestPostgresTest` green
+- [x] T011 [US1] Implement `OverpassOpenDataClient` and live tile batches in `OsmExtractAdapter`; live `readAll()` returns empty
+- [x] T012 [US1] Change `OpenDataIngestionService.syncAll` / `syncSource` so live OSM persists each tile; one destination failure does not abort the rest; bbox above `max-tiles` records a partial error
+- [x] T013 [US1] Write `OpenDataLiveOsmPostgresIT`, `OpenDataSaoPauloTilesPostgresIT`, `OpenDataTileCapPartialPostgresIT`, `OverpassOpenDataClientTest` and `FileOpenDataAdapterMaxBytesTest`; keep `NearbyV2OpenDataIngestPostgresTest` green
 
 ## Phase 4: US2 Automatic municipal destination (P1)
 

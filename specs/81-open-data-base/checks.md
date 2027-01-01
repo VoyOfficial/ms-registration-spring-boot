@@ -55,6 +55,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - Cadastur oficial sem coordenada e URL default 404 ficaram fora do live; C3 trava URI vazia sem download.
 - Live OSM por bbox (não `readAll` nacional) está em C1.
 - Lock expirado / `RUNNING` órfão está em C7.
+- Lean-checks independente em 01/01/2027: ingestão tile a tile, `max-tiles` 48, São Paulo denso, erro parcial do teto e `fetchPlaces` ausente batem com o código em `10342fd`.
 
 ## Handoff
 

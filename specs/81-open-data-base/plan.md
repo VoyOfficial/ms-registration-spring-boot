@@ -6,6 +6,7 @@
 > Feedforward: Work Item `ISSUE-81` existe. Sessão de lean-plan: `2026-12-31-issue-81-open-data-base-lean-plan`. Parent: `ISSUE-67` (V2 nearby local-first, work item ainda `in-progress` no vault). Constituição em `.specify/memory/constitution.md` está no template vazio; os gates reais são `.cursor/rules/`.
 > Irmãs do mesmo QA (#80–#99) correm em paralelo. Este plano **não** altera ranking local-first (#80) nem o contrato/flag do nearby (#82).
 > Lean-checks independente em 31/12/2026 fechou lacunas reais do plano (Cadastur oficial sem coordenada, `syncAll`/`readAll`, lock após hibernação, porta de jobs). Sem código de produção neste passo.
+> Lean-checks independente em 01/01/2027 conferiu o código em `10342fd` contra este plano: ingestão Overpass tile a tile, teto `voy.opendata.max-tiles` (default 48), persistência sem corte por elementos, erro parcial quando o bbox passa do teto, `fetchPlaces` ausente, ITs de São Paulo denso e do teto, V47 `job_run`/`job_lock`.
 > Marlon pediu execução autônoma: cada ponto em aberto tem opções, recomendação adotada e registro em **Decisões acordadas**.
 
 ## Problem
@@ -36,17 +37,17 @@ Verdade desejada: a base própria passa a ter lugares OSM em **qualquer** munic�
    - a request **não** espera ingestão Overpass de POI.
 3. **Catch-up.** Com `voy.jobs.enabled=true` e `voy.jobs.catch-up-enabled=true`, `ApplicationReadyEvent` agenda o pipeline se não houver `PIPELINE` `SUCCEEDED` nas últimas 20 h. Roda em thread daemon, **depois** do health UP. Ordem: provisionar destinos a partir de lugares com `destination_id` nulo (primeiro `DestinationResolver`; senão um lookup municipal por coordenada ainda descoberta, sequencial, com teto de 20 lookups novos por corrida) → `OpenDataSyncJob` → `CadasturSyncJob` → `EntityResolutionJob` → `DestinationBackfillJob` → `TouristHotspotDerivationJob` → `LocalScoreRecomputeJob` → `CoverageReportJob`. `GoogleRevalidationJob` fica de fora do catch-up diário (cron mensal + disparo admin).
 4. **Cron.** Os 8 `@Scheduled` atuais permanecem, atrás de `VOY_JOBS_ENABLED`. Cada `scheduled()` passa a gravar `job_run`. Lock impede sobrepor catch-up, cron e admin. `locked_until` default 45 min; ao expirar, a próxima corrida assume o lock.
-5. **Ingestão.** URI de arquivo preenchida: adapter atual (classpath / path / HTTPS + allowlist). URI OSM vazia e `live-enabled=true`: **não** chama `readAll()` nacional. `syncAll` / `syncSource` pedem `readWithin(polígono, buffer)` e o adapter consulta Overpass no bbox do destino (nós/ways com `name` e `tourism`/`amenity`/`shop`, `out center`), um destino por vez, teto `max-bytes`, timeout 25 s, User-Agent `voy.opendata.user-agent`. Falha de um destino não aborta os outros. FSQ OS **não** baixa o Parquet nacional e só ingere se `VOY_OPENDATA_FSQ_OS_URI` apontar para um extrato. Cadastur **não** baixa o dump do Ministério: URI vazia devolve lista vazia; URI preenchida segue o adapter atual (extrato com coordenada). Uma fonte aberta com taxa > 0 carimba `coverage_verified_at` (#67, 21/12). OSM live basta para o selo.
+5. **Ingestão.** URI de arquivo preenchida: adapter atual (classpath / path / HTTPS + allowlist). URI OSM vazia e `live-enabled=true`: **não** chama `readAll()` nacional. `syncAll` / `syncSource` pedem leitura por destino e o adapter consulta Overpass no bbox do destino (nós/ways com `name` e `tourism`/`amenity`/`shop`, `out center`), um destino por vez, teto `max-bytes`, timeout 25 s, User-Agent `voy.opendata.user-agent`. O bbox vira tiles de 0,12°; cada tile é consultado, parseado e persistido na hora. A corrida percorre todos os tiles até `voy.opendata.max-tiles` (default 48) sem corte por quantidade acumulada de elementos. São Paulo com buffer 3 km cabe em 30 tiles. Bbox acima do teto persiste os tiles já lidos e grava `error_message` `open data tile cap exceeded`. Falha de um destino não aborta os outros. FSQ OS **não** baixa o Parquet nacional e só ingere se `VOY_OPENDATA_FSQ_OS_URI` apontar para um extrato. Cadastur **não** baixa o dump do Ministério: URI vazia devolve lista vazia; URI preenchida segue o adapter atual (extrato com coordenada). Uma fonte aberta com taxa > 0 carimba `coverage_verified_at` (#67, 21/12). OSM live basta para o selo.
 6. **Admin dispara.** `POST /v1/admin/jobs/pipeline/run` ou `POST /v1/admin/jobs/{jobName}/run` → 202 + `runId`. Sem `X-User-Token` → 401. Autenticado sem papel ADMIN → 403. `jobName` desconhecido → 404. Já existe `RUNNING` com lock válido → 409. A execução é assíncrona. `GET /v1/admin/jobs` lista a última corrida de cada job. `GET /v1/admin/jobs/runs/{runId}` detalha uma corrida.
 7. **Health.** `GET /actuator/portal-admin/health` inclui o componente `openData`: origens publicadas (`OSM`, `FSQ_OS`, `CADASTUR`, `CURATOR`, `GOOGLE`), destinos, jobs enabled, último sucesso do pipeline, modo das fontes. Continua público, como hoje. Sem token, sem senha, sem URI com query string.
-8. **Erro de fonte.** Download acima de `voy.opendata.max-bytes` (default 32 MiB), host fora da allowlist, timeout ou HTTP ≥ 400: aquela fonte falha, `job_run.status=FAILED` se o job inteiro não puder seguir; se só um destino OSM falhar, as outras destinos/fontes seguem e a corrida termina `SUCCEEDED` com `error_message` curto. Discover não quebra.
+8. **Erro de fonte.** Download acima de `voy.opendata.max-bytes` (default 32 MiB), host fora da allowlist, timeout ou HTTP ≥ 400: aquela fonte falha, `job_run.status=FAILED` se o job inteiro não puder seguir; se só um destino OSM falhar, as outras destinos/fontes seguem e a corrida termina `SUCCEEDED` com `error_message` curto. Bbox acima de `max-tiles` também termina `SUCCEEDED` com `open data tile cap exceeded` depois de persistir os tiles lidos. Discover não quebra.
 
 ## Impact
 
 **Muda**
 
 - Discover provisiona destino municipal OSM quando a coordenada ainda não cai em nenhum polígono.
-- Ingestão OSM funciona sem arquivo hospedado, no modo live, por bbox de destino.
+- Ingestão OSM funciona sem arquivo hospedado, no modo live, por bbox de destino, tile a tile, com teto `max-tiles`.
 - Pipeline de catch-up no wake, disparo admin, lock com expiração e tabela `job_run`.
 - Health e log de subida passam a denunciar base vazia / fonte `OFF` / job atrasado.
 - README, `render.yaml` e `docs/remote-deploy.md` documentam as env de dados abertos e jobs.
@@ -146,6 +147,7 @@ voy:
     overpass-url: ${VOY_OPENDATA_OVERPASS_URL:https://overpass-api.de/api/interpreter}
     overpass-timeout-ms: ${VOY_OPENDATA_OVERPASS_TIMEOUT_MS:25000}
     boundary-timeout-ms: ${VOY_OPENDATA_BOUNDARY_TIMEOUT_MS:8000}
+    max-tiles: ${VOY_OPENDATA_MAX_TILES:48}
     allowed-hosts: ${VOY_OPENDATA_ALLOWED_HOSTS:}
     osm:
       uri: ${VOY_OPENDATA_OSM_URI:}
@@ -177,27 +179,33 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 - `ports/OsmAdminBoundaryPort.java`
 - `ports/JobLockPort.java`
 - `ports/JobRunnerPort.java`
+- `ports/OpenDataSourcePort.java` — `readsPerDestination` e `readWithinBatches`
 - `repository/JobRunRepository.java`
 - `repository/DestinationRepository.java` — `save` com quota
 - `entity/JobRun.java`, `entity/JobName.java`, `entity/JobTrigger.java`, `entity/JobRunStatus.java`
+- `entity/GeoPolygon.java` — `ring()` para o bbox
+- `entity/MunicipalBoundary.java`
 - `exception/JobUnknownException.java`, `JobAlreadyRunningException.java`, `JobRunMissingException.java`
-- `service/OpenDataIngestionService.java` — live OSM por `readWithin`; destino novo entra no `findAll`; falha de um destino não aborta os outros
+- `service/OpenDataIngestionService.java` — live OSM por lote de tile; destino novo entra no `findAll`; falha de um destino não aborta os outros; teto de tiles grava erro parcial
 - `service/DiscoverPlacesService.java` — só `destinationProvisionService.ensure(...)` no início do discover
 
 **application**
 
-- `controller/AdminJobController.java` + request/response mínimos (`@Schema` / `@Operation` para o validador OpenAPI)
+- `controller/AdminJobController.java` + `controller/response/JobRunResponse.java` (`@Schema` / `@Operation` para o validador OpenAPI)
 - `controller/PlaceController.java` — intacto se o service já chama `ensure`
-- `advice/ExceptionHandlerAdvice.java` — 404/409 dos jobs (hoje 764 linhas; cabe no teto de 1000)
+- `advice/ExceptionHandlerAdvice.java` — 404/409 dos jobs (cabe no teto de 1000)
 
 **infrastructure**
 
-- `ingestion/OsmExtractAdapter.java`, `FileOpenDataAdapter.java` — live `readWithin`, teto, bbox; `readAll()` live OSM devolve vazio ou delega, nunca consulta o país
+- `ingestion/OsmExtractAdapter.java`, `FileOpenDataAdapter.java` — live por tile, teto, bbox; `readAll()` live OSM devolve vazio, nunca consulta o país
 - `ingestion/FsqOsPlacesAdapter.java` — URI vazia continua lista vazia (não baixa Parquet nacional)
 - `ingestion/CadasturAdapter.java` — URI vazia continua lista vazia (não baixa dump do Ministério)
-- `ingestion/OverpassOpenDataClient.java`, `OsmAdminBoundaryAdapter.java`
-- `job/*Job.java` — `scheduled()` grava `job_run` via pipeline/recorder
+- `ingestion/OverpassOpenDataClient.java` — tiles 0,12°, `max-tiles` default 48, persistência tile a tile
+- `ingestion/OsmAdminBoundaryAdapter.java` — costura anel municipal; bounds só se o anel não fechar
+- `job/OpenDataSyncJob.java`, `CadasturSyncJob.java`, `EntityResolutionJob.java`, `DestinationBackfillJob.java`, `TouristHotspotDerivationJob.java`, `LocalScoreRecomputeJob.java`, `CoverageReportJob.java`, `GoogleRevalidationJob.java` — `scheduled()` grava `job_run` via pipeline/recorder
 - `job/JobRunnerAdapter.java`
+- `job/JobScheduleRecorder.java`
+- `job/JobStartupRecovery.java` — órfão `RUNNING` e lock na subida
 - `job/JobCatchUpListener.java` — só com `voy.jobs.enabled=true` e `catch-up-enabled=true`
 - `config/OpenDataStartupLogger.java`
 - `config/OpenDataHealthIndicator.java`
@@ -209,7 +217,7 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 **docs / config de deploy (código, não dashboard)**
 
-- `README.md` — quatro env de dados abertos, live OSM, max-bytes, catch-up, disparo admin; Cadastur/FSQ continuam exigindo URI de extrato com coordenada
+- `README.md` — quatro env de dados abertos, live OSM, max-bytes, max-tiles, catch-up, disparo admin; Cadastur/FSQ continuam exigindo URI de extrato com coordenada
 - `render.yaml` — declara as env (valores vazios ou defaults; `VOY_JOBS_ENABLED=true` no blueprint de produção). Não aplica o blueprint.
 - `docs/remote-deploy.md` — smoke: health `openData`, contagem de origem
 - `docs/changes/2026-12-31-open-data-base.md`
@@ -221,12 +229,23 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 - `JobTriggerServiceTest` — 401/403/404/409
 - `AdminJobControllerTest` — MockMvc 202/401/403/404 e GET da corrida
 - `OpenDataLiveOsmPostgresIT` — URI OSM vazia, live ligado, Overpass **stub HTTP local** (não a internet), stub recebe consulta de bbox do destino (não consulta nacional), destino fixture, discover Gramado-equivalente passa a ter `origin=OSM`; segunda corrida idempotente
+- `OpenDataSaoPauloTilesPostgresIT` — bbox denso de São Paulo com 250 elementos por tile persiste OSM no centro depois de pelo menos 30 consultas
+- `OpenDataTileCapPartialPostgresIT` — bbox acima do teto persiste os tiles lidos e grava `open data tile cap exceeded`
+- `OverpassOpenDataClientTest` — São Paulo cabe em 30 tiles e no default 48; tiles densos seguem além de 2000 elementos; bbox enorme para no teto sem descartar o payload já baixado
 - `DestinationProvisionPostgresIT` — coordenada de São Paulo sem destino prévio cria município; ingest stub grava OSM; `gramado-canela` da V31 permanece; falha do stub OSM não cria destino e discover não vira 5xx
-- `JobRunPostgresIT` — catch-up, cron (`scheduled()` com jobs on) e POST admin gravam `SUCCEEDED`; restart do contexto no mesmo Postgres mantém a última corrida; `RUNNING` com `locked_until` no passado vira `FAILED` e libera nova corrida
+- `OsmAdminBoundaryAdapterTest` — ways fora de ordem e invertidos fecham anel que contém São Paulo e não é o retângulo de bounds
+- `JobRunPostgresIT` — cron (`scheduled()`) e POST admin gravam `SUCCEEDED`; 409 com lock válido; GET da última corrida
+- `JobRunRestartPostgresIT` — restart do contexto no mesmo Postgres mantém a última corrida
+- `JobPipelinePartialErrorPostgresIT` — falha parcial de destino deixa `SUCCEEDED` com `error_message`
 - `OpenDataHealthPostgresIT` — health `openData` mostra jobs, modo da fonte e contagem OSM > 0 depois da ingestão stub; status agregado UP; corpo sem URI com credencial; log de subida cita fonte `OFF` / pipeline atrasado sem URI
 - `OpenDataFileUriOffPostgresIT` — URI FSQ e Cadastur vazias: nenhum download, job não quebra, zero linha `FSQ_OS`/`CADASTUR` nova; OSM live stub ainda carimba cobertura
-- `JobCatchUpPostgresIT` — jobs on, último sucesso ausente → pipeline roda; sucesso fresco → não roda; jobs off → não roda; `GoogleRevalidationJob` não executa no catch-up
+- `JobCatchUpPostgresIT` — jobs on, último sucesso ausente → pipeline roda depois do health UP; `GoogleRevalidationJob` não executa no catch-up
+- `JobCatchUpFreshPostgresIT` / `JobCatchUpJobsOffPostgresIT` / `JobCatchUpOrphanLockPostgresIT` / `JobCatchUpStartupRacePostgresIT` — sucesso fresco e jobs off não disparam; lock órfão ainda válido não bloqueia; corrida viva não vira `FAILED` no meio
 - `FileOpenDataAdapterMaxBytesTest` — payload acima do teto falha a fonte
+- `FileOpenDataAdapterHostTest` — host fora da allowlist falha a fonte
+- `OverpassStubServer.java` — stub HTTP local das ITs live
+- `src/test/resources/application.yaml` — `live-enabled: false` e `catch-up-enabled: false`
+- `AuthAcceptance.java` — última migration passa a ser V47
 - `JobsSchedulingEnabledTest` / `DisabledTest` continuam verdes; beans dos 8 jobs seguem presentes com a flag off; disparo admin funciona com a flag off
 - `NearbyV2OpenDataIngestPostgresTest` continua verde com URI classpath (modo arquivo)
 - `DiscoverPlacesServiceTest`, `HardExclusionListsTest`, `DiscoverSnapshotPostgresTest` atualizados para o construtor novo e continuam verdes
@@ -245,15 +264,15 @@ Só o que a implementação cria ou edita. Sem código de produção neste passo
 
 ## Criteria
 
-1. Com URI OSM vazia e `live-enabled=true`, o pipeline (catch-up, cron ou admin) persiste lugares `origin=OSM` dentro do polígono + 3 km, consultando Overpass no bbox de cada destino. `syncAll` live não dispara `readAll()` nacional. Discover no ponto de Gramado do QA deixa de ser 100% `GOOGLE` depois de uma ingestão bem-sucedida. A segunda corrida é idempotente.
-2. Coordenada fora de qualquer destino (ex.: São Paulo do QA) provisiona município OSM (`admin_level=8`) automaticamente, com quota default, sem seed e sem ação de curador. Falha ou timeout do OSM não cria destino e não derruba o discover. Catch-up provisiona no máximo 20 municípios novos por corrida a partir de lugares sem `destination_id`.
+1. Com URI OSM vazia e `live-enabled=true`, o pipeline (catch-up, cron ou admin) persiste lugares `origin=OSM` dentro do polígono + 3 km, consultando Overpass no bbox de cada destino. `syncAll` live não dispara `readAll()` nacional. A consulta live não usa bbox mundial. Cada tile fica limitado; a ingestão persiste tile a tile e percorre todos os tiles até `voy.opendata.max-tiles` (default 48) sem corte por elementos acumulados. São Paulo denso (250 elementos por tile) grava OSM no centro. Discover no ponto de Gramado do QA deixa de ser 100% `GOOGLE` depois de uma ingestão bem-sucedida. A segunda corrida é idempotente.
+2. Coordenada fora de qualquer destino (ex.: São Paulo do QA) provisiona município OSM (`admin_level=8`) automaticamente, com quota default, sem seed e sem ação de curador. Falha ou timeout do OSM não cria destino e não derruba o discover. Catch-up conta cada lookup Overpass, inclusive falha, até 20. Anel municipal com ways fora de ordem e invertidos fecha e contém o ponto de São Paulo; a segunda discover não consulta o limite de novo.
 3. FSQ OS sem URI não baixa Parquet nacional e não quebra o job. Cadastur sem URI não baixa o dump do Ministério, não geocodifica e não quebra o job. Com URI de extrato com coordenada, o adapter de arquivo atual continua gravando `FSQ_OS` / `CADASTUR`. Uma fonte aberta com taxa > 0 (OSM live basta) carimba cobertura.
 4. Arquivo com URI preenchida continua no adapter atual (classpath/HTTPS + allowlist). Payload acima de `max-bytes` falha só aquela fonte.
-5. Catch-up: `VOY_JOBS_ENABLED=true` e pipeline sem sucesso em 20 h dispara o pipeline depois do health UP. Sucesso fresco não redispara. Jobs off não dispara catch-up. `GoogleRevalidationJob` não entra no catch-up diário. `src/test/resources/application.yaml` desliga catch-up e live para o `verify` e para `JobsSchedulingEnabledTest`.
+5. Catch-up: `VOY_JOBS_ENABLED=true` e pipeline sem sucesso em 20 h dispara o pipeline depois do health UP. Sucesso fresco não redispara. Jobs off não dispara catch-up. `GoogleRevalidationJob` não entra no catch-up diário. `src/test/resources/application.yaml` desliga catch-up e live para o `verify` e para `JobsSchedulingEnabledTest`. Lock órfão ainda válido após restart não bloqueia o catch-up. Corrida `RUNNING` viva não vira `FAILED` no meio do pipeline.
 6. `POST /v1/admin/jobs/{jobName}/run` exige admin (401/403), devolve 202, 404 para nome inválido, 409 se já há `RUNNING` com lock válido. Funciona com `voy.jobs.enabled=false`. `GET /v1/admin/jobs` mostra a última corrida. `GET /v1/admin/jobs/runs/{runId}` devolve 200 ou 404.
-7. Toda execução (cron, catch-up, admin) grava `job_run` no Postgres. Novo contexto Spring no mesmo banco ainda lê a última corrida. `RUNNING` com lock expirado vira `FAILED` e não prende o 409 depois da hibernação.
+7. Toda execução (cron, catch-up, admin) grava `job_run` no Postgres. Novo contexto Spring no mesmo banco ainda lê a última corrida. `RUNNING` com lock expirado vira `FAILED` e não prende o 409 depois da hibernação. Falha parcial de destino e teto de tiles aparecem em `error_message` mesmo com `SUCCEEDED`.
 8. Health `openData` expõe jobs enabled, modo das fontes e contagem por origem, sem segredo. Status do health continua UP para o probe do Render. Log de subida denuncia fonte `OFF` e pipeline atrasado, sem URI com credencial.
-9. README, `render.yaml` e `docs/remote-deploy.md` listam `VOY_OPENDATA_*`, live OSM, catch-up e `VOY_JOBS_ENABLED`. README deixa explícito que Cadastur/FSQ precisam de URI de extrato com coordenada. Este trabalho não altera o serviço Render ao vivo.
+9. README, `render.yaml` e `docs/remote-deploy.md` listam `VOY_OPENDATA_*`, live OSM, `VOY_OPENDATA_MAX_TILES`, catch-up e `VOY_JOBS_ENABLED`. README deixa explícito que Cadastur/FSQ precisam de URI de extrato com coordenada. Este trabalho não altera o serviço Render ao vivo.
 10. Nenhuma migration V1–V46 é editada. Schema novo só em `V47__job_run.sql` (renumerar no merge se outra irmã tomar V47). Sem segredo na migration.
 11. Ranking local-first (#80) e nearby (#82) ficam intactos: `LocalRelevanceComparator`, `GetNearbyPlacesService` e `nearby-enabled` fora do diff. `DiscoverPlacesService` só ganha o `ensure`.
 12. ITs da issue contra Postgres migrado pelo Flyway. Mockito ou H2 sozinhos não fecham ingestão, provisionamento, `job_run` nem health.
@@ -364,7 +383,7 @@ Marlon pediu plano autônomo. Cada item lista opções, a recomendação e o val
 1. `readAll()` live baixa o país e filtra por destino.
 2. Live OSM implementa `readWithin` por bbox de destino; `syncAll` live não chama `readAll()` nacional.
 
-**Adotado: 2.** O código atual de `syncAll` chama `readAll()` uma vez. Consulta nacional no Overpass ou Parquet FSQ estoura o free plan. Arquivo com URI preenchida continua no `readAll()` atual, já limitado por `max-bytes`.
+**Adotado: 2.** O código atual de `syncAll` chama `readAll()` uma vez. Consulta nacional no Overpass ou Parquet FSQ estoura o free plan. Arquivo com URI preenchida continua no `readAll()` atual, já limitado por `max-bytes`. Live OSM parte o bbox em tiles de 0,12°, persiste cada tile e para só em `max-tiles` (default 48), sem teto acumulado de elementos.
 
 ### N. Pipeline e os jobs de infrastructure
 
