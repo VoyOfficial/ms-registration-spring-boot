@@ -62,4 +62,4 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - Landing: `GetRecommendedPlacesService` (raio duro, sem expansão), OpenAPI de `range` em `PlaceController`, `GetRecommendedPlacesRadiusTest`, `RecommendedPlacesRadiusHttpPostgresTest`, `OpenApiDocsSmokeTest`, ajuste dos testes que exigiam expansão
 - Fora de escopo: #85 #86 #87 #90 (exceto efeito colateral de uma query e o rebase), mudança de 404 vazio, SQL haversine novo, V47, nearby/discover/search, app mobile
 - Verificador: `/speckit.verify` numa sessão que não implementou este código
-- Implementação: sessão seguinte; este branch ainda não tem código de produção da #93
+- Implementação: `GetRecommendedPlacesService` aplica o raio duro; ITs Postgres C1–C14; sem `.dockerignore`
