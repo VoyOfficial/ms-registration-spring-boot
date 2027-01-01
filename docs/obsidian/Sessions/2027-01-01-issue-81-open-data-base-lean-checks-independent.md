@@ -22,6 +22,7 @@ Rodar `/speckit.lean-checks` numa sessão nova sobre `fix/81-open-data-base` em 
 - [x] V47 só `job_run` / `job_lock`; V1–V46 intactas
 - [x] Plano, Landing, Criteria 1/2/5/7/9 e `docs/changes` alinhados ao código
 - [x] Provas C1–C14 executadas
+- [x] `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 596/0/0/0, Failsafe 75/0/0/2
 
 ## Relacionado
 
