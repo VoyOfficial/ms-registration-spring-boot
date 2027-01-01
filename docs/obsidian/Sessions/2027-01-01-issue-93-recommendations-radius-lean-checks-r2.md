@@ -25,13 +25,13 @@ Rodar `/speckit.lean-checks` numa sessão nova sobre `fix/93-recommendations-rad
 
 ## Gaps fechados
 
-- As fixtures novas do fix round 2 não estavam no Landing do `plan.md` nem no Handoff de `checks.md`
+- O verify em `786280c` falhou só por escopo: `RecommendedPlaceFixtures` e `RecommendedPlacesServiceFixture` (criados em `c98bbee3`) não estavam no Landing. Os 14 critérios passaram. As duas fixtures entram no Landing como setup compartilhado pelos testes de recomendação, exigido pelo gate de duplicação.
 
 ## Arquivos
 
 | Arquivo | Mudança |
 | --- | --- |
-| `specs/93-recommendations-radius/plan.md` | Landing inclui as duas fixtures compartilhadas |
+| `specs/93-recommendations-radius/plan.md` | Landing inclui as duas fixtures: setup compartilhado pelos testes de recomendação, exigido pelo gate de duplicação |
 | `specs/93-recommendations-radius/checks.md` | Handoff e lean-checks registram as fixtures |
 | `specs/93-recommendations-radius/tasks.md` | T009 cita o reuso das fixtures |
 | `docs/obsidian/Sessions/2027-01-01-issue-93-recommendations-radius-lean-checks-r2.md` | Sessão desta conferência |

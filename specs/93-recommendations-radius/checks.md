@@ -55,7 +55,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - Overlap #85/#86/#87/#90 registrado. O último a integrar em `develop` rebaseia. C13/C14 impedem fechar as irmãs neste branch e impedem desfazer o contrato delas no rebase.
 - `GetRecommendedPlacesServiceTest` já passa de 1000 linhas: provas novas nascem em classes novas.
 - ITs da issue usam Postgres + Flyway real. H2 e Mockito sozinhos não fecham C1–C4, C7 nem C11.
-- Fixtures `RecommendedPlacesServiceFixture` e `RecommendedPlaceFixtures` entram no Landing porque os testes de raio e os setups de recomendação as reusam.
+- Fixtures `RecommendedPlacesServiceFixture` e `RecommendedPlaceFixtures` entram no Landing: setup compartilhado pelos testes de recomendação, exigido pelo gate de duplicação.
 
 ## Handoff
 

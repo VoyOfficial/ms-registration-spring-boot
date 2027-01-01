@@ -28,7 +28,7 @@
 - [x] T006 [P] [US1] Create `src/test/java/br/voy/domain/service/GetRecommendedPlacesRadiusTest.java` for haversine drop, bounding-box corner, single candidate read, default 10 km, and range above the ceiling
 - [x] T007 [P] [US1] Create `src/test/java/br/voy/application/controller/RecommendedPlacesRadiusHttpPostgresTest.java` with NearbyV2PostgresSupport, V21 seeds, Porto Alegre `range=50` and default range, Gramado default and `range=10`, page past end
 - [x] T008 [US1] Query once at the effective radius and drop the expansion loop in `src/main/java/br/voy/domain/service/GetRecommendedPlacesService.java`
-- [x] T009 [US1] Remove unused `INCREMENTAL_BOUNDING_BOX_RADIUS_KM` from `GetRecommendedPlacesService` and from reflection setups in `GetRecommendedPlacesServiceTest`, `GetRecommendedPlacesDefaultWindowTest`, `HardExclusionListsTest`, `SponsoredOnlyRecommendationTest`; share `RecommendedPlacesServiceFixture` and `RecommendedPlaceFixtures`
+- [x] T009 [US1] Remove unused `INCREMENTAL_BOUNDING_BOX_RADIUS_KM` from `GetRecommendedPlacesService` and from reflection setups in `GetRecommendedPlacesServiceTest`, `GetRecommendedPlacesDefaultWindowTest`, `HardExclusionListsTest`, `SponsoredOnlyRecommendationTest`; share `RecommendedPlacesServiceFixture` and `RecommendedPlaceFixtures` (setup compartilhado pelos testes de recomendação, exigido pelo gate de duplicação)
 - [x] T010 [US1] Rewrite the two expansion cases in `src/test/java/br/voy/domain/service/GetRecommendedPlacesServiceTest.java` to assert a single read; add no new `@Test`; do not grow the file
 
 ## Phase 4: US2 Keep sibling and existing contracts (P2)
