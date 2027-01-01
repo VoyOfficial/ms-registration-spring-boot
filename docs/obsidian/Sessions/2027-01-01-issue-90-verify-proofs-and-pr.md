@@ -2,53 +2,39 @@
 type: session
 date: 2027-01-01
 workitems: [ISSUE-90]
-tags: [session, bug, place, recommendations, verify, pr]
+tags: [session, bug, place, recommendations, pr]
 status: in-progress
 parent_workitem: [[ISSUE-90]]
-parent_session: [[2026-12-31-issue-90-implement]]
+parent_session: [[2027-01-01-issue-90-code-review]]
 ---
 
-# Session: Issue 90 — provas do caminho vazio e PR #112
+# Session: Issue 90 — PR #112
 
 ## Objetivo
 
-Registrar o que entrou depois de `193e69e`: Landing da fixture no spec, provas mais rígidas de C3/C4/C6, corte de duplicação nos testes, HEAD `2e3c76e` e abertura do PR #112.
+Atualizar a memória depois da revisão independente: o HEAD `2e3c76e` já tem PR contra `develop`. Sem código de produção nesta sessão.
 
 ## Completado
 
-- [x] `RecommendedPlacesServiceFixture` no Landing de `plan.md`, `checks.md` e `tasks.md`
-- [x] C3: orgânico de SP com `end_recommendation` NULL também fica fora (HTTP e porta de candidatos)
-- [x] C4: caminho vazio em SP verifica **uma** leitura no teto
-- [x] C6: expansão com probe não vazio captura três caixas; span do probe > primeiro loop; loop cresce
-- [x] Gramado: ranking nulo empata por último, depois distância
-- [x] Helpers `assertSaoPauloEmptyPathReadsOnce` e `assertKeepsFiveAndDrops` (jscpd)
-- [x] `GetRecommendedPlacesServiceTest.java` em 959 linhas
-- [x] PR #112 aberto contra `develop` a partir de `fix/90-sp-recommendations` @ `2e3c76e`
+- [x] PR #112 aberto: `fix/90-sp-recommendations` → `develop` @ `2e3c76e`
+- [x] Título: 404 no caminho vazio de São Paulo sem fallback orgânico
 - [x] Revisão de segurança do PR #112: nenhum finding MEDIUM+
-
-## Commits
-
-- `5459229` — fixture no Landing
-- `f547418` — provas de caminho vazio e expansão
-- `2e3c76e` — helpers duplicados colapsados
 
 ## Arquivos
 
 | Arquivo | Mudança |
 | --- | --- |
-| `specs/90-sp-recommendations/plan.md` | Fixture no Landing |
-| `specs/90-sp-recommendations/checks.md` | Fixture no Landing; C6 ainda cita `atLeast(2)` |
-| `specs/90-sp-recommendations/tasks.md` | Fixture no Landing |
-| `src/test/java/br/voy/application/controller/RecommendedPlacesEmptyPathHttpPostgresTest.java` | Ranking nulo; orgânico windowless |
-| `src/test/java/br/voy/domain/service/GetRecommendedPlacesEmptyPathTest.java` | Uma leitura no teto |
-| `src/test/java/br/voy/domain/service/GetRecommendedPlacesServiceTest.java` | Três caixas + helper de exclusão |
-| `src/test/java/br/voy/infrastructure/repository/relational/RecommendedPlacesCandidatePostgresTest.java` | Windowless fora da porta |
+| `docs/obsidian/Sessions/2027-01-01-issue-90-verify-proofs-and-pr.md` | Sessão do PR |
+| `docs/obsidian/Work Items/Bugs/ISSUE-90.md` | Link desta sessão |
+| `docs/obsidian/CURRENT_WORK.md` | PR #112; próximo = merge |
 
-## Desvios
+## Relacionado
 
-- `checks.md` C6 ainda descreve `atLeast(2)`; o teste pede três caixas e raio crescente.
-- Probe seguido do loop continua o desenho até a #93.
+- [[ISSUE-67]]
+- [[ISSUE-93]]
+- [[Modules/place]]
+- [[2027-01-01-issue-90-code-review]]
 
 ## Próximo passo
 
-Merge do PR #112 em `develop`. Overlap com #93: teto da sonda = teto do loop. Opcional: alinhar o texto de C6 ao `times(3)`.
+Merge do PR #112. Opcional: alinhar C6 em `checks.md` a três caixas. Overlap com #93.
