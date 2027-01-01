@@ -78,6 +78,8 @@ class PlaceNearbyPersistenceIntegrationTest {
                         .city("Test City")
                         .latitude(-29.385)
                         .longitude(-50.877)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .build();
 
         var place2 =
@@ -87,6 +89,8 @@ class PlaceNearbyPersistenceIntegrationTest {
                         .city("Test City")
                         .latitude(-29.386)
                         .longitude(-50.878)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .build();
 
         when(googlePlacesPort.getNearbyPlaces(any(), any(), any(), any()))
@@ -130,6 +134,8 @@ class PlaceNearbyPersistenceIntegrationTest {
                         .city("Test City")
                         .latitude(0.0)
                         .longitude(0.0)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .build();
 
         when(googlePlacesPort.getNearbyPlaces(any(), any(), any(), any()))
@@ -187,6 +193,8 @@ class PlaceNearbyPersistenceIntegrationTest {
                         .city("Test City")
                         .latitude(-29.390)
                         .longitude(-50.880)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .build();
         when(googlePlacesPort.getNearbyPlaces(any(), any(), any(), any()))
                 .thenReturn(new NearbyPlaces(List.of(googlePlace), null));
@@ -253,6 +261,8 @@ class PlaceNearbyPersistenceIntegrationTest {
                                                 .latitude(-29.382)
                                                 .longitude(-50.872)
                                                 .principalPhoto("google-ref")
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .principalPhotoUrl(
                                                         "https://maps.googleapis.com/maps/api/place/photo?photo_reference=google-ref&key=secret-google-key")
                                                 .photos(
@@ -322,6 +332,8 @@ class PlaceNearbyPersistenceIntegrationTest {
                         .latitude(-29.381)
                         .longitude(-50.871)
                         .principalPhoto(reference)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .photos(
                                 List.of(
                                         PlacePhoto.builder()
@@ -361,6 +373,8 @@ class PlaceNearbyPersistenceIntegrationTest {
                             .city("Test City")
                             .latitude(-29.382 - (i * 0.001))
                             .longitude(-50.872 - (i * 0.001))
+                            .googleTypes("cafe")
+                            .category("cafe")
                             .build());
         }
         return places;

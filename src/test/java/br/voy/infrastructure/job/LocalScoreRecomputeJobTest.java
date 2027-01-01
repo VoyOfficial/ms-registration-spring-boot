@@ -72,4 +72,48 @@ class LocalScoreRecomputeJobTest {
         assertTrue(places.get(1L).getLocalScoreSignals().contains("\"saves\":0"));
         assertNull(places.get(2L).getLocalScore());
     }
+
+    @Test
+    @DisplayName("A Google-only row with category and a stored score loses that score")
+    void googleOnlyCategoryLosesScore() {
+        Map<Long, Place> places = new LinkedHashMap<>();
+        places.put(
+                3L,
+                Place.builder()
+                        .id(3L)
+                        .name("Google Cafe")
+                        .origin(br.voy.domain.entity.PlaceOrigin.GOOGLE)
+                        .category("cafe")
+                        .localScore(new java.math.BigDecimal("0.400"))
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build());
+        MapPlaceRepository repository = new MapPlaceRepository(places);
+        new LocalScoreRecomputeJob(
+                        new LocalScoreCalculator(),
+                        repository,
+                        new br.voy.domain.repository.TouristHotspotRepository() {
+                            @Override
+                            public java.util.List<br.voy.domain.entity.TouristHotspot> findAll() {
+                                return java.util.List.of(
+                                        br.voy.domain.entity.TouristHotspot.builder()
+                                                .latitude(-29.37)
+                                                .longitude(-50.87)
+                                                .radiusMeters(800)
+                                                .build());
+                            }
+
+                            @Override
+                            public br.voy.domain.entity.TouristHotspot save(
+                                    br.voy.domain.entity.TouristHotspot hotspot) {
+                                return hotspot;
+                            }
+
+                            @Override
+                            public void deleteOsmDerivedByDestinationId(Long destinationId) {}
+                        })
+                .run();
+        assertNull(places.get(3L).getLocalScore());
+    }
 }

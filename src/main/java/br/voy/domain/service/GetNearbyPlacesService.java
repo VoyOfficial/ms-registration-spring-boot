@@ -59,6 +59,9 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
     @Autowired(required = false)
     private HardExclusionPolicy hardExclusionPolicy = new HardExclusionPolicy();
 
+    @Autowired(required = false)
+    private VisitPlacePolicy visitPlacePolicy = new VisitPlacePolicy();
+
     @Override
     public NearbyPlaces getNearbyPlaces(
             Coordinates coordinates, Integer radius, String placeType, String nextPageToken) {
@@ -92,7 +95,8 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
         String googleToken = state == null ? null : state.googleNextPageToken();
         boolean googleExhausted = state != null && state.googleExhausted();
 
-        PageWindow window = compose(snapshot, cursor, pending, List.of(), dbByGoogleId, center);
+        PageWindow window =
+                compose(snapshot, cursor, pending, List.of(), dbByGoogleId, center, placeType);
         if (window.places().size() < pageSize && !googleExhausted) {
             NearbyPlaces googleResponse =
                     fetchGoogle(center, radius, binding.placeType(), googleToken);
@@ -101,7 +105,15 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
             if (!googlePlaces.isEmpty()) {
                 persistGooglePlaces(googlePlaces, placeType);
             }
-            window = compose(snapshot, cursor, pending, googlePlaces, dbByGoogleId, center);
+            window =
+                    compose(
+                            snapshot,
+                            cursor,
+                            pending,
+                            googlePlaces,
+                            dbByGoogleId,
+                            center,
+                            placeType);
             googleToken = blankToNull(googleResponse.getNextTokenPage());
             googleExhausted = googleToken == null;
         }
@@ -202,7 +214,8 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
             List<String> pendingIds,
             List<Place> freshGoogle,
             Map<String, Place> dbByGoogleId,
-            Coordinates center) {
+            Coordinates center,
+            String placeType) {
         Set<String> snapshotGoogleIds = new HashSet<>();
         for (Place place : snapshot) {
             if (place.getGooglePlaceId() != null) {
@@ -449,7 +462,10 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
     }
 
     private boolean isHardExcluded(Place place) {
-        return hardExclusionPolicy != null && hardExclusionPolicy.isExcluded(place);
+        if (hardExclusionPolicy != null && hardExclusionPolicy.isExcluded(place)) {
+            return true;
+        }
+        return visitPlacePolicy != null && visitPlacePolicy.isExcluded(place);
     }
 
     private boolean matchesPlaceType(Place place, String placeType) {

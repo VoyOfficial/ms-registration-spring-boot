@@ -141,8 +141,8 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         long osmId =
                 jdbcTemplate.queryForObject(
                         "INSERT INTO registration.place "
-                                + "(name, address, latitude, longitude, origin, is_local, visibility, destination_id) "
-                                + "VALUES ('Lago Reuse', 'Rua', -29.420, -50.920, 'OSM', FALSE, 'PUBLISHED', "
+                                + "(name, address, latitude, longitude, origin, is_local, visibility, category, google_types, destination_id) "
+                                + "VALUES ('Lago Reuse', 'Rua', -29.420, -50.920, 'OSM', FALSE, 'PUBLISHED', 'cafe', 'cafe', "
                                 + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
                         Long.class);
         jdbcTemplate.update(
@@ -189,8 +189,8 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     void cafeAndCafeColonialStaySeparate() throws Exception {
         jdbcTemplate.update(
                 "INSERT INTO registration.place "
-                        + "(name, address, latitude, longitude, origin, visibility, destination_id) "
-                        + "VALUES ('Cafe', 'Rua', -29.430, -50.930, 'OSM', 'PUBLISHED', "
+                        + "(name, address, latitude, longitude, origin, visibility, category, google_types, destination_id) "
+                        + "VALUES ('Cafe', 'Rua', -29.430, -50.930, 'OSM', 'PUBLISHED', 'cafe', 'cafe', "
                         + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))");
         stampCoverage();
         stubGooglePlace("Cafe Colonial", "ChIJ-cafe-colonial", -29.430, -50.930);
@@ -218,15 +218,15 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         long highId =
                 jdbcTemplate.queryForObject(
                         "INSERT INTO registration.place "
-                                + "(name, address, latitude, longitude, origin, visibility, destination_id) "
-                                + "VALUES ('Ta High', 'Rua', -29.420, -50.920, 'OSM', 'PUBLISHED', "
+                                + "(name, address, latitude, longitude, origin, visibility, category, google_types, destination_id) "
+                                + "VALUES ('Ta High', 'Rua', -29.420, -50.920, 'OSM', 'PUBLISHED', 'cafe', 'cafe', "
                                 + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
                         Long.class);
         long lowId =
                 jdbcTemplate.queryForObject(
                         "INSERT INTO registration.place "
-                                + "(name, address, latitude, longitude, origin, visibility, destination_id) "
-                                + "VALUES ('Ta Low', 'Rua', -29.4202, -50.9202, 'OSM', 'PUBLISHED', "
+                                + "(name, address, latitude, longitude, origin, visibility, category, google_types, destination_id) "
+                                + "VALUES ('Ta Low', 'Rua', -29.4202, -50.9202, 'OSM', 'PUBLISHED', 'cafe', 'cafe', "
                                 + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
                         Long.class);
         jdbcTemplate.update(
@@ -245,6 +245,8 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .googlePlaceId("ChIJ-ta-low")
                                                 .latitude(-29.4202)
                                                 .longitude(-50.9202)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .visibility(PlaceVisibility.PUBLISHED)
                                                 .build(),
                                         Place.builder()
@@ -252,6 +254,8 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .googlePlaceId("ChIJ-ta-high")
                                                 .latitude(-29.420)
                                                 .longitude(-50.920)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .visibility(PlaceVisibility.PUBLISHED)
                                                 .build()),
                                 null));
@@ -276,8 +280,8 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
     void expiredGoogleRowStillServedByGet() throws Exception {
         jdbcTemplate.update(
                 "INSERT INTO registration.place "
-                        + "(name, address, latitude, longitude, origin, google_place_id, google_expires_at, visibility, destination_id) "
-                        + "VALUES ('Stale Google', 'Rua', -29.200, -50.700, 'GOOGLE', 'ChIJ-stale-http', NOW() - INTERVAL '2 days', 'PUBLISHED', "
+                        + "(name, address, latitude, longitude, origin, google_place_id, google_expires_at, visibility, category, google_types, destination_id) "
+                        + "VALUES ('Stale Google', 'Rua', -29.200, -50.700, 'GOOGLE', 'ChIJ-stale-http', NOW() - INTERVAL '2 days', 'PUBLISHED', 'cafe', 'cafe', "
                         + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))");
         mockMvc.perform(
                         get("/v1/places")
@@ -299,8 +303,8 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                 .value(org.hamcrest.Matchers.hasItem(true)));
         jdbcTemplate.update(
                 "INSERT INTO registration.place "
-                        + "(name, address, latitude, longitude, origin, google_place_id, google_expires_at, visibility, destination_id) "
-                        + "VALUES ('Null Expiry Google', 'Rua', -29.201, -50.701, 'GOOGLE', 'ChIJ-null-expiry', NULL, 'PUBLISHED', "
+                        + "(name, address, latitude, longitude, origin, google_place_id, google_expires_at, visibility, category, google_types, destination_id) "
+                        + "VALUES ('Null Expiry Google', 'Rua', -29.201, -50.701, 'GOOGLE', 'ChIJ-null-expiry', NULL, 'PUBLISHED', 'cafe', 'cafe', "
                         + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))");
         mockMvc.perform(
                         get("/v1/places/discover")
@@ -319,8 +323,8 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
         for (int i = 0; i < 21; i++) {
             jdbcTemplate.update(
                     "INSERT INTO registration.place "
-                            + "(name, address, latitude, longitude, origin, google_place_id, visibility, local_score, is_local, destination_id) "
-                            + "VALUES (?, 'Rua', ?, -50.800, 'GOOGLE', ?, 'PUBLISHED', 0.95, TRUE, "
+                            + "(name, address, latitude, longitude, origin, google_place_id, visibility, local_score, is_local, category, google_types, destination_id) "
+                            + "VALUES (?, 'Rua', ?, -50.800, 'GOOGLE', ?, 'PUBLISHED', 0.95, TRUE, 'cafe', 'cafe', "
                             + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela'))",
                     "V1 Google " + i,
                     -29.310 - (i * 0.0001),
@@ -364,6 +368,8 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                             .googlePlaceId("ChIJ-fb-" + i)
                             .latitude(-29.300 - (i * 0.0001))
                             .longitude(-50.790)
+                            .googleTypes("cafe")
+                            .category("cafe")
                             .visibility(PlaceVisibility.PUBLISHED)
                             .build());
         }
@@ -899,6 +905,8 @@ class DiscoverHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .googlePlaceId("ChIJ-accent-fallback")
                                                 .latitude(-29.211)
                                                 .longitude(-50.711)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .visibility(PlaceVisibility.PUBLISHED)
                                                 .build()),
                                 null));

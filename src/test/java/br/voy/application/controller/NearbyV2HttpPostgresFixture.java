@@ -117,6 +117,8 @@ abstract class NearbyV2HttpPostgresFixture {
                                         .googlePlaceId(googlePlaceId)
                                         .latitude(lat)
                                         .longitude(lon)
+                                        .googleTypes("cafe")
+                                        .category("cafe")
                                         .visibility(PlaceVisibility.PUBLISHED)
                                         .build()),
                         null);
@@ -130,8 +132,8 @@ abstract class NearbyV2HttpPostgresFixture {
             String name, double lat, double lon, boolean local, boolean observation, Double score) {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO registration.place "
-                        + "(name, address, latitude, longitude, origin, is_local, em_observacao, visibility, local_score, destination_id) "
-                        + "VALUES (?, 'Rua', ?, ?, 'OSM', ?, ?, 'PUBLISHED', ?, "
+                        + "(name, address, latitude, longitude, origin, is_local, em_observacao, visibility, local_score, category, google_types, destination_id) "
+                        + "VALUES (?, 'Rua', ?, ?, 'OSM', ?, ?, 'PUBLISHED', ?, 'cafe', 'cafe', "
                         + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
                 Long.class,
                 name,

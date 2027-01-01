@@ -209,6 +209,8 @@ class TripadvisorMappingIT {
                                                 .googlePlaceId("ChIJ-unmapped")
                                                 .latitude(-29.378)
                                                 .longitude(-50.876)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .visibility(PlaceVisibility.PUBLISHED)
                                                 .build()),
                                 null));
@@ -225,6 +227,8 @@ class TripadvisorMappingIT {
                                                 .googlePlaceId("ChIJ-lago")
                                                 .latitude(-29.378)
                                                 .longitude(-50.876)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .visibility(PlaceVisibility.PUBLISHED)
                                                 .build()),
                                 null));

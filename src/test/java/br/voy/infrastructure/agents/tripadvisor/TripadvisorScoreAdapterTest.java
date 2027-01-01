@@ -168,6 +168,7 @@ class TripadvisorScoreAdapterTest {
                             },
                             new br.voy.testsupport.MapPlaceRepository(),
                             new HardExclusionPolicy(),
+                            new br.voy.domain.service.VisitPlacePolicy(),
                             new DestinationQuotaCalculator(),
                             2000,
                             30);
@@ -205,6 +206,8 @@ class TripadvisorScoreAdapterTest {
                 .googlePlaceId("g-" + name)
                 .latitude(-29.37)
                 .longitude(-50.87)
+                .googleTypes("cafe")
+                .category("cafe")
                 .build();
     }
 }

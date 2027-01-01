@@ -126,6 +126,8 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                     .latitude(-29.421)
                                                     .longitude(-50.921)
                                                     .visibility(PlaceVisibility.PUBLISHED)
+                                                    .googleTypes("cafe")
+                                                    .category("cafe")
                                                     .build()),
                                     null);
                         });
@@ -173,6 +175,8 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .latitude(-29.431)
                                                 .longitude(-50.931)
                                                 .visibility(PlaceVisibility.PUBLISHED)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .build()),
                                 null));
         when(googlePlacesPort.fetchListPhoto("fallback-ref"))
@@ -215,6 +219,8 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                             .latitude(-29.484)
                             .longitude(-50.984)
                             .visibility(PlaceVisibility.PUBLISHED)
+                            .googleTypes("cafe")
+                            .category("cafe")
                             .build());
         }
         google.add(
@@ -225,6 +231,8 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                         .latitude(-29.480)
                         .longitude(-50.980)
                         .visibility(PlaceVisibility.PUBLISHED)
+                        .googleTypes("cafe")
+                        .category("cafe")
                         .build());
         when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
                 .thenReturn(new NearbyPlaces(google, null));
@@ -272,6 +280,8 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                             .latitude(-29.490 - (i * 0.0001))
                             .longitude(-50.990)
                             .visibility(PlaceVisibility.PUBLISHED)
+                            .googleTypes("cafe")
+                            .category("cafe")
                             .build());
         }
         when(googlePlacesPort.getNearbyPlacesWithoutPhotos(any(), anyInt(), any(), any()))
@@ -329,6 +339,8 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .latitude(-29.441)
                                                 .longitude(-50.941)
                                                 .visibility(PlaceVisibility.PUBLISHED)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .build()),
                                 null));
         when(googlePlacesPort.fetchListPhoto("fail-ref"))
@@ -429,6 +441,8 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .latitude(-29.491)
                                                 .longitude(-50.991)
                                                 .visibility(PlaceVisibility.PUBLISHED)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .build(),
                                         Place.builder()
                                                 .name("Brand New Closed")
@@ -437,6 +451,8 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .latitude(-29.491)
                                                 .longitude(-50.991)
                                                 .visibility(PlaceVisibility.PUBLISHED)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .build()),
                                 null));
 
@@ -488,6 +504,8 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .latitude(-29.492)
                                                 .longitude(-50.992)
                                                 .visibility(PlaceVisibility.PUBLISHED)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .build()),
                                 null));
 
@@ -778,6 +796,8 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .latitude(-29.510)
                                                 .longitude(-51.010)
                                                 .visibility(PlaceVisibility.PUBLISHED)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .build()),
                                 null));
 
@@ -830,6 +850,8 @@ class NearbyV2FallbackHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .latitude(lat)
                                                 .longitude(lon)
                                                 .visibility(PlaceVisibility.PUBLISHED)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .build()),
                                 null));
     }

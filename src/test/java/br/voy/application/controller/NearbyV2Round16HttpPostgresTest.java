@@ -101,8 +101,8 @@ class NearbyV2Round16HttpPostgresTest extends NearbyV2HttpPostgresFixture {
     private Long insertClippedOsm(String name, String address, double lat, double lon) {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO registration.place "
-                        + "(name, address, latitude, longitude, origin, visibility, destination_id) "
-                        + "VALUES (?, ?, ?, ?, 'OSM', 'PUBLISHED', "
+                        + "(name, address, latitude, longitude, origin, visibility, category, google_types, destination_id) "
+                        + "VALUES (?, ?, ?, ?, 'OSM', 'PUBLISHED', 'lodging', 'lodging', "
                         + "(SELECT id FROM registration.destination WHERE slug = 'gramado-canela')) RETURNING id",
                 Long.class,
                 name,
@@ -125,6 +125,8 @@ class NearbyV2Round16HttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                                 .longitude(lon)
                                                 .permanentlyClosed(closed)
                                                 .visibility(PlaceVisibility.PUBLISHED)
+                                                .googleTypes("cafe")
+                                                .category("cafe")
                                                 .build()),
                                 null));
     }

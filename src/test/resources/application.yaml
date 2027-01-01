@@ -102,6 +102,8 @@ voy:
       review-min: 0.65
     google:
       ttl-days: 30
+    ranking:
+      chain-name-tokens: mcdonald,mcdonalds,mequi,burger king,bk,starbucks,subway,kfc,habib,giraffas,bobs,pizza hut,dominos,hard rock
     local-score:
       curator-weight: 0.30
       local-share-weight: 0.25
