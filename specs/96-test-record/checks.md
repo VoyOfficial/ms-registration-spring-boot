@@ -12,10 +12,10 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [x] C2: V1–V46, inclusive V21 e V22, permanecem byte a byte iguais às de `develop` @ `6fcf079`. A limpeza entra só numa migration nova.
   - Prova: `git diff origin/develop...HEAD -- src/main/resources/db/migration` não altera nenhum arquivo V1–V46; `git diff --name-only origin/develop...HEAD -- src/main/resources/db/migration` lista só o arquivo novo (V47 ou a versão renumerada)
 
-- [x] C3: Depois do Flyway até a migration nova, `registration.place` não tem `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Os dez outros ids da V21 continuam presentes. A V47 só apaga ou aposenta a seed original intacta: identidade V21 completa, `origin = GOOGLE` e nenhuma outra linha da árvore com essa identidade.
-  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest`
+- [x] C3: Depois do Flyway até a migration nova, `registration.place` não tem `google_place_id = 'ChIJSpaceAdvCanelaTest01'`. Os dez outros ids da V21 continuam presentes. A seed intacta é a linha com identidade V21 completa, `origin = GOOGLE`, o id de teste, `merged_into_id` vazio e nenhuma linha absorvida.
+  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47DeletesIntactSeedWithoutAbsorbedRows,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47RemovesTestPlaceAndDependents`
 
-- [x] C4: A migration nova é idempotente. Apaga a seed só quando ela está intacta, segura o id de teste, não está absorvida e não tem linha absorvida. Se há qualquer linha absorvida, só limpa o id e o vínculo de teste. Nunca apaga lugar real. A prova migra até a versão anterior e reexecuta o SQL na segunda passagem.
+- [x] C4: A migration nova é idempotente. Apaga a seed só quando ela está intacta, não absorvida, com identidade V21 completa e sem nenhuma linha absorvida. Nos outros casos só limpa o `google_place_id` de teste e o vínculo Google de teste. Nunca aposenta, apaga ou reatribui linha real. A prova migra até a versão anterior e reexecuta o SQL na segunda passagem.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest`
 
 - [x] C5: `GET /v1/places/recommendations` em Gramado (`latitude=-29.3746`, `longitude=-50.8764`) num Postgres migrado até a versão nova não devolve `ChIJSpaceAdvCanelaTest01`. A prova é HTTP nesse banco, não só SQL.
@@ -42,28 +42,28 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [x] C12: `./mvnw clean verify` verde com `IT_DATASOURCE_*`.
   - Prova: `./mvnw clean verify`
 
-- [x] C13: Se um lugar real sem Google id absorveu o seed e herdou `ChIJSpaceAdvCanelaTest01`, a migration mantém o sobrevivente e os dados dele, zera esse `google_place_id`, remove só o vínculo Google de teste e aposenta a seed absorvida. Nunca apaga o sobrevivente real.
+- [x] C13: Se um lugar real sem Google id absorveu a seed e herdou `ChIJSpaceAdvCanelaTest01`, a V47 mantém o sobrevivente e os dados dele, zera esse `google_place_id` e remove só o vínculo Google de teste. A seed absorvida permanece PUBLISHED e fundida. Nunca aposenta, apaga ou reatribui linha real.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsSurvivorThatInheritedTestGoogleId`
 
-- [x] C14: Se o seed V21 absorveu um ou mais lugares reais, inclusive um filho `GOOGLE` sem `google_place_id`, a V47 não apaga a seed, não move OSM nem Tripadvisor, aposenta a seed e solta os filhos diretos. Cada filho conserva os dependentes que já estavam nele. A Tripadvisor da própria seed não é copiada para o filho. Space Adventure Canela não permanece publicada.
-  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47HidesSeedSurvivorWithoutMovingChildLinks,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsTwoChildrenOwnDependents,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47RemovesTestPlaceAndDependents,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47HidesSeedWithGoogleChildMissingGoogleId`
+- [x] C14: Se a seed V21 absorveu um ou mais lugares reais, inclusive um filho `GOOGLE` sem `google_place_id`, a V47 não apaga a seed, não move OSM nem Tripadvisor, não aposenta a seed e não solta os filhos. A seed fica PUBLISHED. Cada filho conserva os dependentes que já estavam nele. A Tripadvisor da própria seed não é copiada para o filho. Só o id de teste e o vínculo Google de teste somem. Trade-off aceito: com linha absorvida, Space Adventure Canela pode continuar nas listas, porque a V47 nunca aposenta linha real.
+  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsPublishedSeedSurvivorWithoutMovingChildLinks,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsPublishedSeedWithGoogleChildMissingGoogleId,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47RemovesTestPlaceAndDependents,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsTwoChildrenOwnDependents`
 
-- [x] C15: Cadeias seed → mid → root e seed → Fonte → root mantêm mid, Fonte e root. Um seed absorvido que ainda segura o id de teste é aposentado, sem apagar o sobrevivente. Seed absorvida com campos alterados não faz a V47 apagar o sobrevivente real.
-  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsSeedMidRootChain,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsSeedFonteRootChain,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47HidesMergedSeedStillHoldingTestGoogleId,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsRealHolderWhenAbsorbedSeedDrifted`
+- [x] C15: Cadeias seed → mid → root e seed → Fonte → root mantêm mid, Fonte e root. Uma seed absorvida que ainda segura o id de teste permanece PUBLISHED e fundida, sem apagar o sobrevivente. Seed absorvida com campos alterados não faz a V47 apagar o sobrevivente real. Só o id de teste e o vínculo Google de teste são limpos.
+  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsSeedMidRootChain,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsSeedFonteRootChain,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsPublishedMergedSeedStillHoldingTestGoogleId,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsRealHolderWhenAbsorbedSeedDrifted`
 
 - [x] C16: Um sobrevivente GOOGLE que só herdou `ChIJSpaceAdvCanelaTest01` permanece publicado e sem o id de teste.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsExactIdentityGoogleSurvivor,RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsDriftedSeedHoldingTestGoogleId`
 
-- [x] C17: Um lugar GOOGLE recomendado, sem Google id, que absorveu a seed e herdou o id de teste, permanece publicado; a seed fica oculta e Space Adventure Canela não volta a ser publicada.
+- [x] C17: Um lugar GOOGLE recomendado, sem Google id, que absorveu a seed e herdou o id de teste, permanece publicado; a seed absorvida permanece fundida e o id de teste some.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsRecommendedGoogleSurvivorThatInheritedTestId`
 
-- [x] C18: A Fonte sem Google id que absorveu a seed e herdou o id de teste permanece publicada; a seed fica oculta.
+- [x] C18: A Fonte sem Google id que absorveu a seed e herdou o id de teste permanece publicada; a seed absorvida permanece fundida.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsFonteWithoutGoogleIdThatInheritedTestId`
 
 - [x] C19: Um sobrevivente com identidade V21 que absorveu a seed derivada permanece publicado.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsIdentitySurvivorThatAbsorbedDriftedSeed`
 
-- [x] C20: Seed derivada com filho GOOGLE sem id: o filho fica publicado e nada é aposentado.
+- [x] C20: Seed derivada com filho GOOGLE sem id: o filho e a seed ficam publicados; nada é aposentado.
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47LeavesDriftedSeedAndGoogleChildPublished`
 
 - [x] C21: Detentor real sem filhos, só com o vínculo Google de teste, não é apagado.
@@ -77,12 +77,12 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - `./mvnw test -Dtest=FlywayMigrationTestPlaceIdGuardTest,RemoveSpaceAdventureCanelaTestPlaceMigrationTest,RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest`: 23 tests, 0 failures
 - `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 598/0/0/0, Failsafe 60/0/0/2, BUILD SUCCESS
 - Postgres migrado: Flyway 47; `ChIJSpaceAdvCanelaTest01` ausente; 10 ids V21 restantes
-- Com linha absorvida: raiz publicada, só o id e o vínculo de teste são limpos
+- Com linha absorvida: seed permanece PUBLISHED; só o id e o vínculo de teste são limpos
 
 ## Handoff
 
 - Plano: specs/96-test-record/plan.md
-- Landing: migration Flyway nova, `RemoveSpaceAdventureCanelaTestPlaceMigrationTest`, `RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest`, `FlywayMigrationTestPlaceIdGuardTest`
+- Landing: `V47__remove_space_adventure_canela_test_place.sql`, `RemoveSpaceAdventureCanelaTestPlaceMigrationTest`, `RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest`, `FlywayMigrationTestPlaceIdGuardTest`
 - Fora de escopo: editar V1–V46, #84 detalhe local, #97 Café da banca, fixtures `src/test`, OpenAPI, pull request
 - Verificador: `/speckit.verify` numa sessão que não implementou este código
-- Decisões adotadas: A1 DELETE, B1 FKs primeiro, C1 guard Flyway (INSERT, não DELETE), D1 fixtures intactas, E1 V47 renumerável, F1 só o id Test, G1 snapshot intacto, H1 sem #84/#97
+- Decisões adotadas: A1 DELETE só da seed intacta, B1 FKs da seed no caminho limpo, C1 guard Flyway (INSERT, não DELETE), D1 fixtures intactas, E1 V47 renumerável, F1 só o id Test, G1 snapshot intacto, H1 sem #84/#97

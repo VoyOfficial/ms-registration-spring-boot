@@ -167,8 +167,8 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
     }
 
     @Test
-    @DisplayName("V47 hides a seed survivor without moving the child links")
-    void v47HidesSeedSurvivorWithoutMovingChildLinks() throws Exception {
+    @DisplayName("V47 keeps a published seed survivor without moving the child links")
+    void v47KeepsPublishedSeedSurvivorWithoutMovingChildLinks() throws Exception {
         // cenary
         NearbyV2PostgresSupport.recreateEmpty();
         NearbyV2PostgresSupport.migrateTo("46");
@@ -239,8 +239,8 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
     }
 
     @Test
-    @DisplayName("V47 hides the seed when a Google child has no Google id")
-    void v47HidesSeedWithGoogleChildMissingGoogleId() throws Exception {
+    @DisplayName("V47 keeps the seed published when a Google child has no Google id")
+    void v47KeepsPublishedSeedWithGoogleChildMissingGoogleId() throws Exception {
         // cenary
         NearbyV2PostgresSupport.recreateEmpty();
         NearbyV2PostgresSupport.migrateTo("46");
@@ -706,8 +706,8 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
     }
 
     @Test
-    @DisplayName("V47 hides a merged seed that still holds the test Google id")
-    void v47HidesMergedSeedStillHoldingTestGoogleId() throws Exception {
+    @DisplayName("V47 keeps a published merged seed that still holds the test Google id")
+    void v47KeepsPublishedMergedSeedStillHoldingTestGoogleId() throws Exception {
         // cenary
         NearbyV2PostgresSupport.recreateEmpty();
         NearbyV2PostgresSupport.migrateTo("46");
