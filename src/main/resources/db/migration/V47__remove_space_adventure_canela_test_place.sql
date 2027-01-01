@@ -42,20 +42,23 @@ HAVING COUNT(*) = 1;
 CREATE TEMP TABLE v47_deletable_seed AS
 SELECT s.id
 FROM v47_seed s
-WHERE NOT EXISTS (
-    SELECT 1
-    FROM registration.place child
-    WHERE child.merged_into_id = s.id
-)
-AND NOT EXISTS (
-    SELECT 1
-    FROM registration.place_source_link link
-    WHERE link.place_id = s.id
-      AND NOT (
-          link.source = 'GOOGLE'
-          AND link.external_id = 'ChIJSpaceAdvCanelaTest01'
-      )
-);
+JOIN registration.place p ON p.id = s.id
+WHERE p.merged_into_id IS NULL
+  AND p.google_place_id = 'ChIJSpaceAdvCanelaTest01'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM registration.place child
+      WHERE child.merged_into_id = s.id
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM registration.place_source_link link
+      WHERE link.place_id = s.id
+        AND NOT (
+            link.source = 'GOOGLE'
+            AND link.external_id = 'ChIJSpaceAdvCanelaTest01'
+        )
+  );
 
 DELETE FROM registration.place_source_link
 WHERE place_id IN (SELECT id FROM v47_deletable_seed);
@@ -80,7 +83,9 @@ SET merged_into_id = NULL
 WHERE merged_into_id IN (
     SELECT s.id
     FROM v47_seed s
+    JOIN registration.place p ON p.id = s.id
     WHERE s.id NOT IN (SELECT id FROM v47_deletable_seed)
+      AND p.merged_into_id IS NULL
 );
 
 UPDATE registration.place

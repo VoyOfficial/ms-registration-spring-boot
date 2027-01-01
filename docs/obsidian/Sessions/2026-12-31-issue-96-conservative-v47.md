@@ -17,10 +17,9 @@ Corrigir a V47 em `fix/96-test-record` para não apagar nem reatribuir lugar rea
 ## Completado
 
 - [x] Seed identificada pelo id de teste e pela árvore `merged_into_id`, sem nome ou endereço
-- [x] Seed só é apagada quando não tem filho nem vínculo real
-- [x] Com filho real, a seed é aposentada e os filhos diretos são soltos, sem mover OSM nem Tripadvisor
-- [x] Provas Flyway Postgres das cadeias, dois filhos, seed absorvida com o id e seed com drift
-- [x] `./mvnw clean verify` com `IT_DATASOURCE_*` verde
+- [x] Seed só é apagada quando ainda segura o id de teste, não está absorvida, não tem filho e não tem vínculo real
+- [x] Nos casos ambíguos a seed é aposentada; filhos diretos da seed raiz são soltos, sem mover OSM nem Tripadvisor
+- [x] Provas Flyway Postgres das cadeias, dois filhos, mapping da seed, seed fundida com o id e seed absorvida com drift
 
 ## Arquivos
 

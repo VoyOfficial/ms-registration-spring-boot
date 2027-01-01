@@ -121,10 +121,13 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             NearbyV2PostgresSupport.migrateTo("47");
 
             // validation
-            assertEquals(0, countById(connection, seedId));
+            assertEquals(1, countById(connection, seedId));
+            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
+            assertEquals(String.valueOf(survivorId), mergedIntoById(connection, seedId));
             assertEquals(1, countById(connection, survivorId));
             assertEquals("Real Canela Park", text(connection, survivorId, "name"));
             assertEquals("Rua Real 10", text(connection, survivorId, "address"));
+            assertEquals("PUBLISHED", text(connection, survivorId, "visibility"));
             assertNull(googlePlaceId(connection, survivorId));
             assertEquals(0, countPlace(connection, TEST_PLACE_ID));
             assertEquals(
@@ -155,7 +158,8 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             MigrationSupport.apply(connection, "V47__remove_space_adventure_canela_test_place.sql");
             assertEquals(1, countById(connection, survivorId));
             assertNull(googlePlaceId(connection, survivorId));
-            assertEquals(0, countById(connection, seedId));
+            assertEquals(1, countById(connection, seedId));
+            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
         }
     }
 
@@ -338,6 +342,8 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             NearbyV2PostgresSupport.migrateTo("47");
 
             // validation
+            assertEquals(1, countById(connection, seedId));
+            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
             assertEquals(1, countById(connection, midId));
             assertEquals(1, countById(connection, rootId));
             assertEquals("Chain Root", text(connection, rootId, "name"));
@@ -384,6 +390,8 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             NearbyV2PostgresSupport.migrateTo("47");
 
             // validation
+            assertEquals(1, countById(connection, seedId));
+            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
             assertEquals(1, countById(connection, fonteId));
             assertEquals(1, countById(connection, rootId));
             assertEquals("Fonte do Amor Eterno", text(connection, fonteId, "name"));
@@ -476,8 +484,8 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
     }
 
     @Test
-    @DisplayName("V47 deletes a merged seed that still holds the test Google id")
-    void v47DeletesMergedSeedStillHoldingTestGoogleId() throws Exception {
+    @DisplayName("V47 hides a merged seed that still holds the test Google id")
+    void v47HidesMergedSeedStillHoldingTestGoogleId() throws Exception {
         // cenary
         NearbyV2PostgresSupport.recreateEmpty();
         NearbyV2PostgresSupport.migrateTo("46");
@@ -499,9 +507,12 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             NearbyV2PostgresSupport.migrateTo("47");
 
             // validation
-            assertEquals(0, countById(connection, seedId));
+            assertEquals(1, countById(connection, seedId));
+            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
+            assertEquals(String.valueOf(survivorId), mergedIntoById(connection, seedId));
             assertEquals(1, countById(connection, survivorId));
             assertEquals("ChIJ-real-holder-96", googlePlaceId(connection, survivorId));
+            assertEquals("PUBLISHED", text(connection, survivorId, "visibility"));
             assertEquals(0, countPlace(connection, TEST_PLACE_ID));
         }
     }
@@ -541,7 +552,9 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             NearbyV2PostgresSupport.migrateTo("47");
 
             // validation
-            assertEquals(0, countById(connection, seedId));
+            assertEquals(1, countById(connection, seedId));
+            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
+            assertEquals(String.valueOf(survivorId), mergedIntoById(connection, seedId));
             assertEquals(1, countById(connection, survivorId));
             assertEquals("Real Canela Park", text(connection, survivorId, "name"));
             assertEquals("PUBLISHED", text(connection, survivorId, "visibility"));
