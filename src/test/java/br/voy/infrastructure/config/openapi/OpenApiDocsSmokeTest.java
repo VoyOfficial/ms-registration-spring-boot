@@ -81,6 +81,10 @@ class OpenApiDocsSmokeTest {
         assertThat(paths.has("/v1/curators/places/{placeId}/tripadvisor-mapping")).isTrue();
         assertThat(paths.has("/v1/places/discover")).isTrue();
         assertThat(paths.has("/v1/admin/places/dedup/{id}/resolve")).isTrue();
+        JsonNode dedupResolvePost = paths.path("/v1/admin/places/dedup/{id}/resolve").path("post");
+        assertThat(dedupResolvePost.path("responses").has("422")).isTrue();
+        assertThat(dedupResolvePost.path("responses").path("422").path("description").asText())
+                .contains("blank or missing decision");
 
         JsonNode searchPost = paths.path("/v1/places/search").path("post");
         assertThat(searchPost.isMissingNode()).isFalse();

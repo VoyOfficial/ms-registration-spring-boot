@@ -98,6 +98,19 @@ class CuratorPlaceControllerTest {
     }
 
     @Test
+    @DisplayName("Blank curator body returns 422")
+    void blankCuratorBodyReturns422() throws Exception {
+        mockMvc.perform(
+                        post("/v1/curators/places")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.error").value("Validation"))
+                .andExpect(jsonPath("$.message").value("Validation Error"));
+    }
+
+    @Test
     @DisplayName("GET returns the curator's places")
     void listMine() throws Exception {
         when(listCuratedPlacesUseCase.listMine())

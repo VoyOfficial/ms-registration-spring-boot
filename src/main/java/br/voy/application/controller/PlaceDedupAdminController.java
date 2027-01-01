@@ -57,7 +57,7 @@ public class PlaceDedupAdminController {
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ApiResponse(
             responseCode = "422",
-            description = "Invalid decision",
+            description = "Invalid resolve payload, including a blank or missing decision",
             content = @Content(schema = @Schema(implementation = StandardError.class)))
     @ResponseStatus(OK)
     @PostMapping("/{id}/resolve")

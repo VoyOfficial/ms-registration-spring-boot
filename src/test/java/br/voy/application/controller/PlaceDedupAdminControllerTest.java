@@ -1,5 +1,6 @@
 package br.voy.application.controller;
 
+import static br.voy.testsupport.ValidationErrorAssertions.expectBlankDecision;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
@@ -71,5 +72,37 @@ class PlaceDedupAdminControllerTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"decision\":\"MERGE\"}"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Blank decision returns 422")
+    void blankDecisionReturns422() throws Exception {
+        expectBlankDecision(
+                mockMvc.perform(
+                        post("/v1/admin/places/dedup/9/resolve")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}")));
+    }
+
+    @Test
+    @DisplayName("Blank decision on the production URI returns 422")
+    void blankDecisionWithContextPathReturns422() throws Exception {
+        expectBlankDecision(
+                mockMvc.perform(
+                        post("/api/registration/v1/admin/places/dedup/9/resolve")
+                                .contextPath("/api/registration")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}")),
+                "/api/registration/v1/admin/places/dedup/9/resolve");
+    }
+
+    @Test
+    @DisplayName("Prefixed production URI without context path returns 404")
+    void prefixedUriWithoutContextPathReturns404() throws Exception {
+        mockMvc.perform(
+                        post("/api/registration/v1/admin/places/dedup/9/resolve")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isNotFound());
     }
 }

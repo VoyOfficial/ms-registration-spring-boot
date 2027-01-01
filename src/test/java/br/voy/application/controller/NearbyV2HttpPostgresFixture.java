@@ -143,12 +143,32 @@ abstract class NearbyV2HttpPostgresFixture {
     }
 
     protected Long insertAdmin() {
-        Long userId = insertUser("Admin", "54000000000992", "10987654322");
+        return insertAdminUser("Admin", "54000000000992", "10987654322");
+    }
+
+    protected Long insertAdminUser(String name, String phone, String cpf) {
+        Long userId = insertUser(name, phone, cpf);
         jdbcTemplate.update(
                 "INSERT INTO registration.user_role (user_id, role_id) "
                         + "SELECT ?, id FROM registration.role WHERE name = 'ADMIN'",
                 userId);
         return userId;
+    }
+
+    protected Long insertPendingDedupCandidate(String leftName, String rightName) {
+        long a = insertPlace(leftName, -29.40, -50.90, false, false, null);
+        long b = insertPlace(rightName, -29.40, -50.90, false, false, null);
+        long low = Math.min(a, b);
+        long high = Math.max(a, b);
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO registration.place_dedup_candidate "
+                        + "(place_a_id, place_b_id, place_low_id, place_high_id, score, state) "
+                        + "VALUES (?, ?, ?, ?, 0.70, 'PENDING_REVIEW') RETURNING id",
+                Long.class,
+                a,
+                b,
+                low,
+                high);
     }
 
     protected Long insertUser(String name, String phone, String cpf) {
