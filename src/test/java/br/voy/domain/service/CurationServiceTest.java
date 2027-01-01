@@ -420,6 +420,97 @@ class CurationServiceTest {
         org.mockito.Mockito.verify(placeRepository, org.mockito.Mockito.never()).savePlace(any());
     }
 
+    @Test
+    @DisplayName("Curation links a cross-language name at the same address")
+    void curationLinksCrossLanguageSameAddress() {
+        Place saved =
+                linkTranslated(
+                        publishedAddress(
+                                41L,
+                                "Rua das Flores, 100",
+                                "tourist_attraction",
+                                null,
+                                -29.37,
+                                -50.87),
+                        Place.builder()
+                                .name("eternal love spring")
+                                .address("Rua das Flores, 100")
+                                .category("tourist_attraction")
+                                .latitude(-29.37)
+                                .longitude(-50.87)
+                                .build());
+
+        assertLinked(saved, 41L);
+    }
+
+    @Test
+    @DisplayName("Curation links a specific-type twin 96 m away from a blank seed")
+    void curationLinksSpecificTypeTwinAtExactDistance() {
+        // cenary
+        Place existing =
+                publishedAddress(
+                        42L, "Av. Borges de Medeiros, 2659", null, null, -29.37855, -50.8744);
+        Place incoming =
+                Place.builder()
+                        .name("eternal love spring")
+                        .address("Avenida Borges de Medeiros, 2659")
+                        .googleTypes("establishment,point_of_interest,tourist_attraction")
+                        .latitude(-29.3794017)
+                        .longitude(-50.8742479)
+                        .build();
+
+        // action
+        Place saved = linkTranslated(existing, incoming);
+
+        // validation
+        assertLinked(saved, 42L);
+    }
+
+    private Place linkTranslated(Place existing, Place incoming) {
+        givenActiveCurator(7L, 3L);
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(java.util.List.of());
+        when(placeRepository.findResolvablePlacesWithoutPhotosNear(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(java.util.List.of(existing));
+        when(curationRepository.findByPlaceIdAndCuratorId(existing.getId(), 3L))
+                .thenReturn(Optional.empty());
+        when(placeRepository.savePlace(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        return service.curate(incoming, "LOCAL", "note", null);
+    }
+
+    private static Place publishedAddress(
+            long id,
+            String address,
+            String category,
+            String googleTypes,
+            double latitude,
+            double longitude) {
+        return Place.builder()
+                .id(id)
+                .name("fonte local")
+                .address(address)
+                .category(category)
+                .googleTypes(googleTypes)
+                .origin(PlaceOrigin.GOOGLE)
+                .visibility(br.voy.domain.entity.PlaceVisibility.PUBLISHED)
+                .latitude(latitude)
+                .longitude(longitude)
+                .build();
+    }
+
+    private void assertLinked(Place saved, long id) {
+        assertEquals(id, saved.getId());
+        assertEquals(PlaceOrigin.GOOGLE, saved.getOrigin());
+        org.mockito.Mockito.verify(placeRepository, org.mockito.Mockito.never())
+                .savePlace(org.mockito.ArgumentMatchers.argThat(place -> place.getId() == null));
+    }
+
     private void givenActiveCurator(long userId, long curatorId) {
         when(currentUserPort.getCurrentUserId()).thenReturn(userId);
         when(roleRepository.hasRole(userId, RoleName.CURATOR)).thenReturn(true);

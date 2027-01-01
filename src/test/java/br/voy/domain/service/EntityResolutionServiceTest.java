@@ -109,4 +109,248 @@ class EntityResolutionServiceTest {
         assertEquals(PlaceVisibility.PUBLISHED, published.getVisibility());
         assertNull(published.getMergedIntoId());
     }
+
+    @Test
+    @DisplayName("Cross-language names at the same address auto-merge")
+    void crossLanguageSameAddressAutoMerges() {
+        Place left =
+                addressPlace(
+                        1L,
+                        "fonte local",
+                        "Av. Borges de Medeiros, 2659",
+                        "tourist_attraction",
+                        null);
+        Place right =
+                addressPlace(
+                        2L,
+                        "eternal love spring",
+                        "Avenida Borges de Medeiros, 2659",
+                        "tourist_attraction",
+                        null);
+
+        assertTrue(service.score(left, right) >= 0.85d);
+        assertEquals(DedupBand.AUTO_MERGE, service.decide(service.score(left, right)));
+    }
+
+    @Test
+    @DisplayName("Address rule needs a door number and stays inside the distance limits")
+    void addressRuleRequiresNumberAndDistance() {
+        // cenary
+        Place numbered = addressPlace(1L, "fonte local", "Rua das Flores, 100", "cafe", null);
+        Place noDoor = addressPlace(2L, "eternal love spring", "Rua das Flores", "cafe", null);
+        Place far =
+                addressPlace(3L, "eternal love spring", "Rua das Flores, 100", "cafe", null)
+                        .toBuilder()
+                        .latitude(-29.38)
+                        .build();
+        Place seed =
+                addressPlace(4L, "fonte local", "Av. Borges de Medeiros, 2659", null, null)
+                        .toBuilder()
+                        .latitude(-29.37855)
+                        .longitude(-50.8744)
+                        .build();
+        Place google =
+                addressPlace(
+                                5L,
+                                "eternal love spring",
+                                "Avenida Borges de Medeiros, 2659",
+                                null,
+                                "establishment,point_of_interest,tourist_attraction")
+                        .toBuilder()
+                        .latitude(-29.3794017)
+                        .longitude(-50.8742479)
+                        .build();
+        Place genericLeft =
+                addressPlace(
+                                6L,
+                                "fonte local",
+                                "Rua das Flores, 100",
+                                null,
+                                "establishment,point_of_interest")
+                        .toBuilder()
+                        .latitude(-29.37855)
+                        .longitude(-50.8744)
+                        .build();
+        Place genericRight =
+                addressPlace(
+                                7L,
+                                "eternal love spring",
+                                "Rua das Flores, 100",
+                                null,
+                                "establishment,point_of_interest")
+                        .toBuilder()
+                        .latitude(-29.3794017)
+                        .longitude(-50.8742479)
+                        .build();
+        Place beyond =
+                addressPlace(
+                                8L,
+                                "eternal love spring",
+                                "Avenida Borges de Medeiros, 2659",
+                                null,
+                                "tourist_attraction")
+                        .toBuilder()
+                        .latitude(-29.38005)
+                        .longitude(-50.8744)
+                        .build();
+        Place otherDoor =
+                addressPlace(
+                                9L,
+                                "eternal love spring",
+                                "Avenida Borges de Medeiros, 2660",
+                                null,
+                                "tourist_attraction")
+                        .toBuilder()
+                        .latitude(-29.37882)
+                        .longitude(-50.8744)
+                        .build();
+        Place categoryLeft =
+                addressPlace(10L, "fonte local", "Rua das Flores, 100", "cafe", null).toBuilder()
+                        .latitude(-29.37855)
+                        .longitude(-50.8744)
+                        .build();
+        Place categoryRight =
+                addressPlace(11L, "eternal love spring", "Rua das Flores, 100", "cafe", null)
+                        .toBuilder()
+                        .latitude(-29.3794017)
+                        .longitude(-50.8742479)
+                        .build();
+        Place otherStreet =
+                addressPlace(
+                                12L,
+                                "eternal love spring",
+                                "Rua das Pedras, 100",
+                                null,
+                                "tourist_attraction")
+                        .toBuilder()
+                        .latitude(-29.3794017)
+                        .longitude(-50.8742479)
+                        .build();
+        Place shop =
+                addressPlace(13L, "fonte local", "Rua das Flores, 100", null, "clothing_store")
+                        .toBuilder()
+                        .latitude(-29.37855)
+                        .longitude(-50.8744)
+                        .build();
+        Place kitchen =
+                addressPlace(14L, "eternal love spring", "Rua das Flores, 100", null, "restaurant")
+                        .toBuilder()
+                        .latitude(-29.3794017)
+                        .longitude(-50.8742479)
+                        .build();
+
+        // action
+        // validation
+        assertTrue(service.score(numbered, noDoor) < 0.85d);
+        assertTrue(service.score(numbered, far) < 0.85d);
+        assertTrue(service.score(seed, google) >= 0.85d);
+        assertTrue(service.score(genericLeft, genericRight) < 0.85d);
+        assertTrue(service.score(seed, beyond) < 0.85d);
+        assertTrue(service.score(seed, otherDoor) < 0.85d);
+        assertTrue(service.score(categoryLeft, categoryRight) < 0.85d);
+        assertTrue(service.score(seed, otherStreet) < 0.85d);
+        assertTrue(service.score(shop, kitchen) < 0.85d);
+    }
+
+    @Test
+    @DisplayName("Different categories stay on the name score")
+    void incompatibleCategoriesStayOnNameScore() {
+        Place left = addressPlace(1L, "fonte local", "Rua das Flores, 100", "lodging", null);
+        Place right =
+                addressPlace(2L, "eternal love spring", "Rua das Flores, 100", "restaurant", null);
+
+        assertTrue(service.score(left, right) < 0.85d);
+        assertEquals(DedupBand.SEPARATE, service.decide(service.score(left, right)));
+    }
+
+    @Test
+    @DisplayName("Generic Google types alone do not close the address rule")
+    void genericGoogleTypesDoNotAddressMerge() {
+        Place left =
+                addressPlace(
+                        1L,
+                        "fonte local",
+                        "Rua das Flores, 100",
+                        null,
+                        "establishment,point_of_interest");
+        Place right =
+                addressPlace(
+                        2L,
+                        "eternal love spring",
+                        "Rua das Flores, 100",
+                        null,
+                        "establishment,point_of_interest");
+
+        assertTrue(service.score(left, right) < 0.85d);
+    }
+
+    @Test
+    @DisplayName("A blank category still merges when the other side has a specific type")
+    void blankCategoryStillMergesOnAddressWhenOtherHasSpecificType() {
+        Place seed = addressPlace(1L, "fonte local", "Rua das Flores, 100", null, null);
+        Place google =
+                addressPlace(
+                        2L,
+                        "eternal love spring",
+                        "Rua das Flores, 100",
+                        null,
+                        "establishment,point_of_interest,tourist_attraction");
+
+        assertTrue(service.score(seed, google) >= 0.85d);
+    }
+
+    @Test
+    @DisplayName("Disjoint specific Google types do not address-merge")
+    void disjointGoogleTypesDoNotAddressMerge() {
+        Place left = addressPlace(1L, "fonte local", "Rua das Flores, 100", null, "restaurant");
+        Place right =
+                addressPlace(
+                        2L, "eternal love spring", "Rua das Flores, 100", null, "clothing_store");
+
+        assertTrue(service.score(left, right) < 0.85d);
+    }
+
+    @Test
+    @DisplayName("Both sides without category and specific type do not address-merge")
+    void bothBlankCategoryAndTypesDoNotAddressMerge() {
+        Place left = addressPlace(1L, "fonte local", "Rua das Flores, 100", null, null);
+        Place right = addressPlace(2L, "eternal love spring", "Rua das Flores, 100", null, null);
+
+        assertTrue(service.score(left, right) < 0.85d);
+    }
+
+    @Test
+    @DisplayName("A blank seed row does not merge with a Google twin that only has generic types")
+    void blankSeedDoesNotMergeWithGenericGoogleTypes() {
+        Place seed =
+                addressPlace(
+                        1L,
+                        "fonte local",
+                        "Av. Borges de Medeiros, 2659 - Centro, Gramado - RS, 95670-000",
+                        null,
+                        null);
+        Place google =
+                addressPlace(
+                        2L,
+                        "eternal love spring",
+                        "Avenida Borges de Medeiros, 2659",
+                        null,
+                        "establishment,point_of_interest");
+
+        assertTrue(service.score(seed, google) < 0.85d);
+    }
+
+    private static Place addressPlace(
+            long id, String name, String address, String category, String googleTypes) {
+        return Place.builder()
+                .id(id)
+                .name(name)
+                .address(address)
+                .category(category)
+                .googleTypes(googleTypes)
+                .latitude(-29.37)
+                .longitude(-50.87)
+                .visibility(PlaceVisibility.PUBLISHED)
+                .build();
+    }
 }

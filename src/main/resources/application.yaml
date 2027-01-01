@@ -113,6 +113,9 @@ voy:
       name-weight: 0.50
       distance-weight: 0.35
       category-weight: 0.15
+      address-match-meters: 50
+      address-exact-match-meters: 150
+      heal-on-startup: true
     google:
       ttl-days: 30
     local-score:

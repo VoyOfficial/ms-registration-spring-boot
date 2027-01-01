@@ -26,6 +26,12 @@ public class PlacePersistService {
     @Autowired private OwnBasePlaceMatcher ownBasePlaceMatcher;
 
     @Autowired(required = false)
+    private PublishedPlaceAddressMatcher publishedPlaceAddressMatcher;
+
+    @Autowired(required = false)
+    private PublishedPlaceFinder publishedPlaceFinder;
+
+    @Autowired(required = false)
     private DestinationAssignment destinationAssignment;
 
     @Value("${voy.places.google.ttl-days:30}")
@@ -36,6 +42,12 @@ public class PlacePersistService {
         var existingPlace = placeRepository.findPlaceByGooglePlaceId(place.getGooglePlaceId());
 
         if (existingPlace.isPresent()) {
+            return;
+        }
+        Optional<Place> matched = findExisting(place);
+        if (matched.isPresent()) {
+            writeGoogleLink(
+                    matched.get().toBuilder().googlePlaceId(place.getGooglePlaceId()).build());
             return;
         }
 
@@ -116,7 +128,17 @@ public class PlacePersistService {
             }
             return identity;
         }
-        return ownBasePlaceMatcher.match(incoming);
+        if (publishedPlaceFinder != null) {
+            return publishedPlaceFinder.nameThenAddress(incoming);
+        }
+        Optional<Place> named = ownBasePlaceMatcher.match(incoming);
+        if (named.isPresent()) {
+            return named;
+        }
+        if (publishedPlaceAddressMatcher == null) {
+            return Optional.empty();
+        }
+        return publishedPlaceAddressMatcher.match(incoming);
     }
 
     private static boolean heldGoogleId(Place incoming, Place holder) {
@@ -159,9 +181,18 @@ public class PlacePersistService {
             current = moveGoogleIdOntoSurvivor(current, incoming.getGooglePlaceId());
             PlaceOrigin origin =
                     current.getOrigin() != null ? current.getOrigin() : incoming.getOrigin();
+            boolean sameGoogleId =
+                    incoming.getGooglePlaceId() != null
+                            && incoming.getGooglePlaceId().equals(current.getGooglePlaceId());
+            String keptName =
+                    sameGoogleId
+                                    || PlaceNameNormalizer.sameName(
+                                            incoming.getName(), current.getName())
+                            ? firstText(incoming.getName(), current.getName())
+                            : firstText(current.getName(), incoming.getName());
             Place updated =
                     current.toBuilder()
-                            .name(firstText(incoming.getName(), current.getName()))
+                            .name(keptName)
                             .latitude(incoming.getLatitude())
                             .longitude(incoming.getLongitude())
                             .rating(

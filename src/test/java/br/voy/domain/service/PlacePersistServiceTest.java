@@ -47,6 +47,15 @@ class PlacePersistServiceTest {
                 persistService,
                 "ownBasePlaceMatcher",
                 new OwnBasePlaceMatcher(placeRepository, linkRepository));
+        PublishedPlaceAddressMatcher addressMatcher =
+                new PublishedPlaceAddressMatcher(placeRepository);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                persistService, "publishedPlaceAddressMatcher", addressMatcher);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                persistService,
+                "publishedPlaceFinder",
+                new PublishedPlaceFinder(
+                        new OwnBasePlaceMatcher(placeRepository, linkRepository), addressMatcher));
     }
 
     @Test
@@ -265,6 +274,162 @@ class PlacePersistServiceTest {
     }
 
     @Test
+    @DisplayName("Upsert keeps the stored name when the address matcher joins a translated name")
+    void upsertKeepsStoredNameOnAddressMatch() {
+        Place stored =
+                Place.builder()
+                        .id(21L)
+                        .name("fonte local")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .origin(PlaceOrigin.GOOGLE)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .googlePlaceId("ChIJ-stored")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        Place incoming =
+                Place.builder()
+                        .name("eternal love spring")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .googlePlaceId("ChIJ-incoming")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        stubAddressLookup("ChIJ-incoming", stored);
+        when(placeRepository.savePlace(any(Place.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Place saved = persistService.upsertPreservingOrigin(incoming);
+
+        assertKeptStoredName(saved, 21L);
+    }
+
+    @Test
+    @DisplayName("saveIfAbsent does not insert a cross-language duplicate at the same address")
+    void saveIfAbsentDoesNotInsertCrossLanguageDuplicate() {
+        Place stored =
+                Place.builder()
+                        .id(22L)
+                        .name("fonte local")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .origin(PlaceOrigin.GOOGLE)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .googlePlaceId("ChIJ-stored-2")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        Place incoming =
+                Place.builder()
+                        .name("eternal love spring")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .googlePlaceId("ChIJ-incoming-2")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        stubAddressLookup("ChIJ-incoming-2", stored);
+
+        persistService.saveIfAbsent(incoming);
+
+        verify(placeRepository, never()).savePlace(any(Place.class));
+    }
+
+    @Test
+    @DisplayName("Upsert keeps the stored name when a specific-type twin is 96 m away")
+    void upsertKeepsStoredNameOnAddressMatchAtExactDistance() {
+        // cenary
+        Place stored = seedWithoutTypes(31L, "ChIJ-stored-96");
+        Place incoming = googleTwinWithSpecificType("ChIJ-incoming-96");
+        stubAddressLookup("ChIJ-incoming-96", stored);
+        when(placeRepository.savePlace(any(Place.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        // action
+        Place saved = persistService.upsertPreservingOrigin(incoming);
+
+        // validation
+        assertKeptStoredName(saved, 31L);
+    }
+
+    @Test
+    @DisplayName("saveIfAbsent does not insert a specific-type twin 96 m away")
+    void saveIfAbsentDoesNotInsertSpecificTypeTwinAtExactDistance() {
+        // cenary
+        Place stored = seedWithoutTypes(32L, "ChIJ-stored-96b");
+        Place incoming = googleTwinWithSpecificType("ChIJ-incoming-96b");
+        stubAddressLookup("ChIJ-incoming-96b", stored);
+
+        // action
+        persistService.saveIfAbsent(incoming);
+
+        // validation
+        verify(placeRepository, never()).savePlace(any(Place.class));
+    }
+
+    @Test
+    @DisplayName("Upsert inserts when only category matches at 96 m")
+    void upsertInsertsWhenOnlyCategoryMatchesAtNinetySixMeters() {
+        // cenary
+        Place stored =
+                seedWithoutTypes(33L, "ChIJ-stored-96c").toBuilder()
+                        .category("cafe")
+                        .googleTypes(null)
+                        .build();
+        Place incoming =
+                googleTwinWithSpecificType("ChIJ-incoming-96c").toBuilder()
+                        .category("cafe")
+                        .googleTypes(null)
+                        .build();
+        stubAddressLookup("ChIJ-incoming-96c", stored);
+        when(placeRepository.savePlace(any(Place.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        // action
+        persistService.upsertPreservingOrigin(incoming);
+
+        // validation
+        verify(placeRepository)
+                .savePlace(org.mockito.ArgumentMatchers.argThat(place -> place.getId() == null));
+    }
+
+    @Test
+    @DisplayName("Upsert updates the display name when the Google place id matches")
+    void upsertUpdatesNameOnGooglePlaceIdMatch() {
+        Place stored =
+                Place.builder()
+                        .id(23L)
+                        .name("fonte local")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .origin(PlaceOrigin.GOOGLE)
+                        .visibility(PlaceVisibility.PUBLISHED)
+                        .googlePlaceId("ChIJ-same")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        Place incoming =
+                Place.builder()
+                        .name("eternal love spring")
+                        .address("Rua das Flores, 100")
+                        .category("tourist_attraction")
+                        .googlePlaceId("ChIJ-same")
+                        .latitude(-29.37)
+                        .longitude(-50.87)
+                        .build();
+        when(placeRepository.findPlaceByGooglePlaceId("ChIJ-same")).thenReturn(Optional.of(stored));
+        when(placeRepository.savePlace(any(Place.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Place saved = persistService.upsertPreservingOrigin(incoming);
+
+        assertEquals(23L, saved.getId());
+        assertEquals("eternal love spring", saved.getName());
+    }
+
+    @Test
     @DisplayName("Should propagate exception when save fails")
     void shouldPropagateExceptionWhenSaveFails() {
         Place place = createTestPlace("Error Place", null);
@@ -318,6 +483,53 @@ class PlacePersistServiceTest {
                 .visibility(visibility)
                 .latitude(latitude)
                 .longitude(longitude)
+                .build();
+    }
+
+    private void assertKeptStoredName(Place saved, long id) {
+        assertEquals(id, saved.getId());
+        assertEquals("fonte local", saved.getName());
+        verify(placeRepository, never())
+                .savePlace(org.mockito.ArgumentMatchers.argThat(place -> place.getId() == null));
+    }
+
+    private void stubAddressLookup(String googlePlaceId, Place stored) {
+        when(placeRepository.findPlaceByGooglePlaceId(googlePlaceId)).thenReturn(Optional.empty());
+        when(linkRepository.findBySourceAndExternalId(PlaceSource.GOOGLE, googlePlaceId))
+                .thenReturn(Optional.empty());
+        when(placeRepository.findOwnBaseCandidates(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of());
+        when(placeRepository.findResolvablePlacesWithoutPhotosNear(
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyDouble(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(stored));
+    }
+
+    private static Place seedWithoutTypes(long id, String googlePlaceId) {
+        return Place.builder()
+                .id(id)
+                .name("fonte local")
+                .address("Av. Borges de Medeiros, 2659")
+                .origin(PlaceOrigin.GOOGLE)
+                .visibility(PlaceVisibility.PUBLISHED)
+                .googlePlaceId(googlePlaceId)
+                .latitude(-29.37855)
+                .longitude(-50.8744)
+                .build();
+    }
+
+    private static Place googleTwinWithSpecificType(String googlePlaceId) {
+        return Place.builder()
+                .name("eternal love spring")
+                .address("Avenida Borges de Medeiros, 2659")
+                .googleTypes("establishment,point_of_interest,tourist_attraction")
+                .googlePlaceId(googlePlaceId)
+                .latitude(-29.3794017)
+                .longitude(-50.8742479)
                 .build();
     }
 }

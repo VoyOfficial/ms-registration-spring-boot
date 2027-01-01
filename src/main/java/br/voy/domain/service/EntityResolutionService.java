@@ -32,6 +32,8 @@ public class EntityResolutionService {
     private final double nameWeight;
     private final double distanceWeight;
     private final double categoryWeight;
+    private final int addressMatchMeters;
+    private final int addressExactMatchMeters;
     private final PlaceRepository placeRepository;
     private final PlaceSourceLinkRepository linkRepository;
     private final DedupCandidateRepository dedupCandidateRepository;
@@ -43,7 +45,29 @@ public class EntityResolutionService {
     private TripadvisorMappingRepository tripadvisorMappingRepository;
 
     public EntityResolutionService() {
-        this(null, null, null, 0.85d, 0.65d, 0.50d, 0.35d, 0.15d);
+        this(null, null, null, 0.85d, 0.65d, 0.50d, 0.35d, 0.15d, 50, 150);
+    }
+
+    public EntityResolutionService(
+            PlaceRepository placeRepository,
+            PlaceSourceLinkRepository linkRepository,
+            DedupCandidateRepository dedupCandidateRepository,
+            double autoMerge,
+            double reviewMin,
+            double nameWeight,
+            double distanceWeight,
+            double categoryWeight) {
+        this(
+                placeRepository,
+                linkRepository,
+                dedupCandidateRepository,
+                autoMerge,
+                reviewMin,
+                nameWeight,
+                distanceWeight,
+                categoryWeight,
+                50,
+                150);
     }
 
     @Autowired
@@ -55,7 +79,10 @@ public class EntityResolutionService {
             @Value("${voy.places.dedup.review-min:0.65}") double reviewMin,
             @Value("${voy.places.dedup.name-weight:0.50}") double nameWeight,
             @Value("${voy.places.dedup.distance-weight:0.35}") double distanceWeight,
-            @Value("${voy.places.dedup.category-weight:0.15}") double categoryWeight) {
+            @Value("${voy.places.dedup.category-weight:0.15}") double categoryWeight,
+            @Value("${voy.places.dedup.address-match-meters:50}") int addressMatchMeters,
+            @Value("${voy.places.dedup.address-exact-match-meters:150}")
+                    int addressExactMatchMeters) {
         this.placeRepository = placeRepository;
         this.linkRepository = linkRepository;
         this.dedupCandidateRepository = dedupCandidateRepository;
@@ -64,6 +91,12 @@ public class EntityResolutionService {
         this.nameWeight = nameWeight;
         this.distanceWeight = distanceWeight;
         this.categoryWeight = categoryWeight;
+        this.addressMatchMeters = addressMatchMeters;
+        this.addressExactMatchMeters = addressExactMatchMeters;
+    }
+
+    private int addressSearchMeters() {
+        return Math.max(addressMatchMeters, addressExactMatchMeters);
     }
 
     public DedupBand decide(double score) {
@@ -98,7 +131,11 @@ public class EntityResolutionService {
                                 .equals(PlaceNameNormalizer.normalize(right.getCategory()))
                         ? 1d
                         : 0d;
-        return nameWeight * name + distanceWeight * distance + categoryWeight * category;
+        double scored = nameWeight * name + distanceWeight * distance + categoryWeight * category;
+        if (AddressDedupRule.closes(left, right, addressMatchMeters, addressExactMatchMeters)) {
+            return Math.max(scored, autoMerge);
+        }
+        return scored;
     }
 
     public Place hideIncoming(Place incoming) {
@@ -168,6 +205,42 @@ public class EntityResolutionService {
         return pairPlaces(placeRepository.findResolvablePlacesWithoutPhotos());
     }
 
+    @Transactional
+    public int healAddressDuplicates() {
+        int applied = 0;
+        if (placeRepository == null) {
+            return 0;
+        }
+        for (Place current : placeRepository.findResolvablePlacesWithoutPhotos()) {
+            if (current.getVisibility() != null
+                    && current.getVisibility() != PlaceVisibility.PUBLISHED) {
+                continue;
+            }
+            List<Place> candidates =
+                    placeRepository.findResolvablePlacesWithoutPhotosNear(
+                            current.getLatitude(), current.getLongitude(), addressSearchMeters());
+            for (Place other : candidates) {
+                if (other.getId() == null
+                        || current.getId() == null
+                        || other.getId() <= current.getId()) {
+                    continue;
+                }
+                if (other.getVisibility() != null
+                        && other.getVisibility() != PlaceVisibility.PUBLISHED) {
+                    continue;
+                }
+                if (!AddressDedupRule.closes(
+                        current, other, addressMatchMeters, addressExactMatchMeters)) {
+                    continue;
+                }
+                if (persistPair(current, other, null)) {
+                    applied++;
+                }
+            }
+        }
+        return applied;
+    }
+
     private int pairPlaces(List<Place> places) {
         int applied = 0;
         for (Place current : places) {
@@ -198,6 +271,7 @@ public class EntityResolutionService {
         }
         Place best = null;
         double bestScore = -1d;
+        boolean addressMerged = false;
         for (Place other :
                 placeRepository.findResolvablePlacesWithoutPhotosNear(
                         incoming.getLatitude(), incoming.getLongitude(), 500)) {
@@ -207,11 +281,26 @@ public class EntityResolutionService {
             if (other.getId() == null || other.getId().equals(incoming.getId())) {
                 continue;
             }
+            if (AddressDedupRule.closes(
+                    incoming, other, addressMatchMeters, addressExactMatchMeters)) {
+                persistPair(other, incoming, incoming.getId());
+                Place reloadedIncoming = reload(incoming);
+                Place reloadedOther = reload(other);
+                if (reloadedIncoming.getMergedIntoId() != null
+                        || reloadedOther.getMergedIntoId() != null) {
+                    addressMerged = true;
+                    incoming = reloadedIncoming;
+                    break;
+                }
+            }
             double scored = score(incoming, other);
             if (scored > bestScore) {
                 bestScore = scored;
                 best = other;
             }
+        }
+        if (addressMerged) {
+            return DedupBand.AUTO_MERGE;
         }
         if (best == null) {
             return DedupBand.SEPARATE;
@@ -239,7 +328,8 @@ public class EntityResolutionService {
         }
         long low = DedupCandidate.low(left.getId(), right.getId());
         long high = DedupCandidate.high(left.getId(), right.getId());
-        if (dedupCandidateRepository.findByPair(low, high).isPresent()) {
+        DedupCandidate existing = dedupCandidateRepository.findByPair(low, high).orElse(null);
+        if (existing != null && !reevaluateAutomatic(existing)) {
             return false;
         }
         Place older = left.getId() < right.getId() ? reload(left) : reload(right);
@@ -268,8 +358,16 @@ public class EntityResolutionService {
             Place incoming = incomingId.equals(older.getId()) ? older : newer;
             placeRepository.savePlace(hideIncoming(incoming));
         }
-        dedupCandidateRepository.save(candidate(older, newer, scored, band));
+        DedupCandidate next = candidate(older, newer, scored, band);
+        if (existing != null) {
+            next = next.toBuilder().id(existing.getId()).createdAt(existing.getCreatedAt()).build();
+        }
+        dedupCandidateRepository.save(next);
         return true;
+    }
+
+    private static boolean reevaluateAutomatic(DedupCandidate existing) {
+        return existing.getState() == DedupState.KEPT_SEPARATE && existing.getResolvedBy() == null;
     }
 
     private static boolean sameDedupNeighborhood(Place left, Place right) {

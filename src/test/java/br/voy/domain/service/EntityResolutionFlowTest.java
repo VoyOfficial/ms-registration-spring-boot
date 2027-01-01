@@ -111,6 +111,133 @@ class EntityResolutionFlowTest {
         assertEquals(2, store.linkCount());
     }
 
+    @Test
+    @DisplayName("The job merges a cross-language pair that shares street and door number")
+    void jobMergesCrossLanguageSameAddress() {
+        PlaceStore store = new PlaceStore();
+        store.save(
+                addressPlace(
+                        11L, "fonte local", "Av. Borges de Medeiros, 2659", "tourist_attraction"));
+        store.save(
+                addressPlace(
+                        12L,
+                        "eternal love spring",
+                        "Avenida Borges de Medeiros, 2659",
+                        "tourist_attraction"));
+        EntityResolutionService resolution = resolution(store);
+
+        new EntityResolutionJob(resolution).run();
+
+        assertEquals(11L, store.get(12L).getMergedIntoId());
+        assertEquals(DedupState.MERGED, store.candidate(11L, 12L).getState());
+    }
+
+    @Test
+    @DisplayName("Incoming address merge wins even when another neighbor has a closer name")
+    void resolveIncomingMergesAddressPairDespiteCloserNameNeighbor() {
+        PlaceStore store = new PlaceStore();
+        store.save(addressPlace(21L, "fonte local", "Rua das Flores, 100", "tourist_attraction"));
+        store.save(addressPlace(22L, "fonte loca", "Rua das Pedras, 200", "tourist_attraction"));
+        Place incoming =
+                addressPlace(
+                        23L, "eternal love spring", "Rua das Flores, 100", "tourist_attraction");
+        store.save(incoming);
+        EntityResolutionService resolution = resolution(store);
+
+        resolution.resolveIncoming(incoming);
+
+        assertEquals(21L, store.get(23L).getMergedIntoId());
+        assertEquals(DedupState.MERGED, store.candidate(21L, 23L).getState());
+        assertEquals(null, store.get(22L).getMergedIntoId());
+    }
+
+    @Test
+    @DisplayName("Incoming survivor of an address merge does not pair with another neighbor")
+    void resolveIncomingStopsWhenIncomingSurvivesAddressMerge() {
+        PlaceStore store = new PlaceStore();
+        Place incoming =
+                addressPlace(
+                        21L, "eternal love spring", "Rua das Flores, 100", "tourist_attraction");
+        store.save(incoming);
+        store.save(addressPlace(22L, "fonte local", "Rua das Flores, 100", "tourist_attraction"));
+        store.save(addressPlace(23L, "eternal love", "Rua das Pedras, 200", "tourist_attraction"));
+        EntityResolutionService resolution = resolution(store);
+
+        resolution.resolveIncoming(incoming);
+
+        assertEquals(21L, store.get(22L).getMergedIntoId());
+        assertEquals(null, store.get(21L).getMergedIntoId());
+        assertEquals(null, store.get(23L).getMergedIntoId());
+        assertEquals(null, store.candidate(21L, 23L));
+    }
+
+    @Test
+    @DisplayName("Automatic KEPT_SEPARATE is re-evaluated and can merge")
+    void reevaluatesAutomaticKeptSeparate() {
+        PlaceStore store = new PlaceStore();
+        store.save(addressPlace(31L, "fonte local", "Rua das Flores, 100", "tourist_attraction"));
+        store.save(
+                addressPlace(
+                        32L, "eternal love spring", "Rua das Flores, 100", "tourist_attraction"));
+        store.save(
+                DedupCandidate.builder()
+                        .id(9L)
+                        .placeAId(31L)
+                        .placeBId(32L)
+                        .placeLowId(31L)
+                        .placeHighId(32L)
+                        .score(0.40)
+                        .state(DedupState.KEPT_SEPARATE)
+                        .build());
+        EntityResolutionService resolution = resolution(store);
+
+        new EntityResolutionJob(resolution).run();
+
+        assertEquals(31L, store.get(32L).getMergedIntoId());
+        assertEquals(9L, store.candidate(31L, 32L).getId());
+        assertEquals(DedupState.MERGED, store.candidate(31L, 32L).getState());
+    }
+
+    @Test
+    @DisplayName("Admin KEEP_SEPARATE is not reopened")
+    void adminKeepSeparateIsNotReopened() {
+        PlaceStore store = new PlaceStore();
+        store.save(addressPlace(41L, "fonte local", "Rua das Flores, 100", "tourist_attraction"));
+        store.save(
+                addressPlace(
+                        42L, "eternal love spring", "Rua das Flores, 100", "tourist_attraction"));
+        store.save(
+                DedupCandidate.builder()
+                        .id(10L)
+                        .placeAId(41L)
+                        .placeBId(42L)
+                        .placeLowId(41L)
+                        .placeHighId(42L)
+                        .score(0.40)
+                        .state(DedupState.KEPT_SEPARATE)
+                        .resolvedBy(7L)
+                        .build());
+        EntityResolutionService resolution = resolution(store);
+
+        new EntityResolutionJob(resolution).run();
+
+        assertEquals(null, store.get(42L).getMergedIntoId());
+        assertEquals(DedupState.KEPT_SEPARATE, store.candidate(41L, 42L).getState());
+    }
+
+    private static Place addressPlace(long id, String name, String address, String category) {
+        return Place.builder()
+                .id(id)
+                .name(name)
+                .address(address)
+                .category(category)
+                .latitude(-29.37)
+                .longitude(-50.87)
+                .visibility(PlaceVisibility.PUBLISHED)
+                .origin(PlaceOrigin.OSM)
+                .build();
+    }
+
     private static EntityResolutionService resolution(PlaceStore store) {
         return new EntityResolutionService(
                 store, store.links(), store.candidates(), 0.85, 0.65, 0.5, 0.35, 0.15);
@@ -217,8 +344,12 @@ class EntityResolutionFlowTest {
 
         @Override
         public DedupCandidate save(DedupCandidate candidate) {
-            candidates.put(candidate.getPlaceLowId() + ":" + candidate.getPlaceHighId(), candidate);
-            return candidate;
+            DedupCandidate stored =
+                    candidate.getId() == null
+                            ? candidate.toBuilder().id(sequence.incrementAndGet()).build()
+                            : candidate;
+            candidates.put(stored.getPlaceLowId() + ":" + stored.getPlaceHighId(), stored);
+            return stored;
         }
 
         @Override

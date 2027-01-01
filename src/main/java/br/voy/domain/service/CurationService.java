@@ -43,6 +43,8 @@ public class CurationService implements CurationUseCase {
     private final TouristHotspotRepository touristHotspotRepository;
     private final DestinationAssignment destinationAssignment;
     private final OwnBasePlaceMatcher ownBasePlaceMatcher;
+    private final PublishedPlaceAddressMatcher publishedPlaceAddressMatcher;
+    private final PublishedPlaceFinder publishedPlaceFinder;
 
     public CurationService(
             CurrentUserPort currentUserPort,
@@ -63,7 +65,11 @@ public class CurationService implements CurationUseCase {
                 new LocalPlaceSignals(localScoreCalculator),
                 null,
                 null,
-                new OwnBasePlaceMatcher(placeRepository, linkRepository));
+                new OwnBasePlaceMatcher(placeRepository, linkRepository),
+                new PublishedPlaceAddressMatcher(placeRepository),
+                new PublishedPlaceFinder(
+                        new OwnBasePlaceMatcher(placeRepository, linkRepository),
+                        new PublishedPlaceAddressMatcher(placeRepository)));
     }
 
     @Autowired
@@ -78,7 +84,9 @@ public class CurationService implements CurationUseCase {
             LocalPlaceSignals localPlaceSignals,
             TouristHotspotRepository touristHotspotRepository,
             DestinationAssignment destinationAssignment,
-            OwnBasePlaceMatcher ownBasePlaceMatcher) {
+            OwnBasePlaceMatcher ownBasePlaceMatcher,
+            PublishedPlaceAddressMatcher publishedPlaceAddressMatcher,
+            PublishedPlaceFinder publishedPlaceFinder) {
         this.currentUserPort = currentUserPort;
         this.roleRepository = roleRepository;
         this.curatorRepository = curatorRepository;
@@ -90,6 +98,8 @@ public class CurationService implements CurationUseCase {
         this.touristHotspotRepository = touristHotspotRepository;
         this.destinationAssignment = destinationAssignment;
         this.ownBasePlaceMatcher = ownBasePlaceMatcher;
+        this.publishedPlaceAddressMatcher = publishedPlaceAddressMatcher;
+        this.publishedPlaceFinder = publishedPlaceFinder;
     }
 
     @Override
@@ -233,6 +243,16 @@ public class CurationService implements CurationUseCase {
                 return survivor;
             }
         }
-        return ownBasePlaceMatcher.match(incoming);
+        if (publishedPlaceFinder != null) {
+            return publishedPlaceFinder.nameThenAddress(incoming);
+        }
+        Optional<Place> named = ownBasePlaceMatcher.match(incoming);
+        if (named.isPresent()) {
+            return named;
+        }
+        if (publishedPlaceAddressMatcher == null) {
+            return Optional.empty();
+        }
+        return publishedPlaceAddressMatcher.match(incoming);
     }
 }
