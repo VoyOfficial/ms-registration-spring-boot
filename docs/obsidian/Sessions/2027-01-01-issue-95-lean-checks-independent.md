@@ -12,7 +12,7 @@ parent_session: [[2026-12-31-issue-95-distance-rule]]
 
 ## Objetivo
 
-Rodar `/speckit.lean-checks` numa sessão nova sobre `fix/95-duplicate-places` em `69e5c48`, contra `develop` @ `6fcf079`. Conferir spec, plano, checks e provas, inclusive `voy.places.dedup.address-exact-match-meters=150` só com rua e número iguais e tipos específicos compatíveis. Sem pull request.
+Rodar `/speckit.lean-checks` numa sessão nova sobre `fix/95-duplicate-places` em `69e5c48`, contra `develop` @ `6fcf079`. Conferir spec, plano, checks e provas, inclusive `voy.places.dedup.address-exact-match-meters=150` só com rua e número iguais e tipos específicos compatíveis. Fechar o Low do review: núcleo igual sem tipo de logradouro. Sem pull request.
 
 ## Completado
 
@@ -20,7 +20,9 @@ Rodar `/speckit.lean-checks` numa sessão nova sobre `fix/95-duplicate-places` e
 - [x] `PlaceAddressNormalizer.streetIdentity` aceita núcleo igual sem tipo de logradouro nos dois lados
 - [x] Persistência, matcher e curadoria provados a ~96 m com semente sem tipo e gêmeo com tipo específico
 - [x] Plano, checks e tasks alinhados ao teto de 150 m
+- [x] Helpers de teste para o gate jscpd do push (limiar 7%)
 - [x] `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 610/0/0/0, Failsafe 78/0/0/2
+- [x] Commits `c36a2566` e `b3d49646` no branch; HEAD `b3d49646`
 
 ## Arquivos
 
@@ -33,6 +35,7 @@ Rodar `/speckit.lean-checks` numa sessão nova sobre `fix/95-duplicate-places` e
 | `CurationServiceTest` | Curadoria a 96 m |
 | `DuplicatePlacesDedupIT` | Upsert e curadoria a 96 m no Postgres |
 | `specs/95-duplicate-places/*` | Plano, checks e tasks |
+| `docs/obsidian/CURRENT_WORK.md` | Issue 95 ativa neste HEAD |
 
 ## Próximo passo
 
