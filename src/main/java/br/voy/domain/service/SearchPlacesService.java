@@ -88,7 +88,7 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         String nextGoogleToken = googleToken;
         SearchDuplicateCollapser.Collapse pageCollapse = dbCollapse;
         List<Place> pageCandidates = knownSurvivors;
-        int unseenKnown = unseenCount(dbCollapse, knownSurvivors, shownPlaceIds);
+        int unseenKnown = unseenCount(knownSurvivors, shownPlaceIds);
         if (unseenKnown >= pageSize) {
             fillUnseen(knownSurvivors, dbCollapse, shownPlaceIds, resultPlaces);
         } else {
@@ -116,7 +116,7 @@ public class SearchPlacesService implements SearchPlacesUseCase {
             nextGoogleToken = googleResponse == null ? null : googleResponse.getNextTokenPage();
         }
 
-        boolean moreUnseen = unseenCount(pageCollapse, pageCandidates, shownPlaceIds) > 0;
+        boolean moreUnseen = unseenCount(pageCandidates, shownPlaceIds) > 0;
         boolean hasGoogleNext = nextGoogleToken != null && !nextGoogleToken.isEmpty();
         boolean fullPage = resultPlaces.size() >= pageSize;
         String nextToken = null;
@@ -322,7 +322,7 @@ public class SearchPlacesService implements SearchPlacesUseCase {
             if (resultPlaces.size() >= pageSize) {
                 break;
             }
-            if (groupAlreadyShown(collapse, place, shownPlaceIds)) {
+            if (groupAlreadyShown(place, shownPlaceIds)) {
                 continue;
             }
             resultPlaces.add(normalizePlace(place));
@@ -330,30 +330,18 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         }
     }
 
-    private int unseenCount(
-            SearchDuplicateCollapser.Collapse collapse,
-            List<Place> places,
-            Set<String> shownPlaceIds) {
+    private int unseenCount(List<Place> places, Set<String> shownPlaceIds) {
         int unseen = 0;
         for (Place place : places) {
-            if (!groupAlreadyShown(collapse, place, shownPlaceIds)) {
+            if (!groupAlreadyShown(place, shownPlaceIds)) {
                 unseen++;
             }
         }
         return unseen;
     }
 
-    private boolean groupAlreadyShown(
-            SearchDuplicateCollapser.Collapse collapse, Place place, Set<String> shownPlaceIds) {
-        if (place.getGooglePlaceId() != null && shownPlaceIds.contains(place.getGooglePlaceId())) {
-            return true;
-        }
-        for (String memberId : collapse.memberGooglePlaceIds(place)) {
-            if (shownPlaceIds.contains(memberId)) {
-                return true;
-            }
-        }
-        return false;
+    private boolean groupAlreadyShown(Place place, Set<String> shownPlaceIds) {
+        return place.getGooglePlaceId() != null && shownPlaceIds.contains(place.getGooglePlaceId());
     }
 
     private void markGroupShown(

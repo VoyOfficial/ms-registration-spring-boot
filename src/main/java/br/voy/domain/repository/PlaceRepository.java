@@ -34,9 +34,7 @@ public interface PlaceRepository {
 
     List<Place> findPlacesByGooglePlaceIds(List<String> googlePlaceIds);
 
-    default List<String> findExistingGooglePlaceIds(List<String> googlePlaceIds) {
-        return List.of();
-    }
+    List<String> findExistingGooglePlaceIds(List<String> googlePlaceIds);
 
     Optional<List<Place>> findPlacesWithinBoundingBox(BoundingBox boundingBox);
 
