@@ -26,7 +26,7 @@ Impedir que a V47 aposente um sobrevivente com identidade V21 quando a seed deri
 | Arquivo | Mudanca |
 | --- | --- |
 | `V47__remove_space_adventure_canela_test_place.sql` | Apaga só a seed intacta sem filho absorvido |
-| `RemoveSpaceAdventureCanelaCleanSeedMigrationTest` | Caminho limpo e seed derivada nas coordenadas |
+| `RemoveSpaceAdventureCanelaTestPlaceMigrationTest` | Caminho limpo e seed derivada nas coordenadas |
 | `RemoveSpaceAdventureCanelaTestPlaceMigrationTest` | Casos com linha absorvida deixam a raiz publicada |
 | `specs/96-test-record/plan.md` | Regra final |
 | `specs/96-test-record/checks.md` | Prova C22 |

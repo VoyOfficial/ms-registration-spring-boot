@@ -70,11 +70,11 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
   - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsLonelyRealHolderOfTestGoogleId`
 
 - [x] C22: Seed derivada também nas coordenadas, absorvida por sobrevivente com identidade V21: o sobrevivente segue PUBLISHED e nada é aposentado.
-  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaCleanSeedMigrationTest#v47KeepsIdentitySurvivorThatAbsorbedFullyDriftedSeed`
+  - Prova: `./mvnw test -Dtest=RemoveSpaceAdventureCanelaTestPlaceMigrationTest#v47KeepsIdentitySurvivorThatAbsorbedFullyDriftedSeed`
 
 ## Implementação
 
-- `./mvnw test -Dtest=FlywayMigrationTestPlaceIdGuardTest,RemoveSpaceAdventureCanelaTestPlaceMigrationTest,RemoveSpaceAdventureCanelaCleanSeedMigrationTest,RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest`: 23 tests, 0 failures
+- `./mvnw test -Dtest=FlywayMigrationTestPlaceIdGuardTest,RemoveSpaceAdventureCanelaTestPlaceMigrationTest,RemoveSpaceAdventureCanelaTestPlaceHttpPostgresTest`: 23 tests, 0 failures
 - `./mvnw clean verify` com `IT_DATASOURCE_*`: Surefire 598/0/0/0, Failsafe 60/0/0/2, BUILD SUCCESS
 - Postgres migrado: Flyway 47; `ChIJSpaceAdvCanelaTest01` ausente; 10 ids V21 restantes
 - Com linha absorvida: raiz publicada, só o id e o vínculo de teste são limpos
