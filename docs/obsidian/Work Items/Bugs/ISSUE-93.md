@@ -22,6 +22,7 @@ tags: [bug, place, recommendations]
 - [[2026-12-31-issue-93-recommendations-radius-fix-r1]]
 - [[2027-01-01-issue-93-recommendations-radius-code-review]]
 - [[2027-01-01-issue-93-recommendations-radius-fix-r2]]
+- [[2027-01-01-issue-93-recommendations-radius-lean-checks-r2]]
 
 ## Relacionado
 
