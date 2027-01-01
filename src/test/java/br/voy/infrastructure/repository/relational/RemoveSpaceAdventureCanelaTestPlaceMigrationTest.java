@@ -275,6 +275,71 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
     }
 
     @Test
+    @DisplayName("V47 keeps a recommended Google survivor that inherited the test id")
+    void v47KeepsRecommendedGoogleSurvivorThatInheritedTestId() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long survivorId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility, status, start_recommendation, end_recommendation) "
+                                    + "VALUES ('Sponsored Canela', 'Rua Sponsored 1', 'Canela', DATE '2026-01-02', -29.36040, -50.83620, 'GOOGLE', 'PUBLISHED', TRUE, DATE '2026-01-02', DATE '2026-02-02') RETURNING id");
+            moveTestIdOntoSurvivor(connection, seedId, survivorId);
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(1, countById(connection, survivorId));
+            assertEquals("Sponsored Canela", text(connection, survivorId, "name"));
+            assertEquals("PUBLISHED", text(connection, survivorId, "visibility"));
+            assertNull(googlePlaceId(connection, survivorId));
+            assertEquals(1, countById(connection, seedId));
+            assertEquals(String.valueOf(survivorId), mergedIntoById(connection, seedId));
+            assertEquals(
+                    0,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place WHERE name = 'Space Adventure Canela' AND (visibility IS NULL OR visibility = 'PUBLISHED') AND merged_into_id IS NULL"));
+        }
+    }
+
+    @Test
+    @DisplayName("V47 keeps Fonte without a Google id after it inherited the test id")
+    void v47KeepsFonteWithoutGoogleIdThatInheritedTestId() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long fonteId = placeId(connection, "ChIJsdUuyRc1GZURg7Hy1kfaAeU");
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET google_place_id = NULL WHERE id = " + fonteId);
+            moveTestIdOntoSurvivor(connection, seedId, fonteId);
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(1, countById(connection, fonteId));
+            assertEquals("Fonte do Amor Eterno", text(connection, fonteId, "name"));
+            assertEquals("PUBLISHED", text(connection, fonteId, "visibility"));
+            assertNull(googlePlaceId(connection, fonteId));
+            assertEquals(1, countById(connection, seedId));
+            assertEquals(String.valueOf(fonteId), mergedIntoById(connection, seedId));
+            assertEquals(
+                    0,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place WHERE name = 'Space Adventure Canela' AND (visibility IS NULL OR visibility = 'PUBLISHED') AND merged_into_id IS NULL"));
+        }
+    }
+
+    @Test
     @DisplayName("V47 deletes a drifted seed that still holds the test Google id")
     void v47DeletesDriftedSeedHoldingTestGoogleId() throws Exception {
         // cenary

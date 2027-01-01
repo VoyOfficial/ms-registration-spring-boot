@@ -29,6 +29,7 @@ Seed `V21__seed_default_recommended_places.sql`. V22 só alonga a janela. Testes
 - [[2026-12-31-issue-96-code-review-r2]]
 - [[2026-12-31-issue-96-conservative-v47]]
 - [[2027-01-01-issue-96-google-child-seed]]
+- [[2027-01-01-issue-96-v21-identity]]
 
 ## Relacionado
 

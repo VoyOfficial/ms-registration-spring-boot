@@ -20,6 +20,16 @@ WITH RECURSIVE walk AS (
 SELECT root_id, node_id
 FROM walk;
 
+CREATE TEMP TABLE v47_v21_identity AS
+SELECT p.id
+FROM registration.place p
+WHERE p.origin = 'GOOGLE'
+  AND p.name = 'Space Adventure Canela'
+  AND p.address = 'Av. Ernani Kroeff Fleck, 960 - Vila Suica, Canela - RS, 95684-180'
+  AND p.city = 'Canela'
+  AND p.latitude = -29.35963
+  AND p.longitude = -50.83543;
+
 CREATE TEMP TABLE v47_seed_candidate AS
 SELECT t.root_id, t.node_id AS seed_id
 FROM v47_tree t
@@ -38,14 +48,21 @@ SELECT p.id
 FROM v47_holder h
 JOIN registration.place p ON p.id = h.id
 WHERE p.merged_into_id IS NULL
-  AND p.origin = 'GOOGLE'
   AND (
-      p.start_recommendation IS NOT NULL
+      (
+          p.id IN (SELECT id FROM v47_v21_identity)
+          AND NOT EXISTS (
+              SELECT 1
+              FROM v47_tree t
+              WHERE t.root_id = h.id
+                AND t.node_id <> h.id
+                AND t.node_id IN (SELECT id FROM v47_v21_identity)
+          )
+      )
       OR NOT EXISTS (
           SELECT 1
-          FROM v47_seed_candidate c
-          WHERE c.root_id = h.id
-            AND c.seed_id <> h.id
+          FROM registration.place child
+          WHERE child.merged_into_id = h.id
       )
   );
 
@@ -53,21 +70,33 @@ CREATE TEMP TABLE v47_seed AS
 SELECT id
 FROM v47_root_seed
 UNION
+SELECT h.id
+FROM v47_holder h
+JOIN registration.place p ON p.id = h.id
+WHERE p.merged_into_id IS NOT NULL
+  AND h.id IN (SELECT id FROM v47_v21_identity)
+UNION
+SELECT MIN(matched.id) AS id
+FROM v47_tree t
+JOIN v47_v21_identity matched ON matched.id = t.node_id
+WHERE t.root_id NOT IN (SELECT id FROM v47_root_seed)
+  AND t.node_id <> t.root_id
+GROUP BY t.root_id
+HAVING COUNT(*) = 1
+UNION
 SELECT MIN(c.seed_id) AS id
 FROM v47_seed_candidate c
+JOIN registration.place holder ON holder.id = c.root_id
 WHERE c.root_id NOT IN (SELECT id FROM v47_root_seed)
-  AND (
-      c.seed_id <> c.root_id
-      OR EXISTS (
-          SELECT 1
-          FROM registration.place holder
-          WHERE holder.id = c.root_id
-            AND (
-                holder.merged_into_id IS NOT NULL
-                OR holder.origin <> 'GOOGLE'
-            )
-      )
+  AND holder.id NOT IN (SELECT id FROM v47_v21_identity)
+  AND NOT EXISTS (
+      SELECT 1
+      FROM v47_tree t
+      JOIN v47_v21_identity matched ON matched.id = t.node_id
+      WHERE t.root_id = c.root_id
+        AND t.node_id <> c.root_id
   )
+  AND c.seed_id <> c.root_id
 GROUP BY c.root_id
 HAVING COUNT(*) = 1;
 
@@ -144,5 +173,6 @@ DROP TABLE v47_deletable_seed;
 DROP TABLE v47_seed;
 DROP TABLE v47_root_seed;
 DROP TABLE v47_seed_candidate;
+DROP TABLE v47_v21_identity;
 DROP TABLE v47_tree;
 DROP TABLE v47_holder;
