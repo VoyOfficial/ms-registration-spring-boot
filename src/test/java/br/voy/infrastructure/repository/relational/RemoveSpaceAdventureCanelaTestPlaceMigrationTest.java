@@ -340,8 +340,8 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
     }
 
     @Test
-    @DisplayName("V47 deletes a drifted seed that still holds the test Google id")
-    void v47DeletesDriftedSeedHoldingTestGoogleId() throws Exception {
+    @DisplayName("V47 keeps a drifted seed that still holds the test Google id")
+    void v47KeepsDriftedSeedHoldingTestGoogleId() throws Exception {
         // cenary
         NearbyV2PostgresSupport.recreateEmpty();
         NearbyV2PostgresSupport.migrateTo("46");
@@ -356,11 +356,117 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
             NearbyV2PostgresSupport.migrateTo("47");
 
             // validation
-            assertEquals(0, countById(connection, seedId));
+            assertEquals(1, countById(connection, seedId));
+            assertEquals("Space Adventure Drift", text(connection, seedId, "name"));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
+            assertNull(googlePlaceId(connection, seedId));
             assertEquals(0, countPlace(connection, TEST_PLACE_ID));
             for (String keptId : KEPT_V21_IDS) {
                 assertEquals(1, countPlace(connection, keptId));
             }
+        }
+    }
+
+    @Test
+    @DisplayName("V47 keeps a V21 identity survivor that absorbed a drifted seed")
+    void v47KeepsIdentitySurvivorThatAbsorbedDriftedSeed() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long survivorId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility) "
+                                    + "VALUES ('Space Adventure Canela', 'Av. Ernani Kroeff Fleck, 960 - Vila Suica, Canela - RS, 95684-180', 'Canela', DATE '2024-01-01', -29.35963, -50.83543, 'GOOGLE', 'PUBLISHED') RETURNING id");
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET name = 'Drifted Seed', address = 'Rua Drift' WHERE id = "
+                            + seedId);
+            moveTestIdOntoSurvivor(connection, seedId, survivorId);
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(1, countById(connection, survivorId));
+            assertEquals("PUBLISHED", text(connection, survivorId, "visibility"));
+            assertNull(googlePlaceId(connection, survivorId));
+            assertEquals(1, countById(connection, seedId));
+            assertEquals(String.valueOf(survivorId), mergedIntoById(connection, seedId));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
+        }
+    }
+
+    @Test
+    @DisplayName("V47 leaves a drifted seed and its Google child published")
+    void v47LeavesDriftedSeedAndGoogleChildPublished() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long childId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility, merged_into_id) "
+                                    + "VALUES ('Google Child', 'Rua Child', 'Canela', DATE '2026-01-02', -29.35970, -50.83550, 'GOOGLE', 'PUBLISHED', "
+                                    + seedId
+                                    + ") RETURNING id");
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET name = 'Drifted Seed', address = 'Rua Drift' WHERE id = "
+                            + seedId);
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(1, countById(connection, seedId));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
+            assertEquals(1, countById(connection, childId));
+            assertEquals("PUBLISHED", text(connection, childId, "visibility"));
+            assertEquals(String.valueOf(seedId), mergedIntoById(connection, childId));
+            assertNull(googlePlaceId(connection, seedId));
+        }
+    }
+
+    @Test
+    @DisplayName("V47 keeps a real holder that only has the test Google link")
+    void v47KeepsLonelyRealHolderOfTestGoogleId() throws Exception {
+        // cenary
+        NearbyV2PostgresSupport.recreateEmpty();
+        NearbyV2PostgresSupport.migrateTo("46");
+        try (Connection connection = open()) {
+            long seedId = placeId(connection, TEST_PLACE_ID);
+            long lonelyId =
+                    insertReturning(
+                            connection,
+                            "INSERT INTO registration.place (name, address, city, created_date, latitude, longitude, origin, visibility) "
+                                    + "VALUES ('Lonely Real', 'Rua Lonely', 'Canela', DATE '2024-01-01', -29.36050, -50.83630, 'GOOGLE', 'PUBLISHED') RETURNING id");
+            moveTestIdOntoSurvivor(connection, seedId, lonelyId);
+            MigrationSupport.execute(
+                    connection,
+                    "UPDATE registration.place SET merged_into_id = NULL WHERE id = " + seedId);
+            MigrationSupport.execute(
+                    connection, "DELETE FROM registration.place WHERE id = " + seedId);
+
+            // action
+            NearbyV2PostgresSupport.migrateTo("47");
+
+            // validation
+            assertEquals(1, countById(connection, lonelyId));
+            assertEquals("Lonely Real", text(connection, lonelyId, "name"));
+            assertEquals("PUBLISHED", text(connection, lonelyId, "visibility"));
+            assertNull(googlePlaceId(connection, lonelyId));
+            assertEquals(
+                    0,
+                    count(
+                            connection,
+                            "SELECT COUNT(*) FROM registration.place_source_link WHERE source = 'GOOGLE' AND external_id = '"
+                                    + TEST_PLACE_ID
+                                    + "'"));
         }
     }
 
@@ -657,7 +763,7 @@ class RemoveSpaceAdventureCanelaTestPlaceMigrationTest {
 
             // validation
             assertEquals(1, countById(connection, seedId));
-            assertEquals("PENDING_REVIEW", text(connection, seedId, "visibility"));
+            assertEquals("PUBLISHED", text(connection, seedId, "visibility"));
             assertEquals(String.valueOf(survivorId), mergedIntoById(connection, seedId));
             assertEquals(1, countById(connection, survivorId));
             assertEquals("Real Canela Park", text(connection, survivorId, "name"));

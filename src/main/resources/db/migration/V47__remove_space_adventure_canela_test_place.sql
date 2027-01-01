@@ -30,74 +30,24 @@ WHERE p.origin = 'GOOGLE'
   AND p.latitude = -29.35963
   AND p.longitude = -50.83543;
 
-CREATE TEMP TABLE v47_seed_candidate AS
-SELECT t.root_id, t.node_id AS seed_id
-FROM v47_tree t
-JOIN registration.place p ON p.id = t.node_id
-WHERE p.origin = 'GOOGLE'
-  AND (
-      p.google_place_id = 'ChIJSpaceAdvCanelaTest01'
-      OR (
-          p.merged_into_id IS NOT NULL
-          AND (p.google_place_id IS NULL OR btrim(p.google_place_id) = '')
-      )
-  );
-
-CREATE TEMP TABLE v47_root_seed AS
-SELECT p.id
-FROM v47_holder h
-JOIN registration.place p ON p.id = h.id
-WHERE p.merged_into_id IS NULL
-  AND (
-      (
-          p.id IN (SELECT id FROM v47_v21_identity)
-          AND NOT EXISTS (
-              SELECT 1
-              FROM v47_tree t
-              WHERE t.root_id = h.id
-                AND t.node_id <> h.id
-                AND t.node_id IN (SELECT id FROM v47_v21_identity)
-          )
-      )
-      OR NOT EXISTS (
-          SELECT 1
-          FROM registration.place child
-          WHERE child.merged_into_id = h.id
-      )
-  );
-
 CREATE TEMP TABLE v47_seed AS
-SELECT id
-FROM v47_root_seed
-UNION
-SELECT h.id
-FROM v47_holder h
-JOIN registration.place p ON p.id = h.id
-WHERE p.merged_into_id IS NOT NULL
-  AND h.id IN (SELECT id FROM v47_v21_identity)
-UNION
-SELECT MIN(matched.id) AS id
+SELECT MIN(t.node_id) AS id
 FROM v47_tree t
-JOIN v47_v21_identity matched ON matched.id = t.node_id
-WHERE t.root_id NOT IN (SELECT id FROM v47_root_seed)
-  AND t.node_id <> t.root_id
-GROUP BY t.root_id
-HAVING COUNT(*) = 1
-UNION
-SELECT MIN(c.seed_id) AS id
-FROM v47_seed_candidate c
-JOIN registration.place holder ON holder.id = c.root_id
-WHERE c.root_id NOT IN (SELECT id FROM v47_root_seed)
-  AND holder.id NOT IN (SELECT id FROM v47_v21_identity)
+WHERE t.node_id IN (SELECT id FROM v47_v21_identity)
   AND NOT EXISTS (
       SELECT 1
-      FROM v47_tree t
-      JOIN v47_v21_identity matched ON matched.id = t.node_id
-      WHERE t.root_id = c.root_id
-        AND t.node_id <> c.root_id
+      FROM v47_tree other
+      JOIN registration.place absorbed ON absorbed.id = other.node_id
+      JOIN registration.place holder ON holder.id = t.root_id
+      WHERE other.root_id = t.root_id
+        AND t.node_id = t.root_id
+        AND absorbed.id <> holder.id
+        AND holder.google_place_id = 'ChIJSpaceAdvCanelaTest01'
+        AND absorbed.origin = 'GOOGLE'
+        AND absorbed.latitude = -29.35963
+        AND absorbed.longitude = -50.83543
   )
-  AND c.seed_id <> c.root_id
-GROUP BY c.root_id
+GROUP BY t.root_id
 HAVING COUNT(*) = 1;
 
 CREATE TEMP TABLE v47_deletable_seed AS
@@ -171,8 +121,6 @@ WHERE google_place_id = 'ChIJSpaceAdvCanelaTest01';
 
 DROP TABLE v47_deletable_seed;
 DROP TABLE v47_seed;
-DROP TABLE v47_root_seed;
-DROP TABLE v47_seed_candidate;
 DROP TABLE v47_v21_identity;
 DROP TABLE v47_tree;
 DROP TABLE v47_holder;
