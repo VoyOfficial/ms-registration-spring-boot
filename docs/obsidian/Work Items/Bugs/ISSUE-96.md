@@ -38,6 +38,7 @@ Seed `V21__seed_default_recommended_places.sql`. V22 só alonga a janela. Testes
 - [[2027-01-01-issue-96-config-template-review]]
 - [[2027-01-01-issue-96-code-review-r7]]
 - [[2027-01-01-issue-96-lean-checks]]
+- [[2027-01-01-issue-96-verify-r7]]
 
 ## Relacionado
 
