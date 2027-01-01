@@ -428,7 +428,10 @@ public class PlaceController {
                     @Schema(example = "-50.84805", type = "Double")
                     Double longitude,
             @RequestParam(required = false)
-                    @Parameter(description = "Optional search radius in kilometers")
+                    @Parameter(
+                            description =
+                                    "Maximum search radius in kilometers. Places farther than this"
+                                            + " distance are not returned.")
                     @Schema(example = "10", type = "Double")
                     Double range,
             @RequestParam(required = false, defaultValue = "5")

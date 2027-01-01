@@ -17,6 +17,7 @@ import br.voy.domain.ports.GooglePlacesPort;
 import br.voy.domain.repository.DestinationRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.UserSavedPlaceRepository;
+import br.voy.testsupport.RecommendedPlacesServiceFixture;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -48,12 +49,7 @@ class HardExclusionListsTest {
         HardExclusionPolicy policy = new HardExclusionPolicy();
         ReflectionTestUtils.setField(nearby, "pageSize", 20);
         ReflectionTestUtils.setField(nearby, "hardExclusionPolicy", policy);
-        ReflectionTestUtils.setField(recommended, "INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM", 10.0);
-        ReflectionTestUtils.setField(recommended, "INCREMENTAL_BOUNDING_BOX_RADIUS_KM", 5.0);
-        ReflectionTestUtils.setField(recommended, "MAX_PLACE_SIZE_LIST", 5);
-        ReflectionTestUtils.setField(recommended, "LIMIT_MAX_BOUNDING_BOX", 50.0);
-        ReflectionTestUtils.setField(recommended, "EARTH_RADIUS_KM", 6371.0);
-        ReflectionTestUtils.setField(recommended, "MAX_PAGE_SIZE", 50);
+        RecommendedPlacesServiceFixture.applyDefaultConfig(recommended);
         ReflectionTestUtils.setField(recommended, "hardExclusionPolicy", policy);
     }
 

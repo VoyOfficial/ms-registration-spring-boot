@@ -42,9 +42,6 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
     @Value("${voy.services.places.initialDefaultBoundingBoxRadiusKM}")
     private double INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM;
 
-    @Value("${voy.services.places.incrementalBoundingBoxRadiusKM}")
-    private double INCREMENTAL_BOUNDING_BOX_RADIUS_KM;
-
     @Value("${voy.services.places.maxPlaceSizeList}")
     private long MAX_PLACE_SIZE_LIST;
 
@@ -61,8 +58,7 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
     public List<Place> getRecommendedPlaces(
             Double userLatitude, Double userLongitude, Double range) {
         List<ScoredPlace> scoredPlaces =
-                findActiveRecommendedPlaces(
-                        userLatitude, userLongitude, range, (int) MAX_PLACE_SIZE_LIST);
+                findActiveRecommendedPlaces(userLatitude, userLongitude, range);
 
         List<Place> ordered =
                 scoredPlaces.stream()
@@ -92,8 +88,7 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
         int offset = decodeOffset(nextPageToken);
 
         List<ScoredPlace> scoredPlaces =
-                findActiveRecommendedPlaces(
-                        userLatitude, userLongitude, range, offset + effectivePageSize + 1);
+                findActiveRecommendedPlaces(userLatitude, userLongitude, range);
 
         double seedRadius =
                 (range != null && range >= 0) ? range : INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM;
@@ -125,7 +120,7 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
     }
 
     private List<ScoredPlace> findActiveRecommendedPlaces(
-            Double userLatitude, Double userLongitude, Double range, int minimumPlaces) {
+            Double userLatitude, Double userLongitude, Double range) {
         double radius =
                 (range != null && range >= 0) ? range : INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM;
 
@@ -133,34 +128,22 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
             throw new PlaceSearchRangeExceededException(LIMIT_MAX_BOUNDING_BOX);
         }
 
-        List<ScoredPlace> places = new ArrayList<>();
         LocalDate today = LocalDate.now();
+        BoundingBox boundingBox =
+                GeoCalculator.boundingBox(userLatitude, userLongitude, radius, EARTH_RADIUS_KM);
+        Optional<List<Place>> optionalCandidates =
+                placeRepository.findPlacesWithinBoundingBox(boundingBox);
 
-        do {
-            BoundingBox boundingBox =
-                    GeoCalculator.boundingBox(userLatitude, userLongitude, radius, EARTH_RADIUS_KM);
-            Optional<List<Place>> optionalCandidates =
-                    placeRepository.findPlacesWithinBoundingBox(boundingBox);
-
-            if (optionalCandidates.isPresent() && !optionalCandidates.get().isEmpty()) {
-                double currentRadius = radius;
-                places =
-                        optionalCandidates.get().stream()
-                                .filter(place -> !isHardExcluded(place))
-                                .filter(place -> isActiveRecommendation(place, today))
-                                .map(
-                                        place ->
-                                                scorePlace(
-                                                        userLatitude,
-                                                        userLongitude,
-                                                        place,
-                                                        currentRadius))
-                                .filter(scored -> scored != null)
-                                .collect(Collectors.toList());
-            }
-
-            radius += INCREMENTAL_BOUNDING_BOX_RADIUS_KM;
-        } while (places.size() < minimumPlaces && radius <= LIMIT_MAX_BOUNDING_BOX);
+        List<ScoredPlace> places = new ArrayList<>();
+        if (optionalCandidates.isPresent() && !optionalCandidates.get().isEmpty()) {
+            places =
+                    optionalCandidates.get().stream()
+                            .filter(place -> !isHardExcluded(place))
+                            .filter(place -> isActiveRecommendation(place, today))
+                            .map(place -> scorePlace(userLatitude, userLongitude, place, radius))
+                            .filter(scored -> scored != null)
+                            .collect(Collectors.toList());
+        }
 
         if (places.isEmpty() && !seedEnabled()) {
             throw new RecommendedPlacesNotFoundException();

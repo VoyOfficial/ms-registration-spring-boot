@@ -111,6 +111,17 @@ class OpenApiDocsSmokeTest {
         assertThat(schemas.has("PlacePhoto")).isFalse();
 
         JsonNode recommendationsGet = paths.path("/v1/places/recommendations").path("get");
+        JsonNode rangeParameter = null;
+        for (JsonNode parameter : recommendationsGet.path("parameters")) {
+            if ("range".equals(parameter.path("name").asText())) {
+                rangeParameter = parameter;
+                break;
+            }
+        }
+        assertThat(rangeParameter).isNotNull();
+        assertThat(rangeParameter.path("description").asText())
+                .containsIgnoringCase("maximum")
+                .containsIgnoringCase("distance");
         assertThat(schemaRef(recommendationsGet.path("responses").path("200")))
                 .contains("NearbyPlacesResponse");
         assertThat(schemaRef(recommendationsGet.path("responses").path("404")))
