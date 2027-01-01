@@ -34,6 +34,8 @@ Seed `V21__seed_default_recommended_places.sql`. V22 só alonga a janela. Testes
 - [[2027-01-01-issue-96-no-absorbed-row]]
 - [[2027-01-01-issue-96-survivor-helpers]]
 - [[2027-01-01-issue-96-api-rpc-privilege-review]]
+- [[2027-01-01-issue-96-platform-pattern-review]]
+- [[2027-01-01-issue-96-config-template-review]]
 
 ## Relacionado
 
