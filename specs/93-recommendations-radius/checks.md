@@ -55,11 +55,12 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - Overlap #85/#86/#87/#90 registrado. O último a integrar em `develop` rebaseia. C13/C14 impedem fechar as irmãs neste branch e impedem desfazer o contrato delas no rebase.
 - `GetRecommendedPlacesServiceTest` já passa de 1000 linhas: provas novas nascem em classes novas.
 - ITs da issue usam Postgres + Flyway real. H2 e Mockito sozinhos não fecham C1–C4, C7 nem C11.
+- Fixtures `RecommendedPlacesServiceFixture` e `RecommendedPlaceFixtures` entram no Landing porque os testes de raio e os setups de recomendação as reusam.
 
 ## Handoff
 
 - Plano: specs/93-recommendations-radius/plan.md
-- Landing: `GetRecommendedPlacesService` (raio duro, sem expansão), OpenAPI de `range` em `PlaceController`, `GetRecommendedPlacesRadiusTest`, `RecommendedPlacesRadiusHttpPostgresTest`, `OpenApiDocsSmokeTest`, ajuste dos testes que exigiam expansão
+- Landing: `GetRecommendedPlacesService` (raio duro, sem expansão), OpenAPI de `range` em `PlaceController`, `GetRecommendedPlacesRadiusTest`, `RecommendedPlacesRadiusHttpPostgresTest`, `RecommendedPlacesServiceFixture`, `RecommendedPlaceFixtures`, `OpenApiDocsSmokeTest`, ajuste dos testes que exigiam expansão e dos setups que injetavam o incremento
 - Fora de escopo: #85 #86 #87 #90 (exceto efeito colateral de uma query e o rebase), mudança de 404 vazio, SQL haversine novo, V47, nearby/discover/search, app mobile
 - Verificador: `/speckit.verify` numa sessão que não implementou este código
 - Implementação: `GetRecommendedPlacesService` aplica o raio duro; ITs Postgres C1–C14; sem `.dockerignore`
