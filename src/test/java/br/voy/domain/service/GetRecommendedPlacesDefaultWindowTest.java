@@ -42,6 +42,8 @@ class GetRecommendedPlacesDefaultWindowTest {
 
     @Mock private CurrentUserPort currentUserPort;
 
+    @Mock private ListPhotoFillService listPhotoFillService;
+
     @InjectMocks private GetRecommendedPlacesService placeService;
 
     @BeforeEach
@@ -52,6 +54,15 @@ class GetRecommendedPlacesDefaultWindowTest {
         ReflectionTestUtils.setField(placeService, "LIMIT_MAX_BOUNDING_BOX", 50.0);
         ReflectionTestUtils.setField(placeService, "EARTH_RADIUS_KM", 6371.0);
         ReflectionTestUtils.setField(placeService, "MAX_PAGE_SIZE", 50);
+        ReflectionTestUtils.setField(placeService, "photoFillTimeoutMs", 5000L);
+        org.mockito.Mockito.lenient()
+                .when(
+                        listPhotoFillService.fill(
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.anyLong()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test

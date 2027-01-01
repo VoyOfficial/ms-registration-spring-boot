@@ -39,6 +39,7 @@ class HardExclusionListsTest {
     @Mock private CurrentUserPort currentUserPort;
     @Mock private DestinationRepository destinationRepository;
     @Mock private GoogleFallbackService googleFallbackService;
+    @Mock private ListPhotoFillService listPhotoFillService;
 
     @InjectMocks private GetNearbyPlacesService nearby;
     @InjectMocks private GetRecommendedPlacesService recommended;
@@ -92,8 +93,10 @@ class HardExclusionListsTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
         org.mockito.Mockito.lenient()
                 .when(
-                        googleFallbackService.attachPhotos(
-                                org.mockito.ArgumentMatchers.anyList(),
+                        listPhotoFillService.fill(
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.any(),
                                 org.mockito.ArgumentMatchers.anyLong()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         org.mockito.Mockito.lenient()
@@ -152,6 +155,7 @@ class HardExclusionListsTest {
                 destinationRepository,
                 new DestinationResolver(br.voy.testsupport.GeoJsonPolygons::parse),
                 googleFallbackService,
+                listPhotoFillService,
                 new HardExclusionPolicy(),
                 new LocalRelevanceComparator(),
                 new br.voy.testsupport.DiscoverSnapshotStore(),

@@ -34,6 +34,7 @@ class DiscoverPlacesServiceTest {
     @Mock private PlaceRepository placeRepository;
     @Mock private DestinationRepository destinationRepository;
     @Mock private GoogleFallbackService googleFallbackService;
+    @Mock private ListPhotoFillService listPhotoFillService;
 
     private DiscoverPlacesService service;
 
@@ -45,6 +46,7 @@ class DiscoverPlacesServiceTest {
                         destinationRepository,
                         new DestinationResolver(br.voy.testsupport.GeoJsonPolygons::parse),
                         googleFallbackService,
+                        listPhotoFillService,
                         new HardExclusionPolicy(),
                         new LocalRelevanceComparator(),
                         new br.voy.testsupport.DiscoverSnapshotStore(),
@@ -69,7 +71,9 @@ class DiscoverPlacesServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
         org.mockito.Mockito.lenient()
                 .when(
-                        googleFallbackService.attachPhotos(
+                        listPhotoFillService.fill(
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.any(),
                                 org.mockito.ArgumentMatchers.any(),
                                 org.mockito.ArgumentMatchers.anyLong()))
                 .thenAnswer(invocation -> invocation.getArgument(0));

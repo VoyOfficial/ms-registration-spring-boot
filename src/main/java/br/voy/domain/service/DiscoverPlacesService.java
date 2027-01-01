@@ -35,6 +35,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     private final DestinationRepository destinationRepository;
     private final DestinationResolver destinationResolver;
     private final GoogleFallbackService googleFallbackService;
+    private final ListPhotoFillService listPhotoFillService;
     private final HardExclusionPolicy hardExclusionPolicy;
     private final LocalRelevanceComparator localRelevanceComparator;
     private final DiscoverSnapshotPort snapshotPort;
@@ -46,15 +47,13 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
     private final long paginationTtlSeconds;
     private final long fallbackTimeoutMs;
 
-    @Autowired(required = false)
-    private ListPhotoFillService listPhotoFillService;
-
     @Autowired
     public DiscoverPlacesService(
             PlaceRepository placeRepository,
             DestinationRepository destinationRepository,
             DestinationResolver destinationResolver,
             GoogleFallbackService googleFallbackService,
+            ListPhotoFillService listPhotoFillService,
             HardExclusionPolicy hardExclusionPolicy,
             LocalRelevanceComparator localRelevanceComparator,
             DiscoverSnapshotPort snapshotPort,
@@ -69,6 +68,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
         this.destinationRepository = destinationRepository;
         this.destinationResolver = destinationResolver;
         this.googleFallbackService = googleFallbackService;
+        this.listPhotoFillService = listPhotoFillService;
         this.hardExclusionPolicy = hardExclusionPolicy;
         this.localRelevanceComparator = localRelevanceComparator;
         this.snapshotPort = snapshotPort;
@@ -287,12 +287,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                 }
             }
             long remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
-            List<Place> pictured =
-                    listPhotoFillService == null
-                            ? googleFallbackService.attachPhotos(lastResortPlaces, remaining)
-                            : lastResortPlaces;
-            remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
-            for (Place scored : googleFallbackService.attachScores(pictured, remaining)) {
+            for (Place scored : googleFallbackService.attachScores(lastResortPlaces, remaining)) {
                 byId.put(scored.getId(), scored);
             }
         }
@@ -304,7 +299,7 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
             }
             page.add(present(place, lastResortIds.contains(id)));
         }
-        if (listPhotoFillService != null && !page.isEmpty()) {
+        if (!page.isEmpty()) {
             long remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
             page =
                     new ArrayList<>(
@@ -313,26 +308,6 @@ public class DiscoverPlacesService implements DiscoverPlacesUseCase {
                                     coordinates.getLatitude(),
                                     coordinates.getLongitude(),
                                     remaining));
-        } else if (overlay != null) {
-            List<Place> pageLastResort = new ArrayList<>();
-            for (Place place : page) {
-                if (place.getId() != null && lastResortIds.contains(place.getId())) {
-                    pageLastResort.add(place);
-                }
-            }
-            if (!pageLastResort.isEmpty()) {
-                long remaining = fallbackTimeoutMs - (System.currentTimeMillis() - started);
-                Map<Long, Place> pictured = new HashMap<>();
-                for (Place place : googleFallbackService.attachPhotos(pageLastResort, remaining)) {
-                    pictured.put(place.getId(), place);
-                }
-                for (int index = 0; index < page.size(); index++) {
-                    Place replacement = pictured.get(page.get(index).getId());
-                    if (replacement != null) {
-                        page.set(index, present(replacement, true));
-                    }
-                }
-            }
         }
         String token = null;
         if (end < frozen.size() && snapshotKey != null && !snapshotKey.isBlank()) {

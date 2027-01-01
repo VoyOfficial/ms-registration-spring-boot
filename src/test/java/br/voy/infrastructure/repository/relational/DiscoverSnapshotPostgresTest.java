@@ -15,6 +15,7 @@ import br.voy.domain.service.DestinationResolver;
 import br.voy.domain.service.DiscoverPlacesService;
 import br.voy.domain.service.GoogleFallbackService;
 import br.voy.domain.service.HardExclusionPolicy;
+import br.voy.domain.service.ListPhotoFillService;
 import br.voy.domain.service.LocalRelevanceComparator;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +43,7 @@ class DiscoverSnapshotPostgresTest {
     @Autowired private PlaceRepository placeRepository;
     @Autowired private DestinationRepository destinationRepository;
     @Autowired private GoogleFallbackService googleFallbackService;
+    @Autowired private ListPhotoFillService listPhotoFillService;
     @Autowired private DiscoverPlacesService discoverPlacesService;
     @Autowired private JdbcDiscoverSnapshotAdapter snapshotAdapter;
 
@@ -87,6 +89,7 @@ class DiscoverSnapshotPostgresTest {
                                 new br.voy.infrastructure.repository.relational
                                         .JacksonGeoJsonPolygonAdapter()),
                         googleFallbackService,
+                        listPhotoFillService,
                         new HardExclusionPolicy(),
                         new LocalRelevanceComparator(),
                         new JdbcDiscoverSnapshotAdapter(jdbcTemplate),

@@ -169,6 +169,16 @@ class TripadvisorScoreAdapterTest {
                             new br.voy.testsupport.MapPlaceRepository(),
                             new HardExclusionPolicy(),
                             new DestinationQuotaCalculator(),
+                            new br.voy.domain.service.ListPhotoFillService(
+                                    google,
+                                    new br.voy.testsupport.MapPlaceRepository(),
+                                    org.mockito.Mockito.mock(
+                                            br.voy.domain.repository.DestinationRepository.class),
+                                    org.mockito.Mockito.mock(
+                                            br.voy.domain.service.DestinationResolver.class),
+                                    quota,
+                                    new DestinationQuotaCalculator(),
+                                    30),
                             2000,
                             30);
 
