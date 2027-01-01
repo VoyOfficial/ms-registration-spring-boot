@@ -19,7 +19,6 @@ import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.UserSavedPlaceRepository;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -99,8 +98,8 @@ class HardExclusionListsTest {
         org.mockito.Mockito.lenient()
                 .when(googleFallbackService.attachScores(org.mockito.ArgumentMatchers.anyList()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        when(placeRepository.findPlacesWithinBoundingBox(any()))
-                .thenReturn(Optional.of(List.of(hidden, visible)));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(List.of(hidden, visible));
         when(googlePlacesPort.getNearbyPlaces(any(), any(), any(), any()))
                 .thenReturn(new br.voy.domain.entity.NearbyPlaces(List.of(), null));
 
@@ -138,8 +137,8 @@ class HardExclusionListsTest {
                         .status(true)
                         .endRecommendation(LocalDate.now().plusDays(1))
                         .build();
-        when(placeRepository.findPlacesWithinBoundingBox(any()))
-                .thenReturn(Optional.of(List.of(hidden)));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(List.of(hidden));
 
         assertThrows(
                 RecommendedPlacesNotFoundException.class,

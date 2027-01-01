@@ -6,6 +6,7 @@ import br.voy.domain.entity.PlaceVisibility;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.utils.BoundingBox;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -97,6 +98,35 @@ public class MapPlaceRepository implements PlaceRepository {
     }
 
     @Override
+    public List<Place> findActiveRecommendedPlacesWithinBoundingBox(
+            BoundingBox boundingBox, LocalDate today) {
+        if (boundingBox == null || today == null) {
+            return List.of();
+        }
+        List<Place> matched = new ArrayList<>();
+        for (Place place : places.values()) {
+            if (!publishedInBox(place, boundingBox)) {
+                continue;
+            }
+            if (place.isPermanentlyClosed()) {
+                continue;
+            }
+            if (!place.isStatus() || place.getEndRecommendation() == null) {
+                continue;
+            }
+            if (place.getEndRecommendation().isBefore(today)) {
+                continue;
+            }
+            if (place.getStartRecommendation() != null
+                    && place.getStartRecommendation().isAfter(today)) {
+                continue;
+            }
+            matched.add(place);
+        }
+        return matched;
+    }
+
+    @Override
     public List<Place> findNearbyPlacesByCoordinates(
             double latitude, double longitude, int radiusInMeters) {
         return List.of();
@@ -114,25 +144,28 @@ public class MapPlaceRepository implements PlaceRepository {
                         latitude, longitude, radiusMeters / 1000d, 6371d);
         List<Place> matched = new ArrayList<>();
         for (Place place : places.values()) {
-            if (place.getMergedIntoId() != null) {
-                continue;
-            }
-            if (place.getVisibility() != null
-                    && place.getVisibility() != PlaceVisibility.PUBLISHED) {
+            if (!publishedInBox(place, box)) {
                 continue;
             }
             if (place.getOrigin() == br.voy.domain.entity.PlaceOrigin.GOOGLE) {
                 continue;
             }
-            if (place.getLatitude() < box.getMinLat()
-                    || place.getLatitude() > box.getMaxLat()
-                    || place.getLongitude() < box.getMinLon()
-                    || place.getLongitude() > box.getMaxLon()) {
-                continue;
-            }
             matched.add(place);
         }
         return matched;
+    }
+
+    private boolean publishedInBox(Place place, BoundingBox box) {
+        if (place.getMergedIntoId() != null) {
+            return false;
+        }
+        if (place.getVisibility() != null && place.getVisibility() != PlaceVisibility.PUBLISHED) {
+            return false;
+        }
+        return place.getLatitude() >= box.getMinLat()
+                && place.getLatitude() <= box.getMaxLat()
+                && place.getLongitude() >= box.getMinLon()
+                && place.getLongitude() <= box.getMaxLon();
     }
 
     @Override

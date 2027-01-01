@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -29,12 +28,12 @@ import br.voy.domain.utils.PaginationTokenEncoder;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -67,8 +66,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces deve retornar cinco lugares recomendados próximos da localização do usuário")
     void testGetRecommendedPlacesShouldReturnFiveNearbyRecommendedPlacesToUsersLocation() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 
@@ -81,22 +80,7 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName("O método GetRecommendedPlaces deve remover lugares para além do raio de busca")
     void testFilterByHaversineShouldRemovePlacesLocatedFarFromRadius() {
 
-        List<Place> placeList = new ArrayList<>();
-        placeList.add(generateFarPlace());
-        for (int i = 0; i < 5; i++) {
-            placeList.add(generatePlaceList().get(i));
-        }
-
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
-
-        var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
-
-        assertNotNull(response, "esperado que a response não seja null");
-        assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
-        assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
-        assertNotEquals(
-                "Far Place", response.get(0).getName(), "esperado que esse lugar seja removido");
+        assertKeepsFiveAndDrops(generateFarPlace(), "Far Place");
     }
 
     @Test
@@ -104,24 +88,8 @@ public class GetRecommendedPlacesServiceTest {
             "O método GetRecommendedPlaces deve lançar uma exceção quando o repositório retornar uma lista vazio")
     void testGetRecommendedPlacesShouldRemovePlacesWithoutEndRecommendationDate() {
 
-        List<Place> placeList = new ArrayList<>();
-        placeList.add(generateNonEndRecommendationPlace());
-        for (int i = 0; i < 5; i++) {
-            placeList.add(generatePlaceList().get(i));
-        }
-
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
-
-        var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
-
-        assertNotNull(response, "esperado que a response não seja null");
-        assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
-        assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
-        assertNotEquals(
-                "generateNonEndRecommendationPlace",
-                response.get(0).getName(),
-                "esperado que esse lugar seja removido");
+        assertKeepsFiveAndDrops(
+                generateNonEndRecommendationPlace(), "generateNonEndRecommendationPlace");
     }
 
     @Test
@@ -129,14 +97,20 @@ public class GetRecommendedPlacesServiceTest {
             "O método GetRecommendedPlaces deve remover o place quando o end date for antes de hoje")
     void testGetRecommendedPlacesShouldRemovePlacesEndRecommendationDateBeforeToday() {
 
+        assertKeepsFiveAndDrops(
+                generateEndRecommendationBeforeTodayPlace(),
+                "generateEndRecommendationBeforeTodayPlace");
+    }
+
+    private void assertKeepsFiveAndDrops(Place dropped, String droppedName) {
         List<Place> placeList = new ArrayList<>();
-        placeList.add(generateEndRecommendationBeforeTodayPlace());
+        placeList.add(dropped);
         for (int i = 0; i < 5; i++) {
             placeList.add(generatePlaceList().get(i));
         }
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(placeList);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 
@@ -144,17 +118,15 @@ public class GetRecommendedPlacesServiceTest {
         assertFalse(response.isEmpty(), "esperado que a response não seja vazio");
         assertTrue(response.size() <= 5, "esperado que a response tenha apenas 5 lugares");
         assertNotEquals(
-                "generateEndRecommendationBeforeTodayPlace",
-                response.get(0).getName(),
-                "esperado que esse lugar seja removido");
+                droppedName, response.get(0).getName(), "esperado que esse lugar seja removido");
     }
 
     @Test
     @DisplayName(
             "O método GetRecommendedPlaces deve retornar cinco lugares recomendados próximos da localização do usuário com um raio de busca providenciado")
     void testGetRecommendedPlacesShouldUseProvidedRadiusWhenProvidedRadiusIsPositive() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, 30.0);
 
@@ -167,8 +139,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces deve utilizar o raio de busca padrão quando o providenciado for negativo")
     void testGetRecommendedPlacesShouldUseDefaultRadiusWhenProvidedRadiusIsZeroOrNegative() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, -30.0);
 
@@ -196,8 +168,8 @@ public class GetRecommendedPlacesServiceTest {
             "O método GetRecommendedPlaces deve lançar uma exceção quando o repositório retornar um optional vazio")
     void testGetRecommendedPlacesThrowsExceptionWhenRepositoryReturnEmpty() {
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.empty());
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(List.of());
 
         RecommendedPlacesNotFoundException exception =
                 assertThrows(
@@ -212,8 +184,8 @@ public class GetRecommendedPlacesServiceTest {
             "O método GetRecommendedPlaces deve lançar uma exceção quando o repositório retornar uma lista vazio")
     void testGetRecommendedPlacesThrowsExceptionWhenRepositoryReturnEmptyList() {
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(new ArrayList<>()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(new ArrayList<>());
 
         RecommendedPlacesNotFoundException exception =
                 assertThrows(
@@ -227,8 +199,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve retornar a primeira página de resultados")
     void testGetRecommendedPlacesWithPaginationShouldReturnFirstPage() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, null);
 
@@ -248,8 +220,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve decodificar o token corretamente")
     void testGetRecommendedPlacesWithPaginationShouldDecodeTokenCorrectly() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         String token = PaginationTokenEncoder.encode(3);
 
@@ -264,8 +236,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("O método GetRecommendedPlaces com paginação deve retornar token codificado")
     void testGetRecommendedPlacesWithPaginationShouldReturnEncodedToken() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, null);
 
@@ -290,8 +262,8 @@ public class GetRecommendedPlacesServiceTest {
             fivePlaces.add(generatePlaceList().get(i));
         }
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(fivePlaces));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(fivePlaces);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
@@ -306,8 +278,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve usar pageSize padrão quando não providenciado")
     void testGetRecommendedPlacesWithPaginationShouldUseDefaultPageSize() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, null, null);
 
@@ -320,8 +292,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("O método GetRecommendedPlaces com paginação deve lidar com token inválido")
     void testGetRecommendedPlacesWithPaginationShouldHandleInvalidToken() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var response =
                 placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, "invalid-token");
@@ -335,8 +307,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("O método GetRecommendedPlaces com paginação deve navegar por múltiplas páginas")
     void testGetRecommendedPlacesWithPaginationShouldNavigateThroughMultiplePages() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         var page1 = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 3, null);
         assertNotNull(page1, "esperado que a primeira página não seja null");
@@ -374,8 +346,8 @@ public class GetRecommendedPlacesServiceTest {
     @DisplayName(
             "O método GetRecommendedPlaces com paginação deve retornar lista vazia quando o offset for maior que o total")
     void testGetRecommendedPlacesWithPaginationReturnsEmptyWhenOffsetExceedsTotal() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
 
         String nextPageToken = PaginationTokenEncoder.encode(10_000);
         var response =
@@ -410,8 +382,8 @@ public class GetRecommendedPlacesServiceTest {
             placeList.add(generatePlaceList().get(i));
         }
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(placeList));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(placeList);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
@@ -433,8 +405,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("Should mark place as saved when user has saved it")
     void shouldMarkPlaceAsSavedWhenUserHasSavedIt() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
         when(currentUserPort.getCurrentUserId()).thenReturn(42L);
         when(userSavedPlaceRepository.findSavedPlaceIdsByUser(42L))
                 .thenReturn(Set.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L));
@@ -454,8 +426,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("Should mark place as not saved when user has not saved it")
     void shouldMarkPlaceAsNotSavedWhenUserHasNotSavedIt() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
         when(currentUserPort.getCurrentUserId()).thenReturn(42L);
         when(userSavedPlaceRepository.findSavedPlaceIdsByUser(42L)).thenReturn(Set.of());
 
@@ -474,8 +446,8 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("Should skip saved check when no authenticated user")
     void shouldSkipSavedCheckWhenNoAuthenticatedUser() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(generatePlaceList()));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(generatePlaceList());
         when(currentUserPort.getCurrentUserId()).thenReturn(null);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
@@ -488,30 +460,52 @@ public class GetRecommendedPlacesServiceTest {
     @Test
     @DisplayName("Should expand bounding box when initial radius has insufficient places")
     void shouldExpandBoundingBoxWhenInitialRadiusHasInsufficientPlaces() {
-        List<Place> singlePlace = generatePlaceList().subList(0, 1);
+        // cenary
+        List<Place> probeSponsor = generatePlaceList().subList(0, 1);
+        List<Place> belowMinimum = generatePlaceList().subList(0, 2);
         List<Place> fullList = generatePlaceList();
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(probeSponsor)
+                .thenReturn(belowMinimum)
+                .thenReturn(fullList);
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(singlePlace))
-                .thenReturn(Optional.of(fullList));
-
+        // action
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null, 5, null);
 
-        assertNotNull(response.getPlaces());
-        verify(placeRepository, atLeast(2)).findPlacesWithinBoundingBox(any(BoundingBox.class));
+        // validation
+        assertEquals(5, response.getPlaces().size());
+        assertProbeThenExpandedRadii();
     }
 
     @Test
     @DisplayName("Should expand radius when the first bounding box is empty")
     void shouldExpandRadiusWhenFirstBoundingBoxIsEmpty() {
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(List.of()))
-                .thenReturn(Optional.of(generatePlaceList()));
+        // cenary
+        List<Place> probeSponsor = generatePlaceList().subList(0, 1);
+        List<Place> fullList = generatePlaceList();
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(probeSponsor)
+                .thenReturn(List.of())
+                .thenReturn(fullList);
 
+        // action
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 
+        // validation
         assertFalse(response.isEmpty());
-        verify(placeRepository, atLeast(2)).findPlacesWithinBoundingBox(any(BoundingBox.class));
+        assertProbeThenExpandedRadii();
+    }
+
+    private void assertProbeThenExpandedRadii() {
+        ArgumentCaptor<BoundingBox> boxes = ArgumentCaptor.forClass(BoundingBox.class);
+        verify(placeRepository, times(3))
+                .findActiveRecommendedPlacesWithinBoundingBox(boxes.capture(), any());
+        List<BoundingBox> captured = boxes.getAllValues();
+        double probeSpan = captured.get(0).getMaxLat() - captured.get(0).getMinLat();
+        double firstLoopSpan = captured.get(1).getMaxLat() - captured.get(1).getMinLat();
+        double expandedSpan = captured.get(2).getMaxLat() - captured.get(2).getMinLat();
+        assertTrue(probeSpan > firstLoopSpan);
+        assertTrue(expandedSpan > firstLoopSpan);
     }
 
     @Test
@@ -550,8 +544,8 @@ public class GetRecommendedPlacesServiceTest {
         mixed.add(future);
         mixed.addAll(generatePlaceList());
 
-        when(placeRepository.findPlacesWithinBoundingBox(any(BoundingBox.class)))
-                .thenReturn(Optional.of(mixed));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(mixed);
 
         var response = placeService.getRecommendedPlaces(-29.35995, -50.84805, null);
 
@@ -950,257 +944,16 @@ public class GetRecommendedPlacesServiceTest {
 
     public static List<Place> generatePlaceListB() {
         List<Place> places = new ArrayList<>();
-
-        places.add(
-                createPlace(
-                        1L,
-                        "ChIJPQmNhEMyGZURxuHk44vIaIw",
-                        "Hard Rock Cafe",
-                        "cafeteria do Hard Rock café",
-                        "(54) 3286-4040",
-                        null,
-                        null,
-                        null,
-                        "photoString",
-                        new ArrayList<>(),
-                        "R. Wilma Dinnebier - Bairro Belverede, Gramado - RS, 95670-192, Brazil",
-                        "Gramado",
-                        true,
-                        2,
-                        LocalDate.of(2023, 11, 17),
-                        LocalDate.of(2023, 12, 17),
-                        LocalDate.of(2023, 11, 17),
-                        null,
-                        null,
-                        -29.3810171,
-                        -50.8711053,
-                        null));
-
-        places.add(
-                createPlace(
-                        2L,
-                        "ChIJsdUuyRc1GZURg7Hy1kfaAeU",
-                        "Fonte do Amor Eterno",
-                        null,
-                        "(54) 3286-1055",
-                        null,
-                        null,
-                        null,
-                        "photoString",
-                        new ArrayList<>(),
-                        "Av. Borges de Medeiros, 2659 - Centro, Gramado - RS, 95670-000",
-                        "Gramado",
-                        true,
-                        1,
-                        LocalDate.of(2025, 2, 18),
-                        LocalDate.of(2025, 3, 18),
-                        LocalDate.of(2025, 2, 18),
-                        null,
-                        null,
-                        -29.37855,
-                        -50.8744,
-                        null));
-
-        places.add(
-                createPlace(
-                        3L,
-                        "ChIJkT12uPczGZURcExGzF48AoI",
-                        "Pórtico Gramado Estilo Bávaro",
-                        null,
-                        "(54) 3036-4050",
-                        null,
-                        null,
-                        null,
-                        "photoString",
-                        new ArrayList<>(),
-                        "Av. das Hortênsias - Portico, Gramado - RS, 95670-000",
-                        "Gramado",
-                        true,
-                        2,
-                        LocalDate.of(2025, 2, 18),
-                        LocalDate.of(2025, 3, 18),
-                        LocalDate.of(2025, 2, 18),
-                        null,
-                        null,
-                        -29.38969,
-                        -50.88495,
-                        null));
-
-        places.add(
-                createPlace(
-                        4L,
-                        "ChIJoW5_xxs2GZURGyI9uVrtAeY",
-                        "Mini Mundo",
-                        null,
-                        "(54) 3286-4055",
-                        null,
-                        null,
-                        null,
-                        "photoString",
-                        new ArrayList<>(),
-                        "R. Horácio Cardoso, 291 - Planalto, Gramado - RS, 95675-062",
-                        "Gramado",
-                        true,
-                        3,
-                        LocalDate.of(2025, 2, 18),
-                        LocalDate.of(2025, 3, 18),
-                        LocalDate.of(2025, 2, 18),
-                        null,
-                        null,
-                        -29.38304,
-                        -50.87568,
-                        null));
-
-        places.add(
-                createPlace(
-                        5L,
-                        "ChIJWzOwRXM1GZURgCqEqfAbAiE",
-                        "Garden Park Gramado",
-                        null,
-                        "(54) 3286-4051",
-                        null,
-                        null,
-                        null,
-                        "photoString",
-                        new ArrayList<>(),
-                        "Estr. Profa. Elvira Apolo Benetti, 1699 - Jardim Bela Vista, Gramado - RS, 95679-899",
-                        "Gramado",
-                        true,
-                        4,
-                        LocalDate.of(2025, 2, 18),
-                        LocalDate.of(2025, 3, 18),
-                        LocalDate.of(2025, 2, 18),
-                        null,
-                        null,
-                        -29.37264,
-                        -50.85285,
-                        null));
-
-        places.add(
-                createPlace(
-                        6L,
-                        "ChIJpQLdRlMzGZURHGysIJMbi3I",
-                        "Lago Negro",
-                        null,
-                        "(54) 3286-4052",
-                        null,
-                        null,
-                        null,
-                        "photoString",
-                        new ArrayList<>(),
-                        "R. Vinte e Cinco de Julho, 439 - Casa Grande, Gramado - RS, 95670-000",
-                        "Gramado",
-                        true,
-                        5,
-                        LocalDate.of(2025, 2, 18),
-                        LocalDate.of(2025, 3, 18),
-                        LocalDate.of(2025, 2, 18),
-                        null,
-                        null,
-                        -29.39351,
-                        -50.87833,
-                        null));
-
-        places.add(
-                createPlace(
-                        7L,
-                        "ChIJIYpuLR8xGZURIDT2A5S6Vog",
-                        "Expogramado",
-                        null,
-                        "(54) 3286-4053",
-                        null,
-                        null,
-                        null,
-                        "photoString",
-                        new ArrayList<>(),
-                        "Av. Borges de Medeiros, 4111 - Centro, Gramado - RS, 95670-000",
-                        "Gramado",
-                        true,
-                        1,
-                        LocalDate.of(2025, 2, 18),
-                        LocalDate.of(2025, 3, 18),
-                        LocalDate.of(2025, 2, 18),
-                        null,
-                        null,
-                        -29.36883,
-                        -50.88178,
-                        null));
-
-        places.add(
-                createPlace(
-                        8L,
-                        "ChIJ-ZdZYBc1GZURaaRRs7WmIAg",
-                        "Belvedere Vale do Quilombo",
-                        null,
-                        "(54) 3286-4054",
-                        null,
-                        null,
-                        null,
-                        "photoString",
-                        new ArrayList<>(),
-                        "Av. das Hortênsias, 2536 - Vila Suica, Gramado - RS, 95670-000",
-                        "Gramado",
-                        true,
-                        2,
-                        LocalDate.of(2025, 2, 18),
-                        LocalDate.of(2025, 3, 18),
-                        LocalDate.of(2025, 2, 18),
-                        null,
-                        null,
-                        -29.37812,
-                        -50.86689,
-                        null));
-
-        places.add(
-                createPlace(
-                        9L,
-                        "ChIJc9xQaBk1GZURAzZGz7paAeQ",
-                        "NBA Park Gramado | Parque Temático",
-                        null,
-                        "(54) 3286-4056",
-                        null,
-                        null,
-                        null,
-                        "photoString",
-                        new ArrayList<>(),
-                        "Av. das Hortênsias, 4795 - Carniel, Gramado - RS, 95670-880",
-                        "Gramado",
-                        true,
-                        3,
-                        LocalDate.of(2025, 2, 18),
-                        LocalDate.of(2025, 3, 18),
-                        LocalDate.of(2025, 2, 18),
-                        null,
-                        null,
-                        -29.35966,
-                        -50.85485,
-                        null));
-
-        places.add(
-                createPlace(
-                        10L,
-                        "ChIJYZJhix41GZURPZQ1hcAfIIo",
-                        "Jardim do Amor",
-                        null,
-                        "(54) 3286-4057",
-                        null,
-                        null,
-                        null,
-                        "photoString",
-                        new ArrayList<>(),
-                        "Av. das Hortênsias, 765 - Centro, Gramado - RS, 95670-000",
-                        "Gramado",
-                        true,
-                        4,
-                        LocalDate.of(2025, 2, 18),
-                        LocalDate.of(2025, 3, 18),
-                        LocalDate.of(2025, 2, 18),
-                        null,
-                        null,
-                        -29.38436,
-                        -50.8815,
-                        null));
-
+        LocalDate start = LocalDate.of(2023, 11, 17);
+        LocalDate end = LocalDate.of(2023, 12, 17);
+        for (Place place : generatePlaceList()) {
+            places.add(
+                    place.toBuilder()
+                            .startRecommendation(start)
+                            .endRecommendation(end)
+                            .createdAt(start)
+                            .build());
+        }
         return places;
     }
 }

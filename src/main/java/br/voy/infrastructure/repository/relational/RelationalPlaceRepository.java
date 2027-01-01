@@ -10,6 +10,7 @@ import br.voy.infrastructure.repository.jpa.PlaceJpaRepository;
 import br.voy.infrastructure.repository.jpa.PlacePhotoJpaRepository;
 import br.voy.infrastructure.repository.jpa.PlacePhotoRef;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -256,6 +257,22 @@ public class RelationalPlaceRepository implements PlaceRepository {
                         boundingBox.getMaxLon());
 
         return Optional.of(toListWithPrincipalPhoto(placeModelList));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Place> findActiveRecommendedPlacesWithinBoundingBox(
+            BoundingBox boundingBox, LocalDate today) {
+        if (boundingBox == null || today == null) {
+            return List.of();
+        }
+        return toListWithoutPhotos(
+                placeJpaRepository.findActiveRecommendedByBoundingBox(
+                        boundingBox.getMinLat(),
+                        boundingBox.getMaxLat(),
+                        boundingBox.getMinLon(),
+                        boundingBox.getMaxLon(),
+                        today));
     }
 
     @Override

@@ -14,11 +14,11 @@ import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.repository.DestinationRepository;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.repository.UserSavedPlaceRepository;
+import br.voy.testsupport.RecommendedPlacesServiceFixture;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,17 +39,9 @@ class SponsoredOnlyRecommendationTest {
 
     @BeforeEach
     void setUp() {
-        service = new GetRecommendedPlacesService();
-        ReflectionTestUtils.setField(service, "placeRepository", placeRepository);
-        ReflectionTestUtils.setField(service, "userSavedPlaceRepository", userSavedPlaceRepository);
-        ReflectionTestUtils.setField(service, "currentUserPort", currentUserPort);
-        ReflectionTestUtils.setField(service, "INITIAL_DEFAULT_BOUNDING_BOX_RADIUS_KM", 10.0);
-        ReflectionTestUtils.setField(service, "INCREMENTAL_BOUNDING_BOX_RADIUS_KM", 5.0);
-        ReflectionTestUtils.setField(service, "MAX_PLACE_SIZE_LIST", 5L);
-        ReflectionTestUtils.setField(service, "LIMIT_MAX_BOUNDING_BOX", 50.0);
-        ReflectionTestUtils.setField(service, "EARTH_RADIUS_KM", 6371.0);
-        ReflectionTestUtils.setField(service, "MAX_PAGE_SIZE", 50);
-        ReflectionTestUtils.setField(service, "hardExclusionPolicy", new HardExclusionPolicy());
+        service =
+                RecommendedPlacesServiceFixture.service(
+                        placeRepository, userSavedPlaceRepository, currentUserPort);
     }
 
     @Test
@@ -65,8 +57,8 @@ class SponsoredOnlyRecommendationTest {
                         .visibility(PlaceVisibility.PUBLISHED)
                         .status(false)
                         .build();
-        when(placeRepository.findPlacesWithinBoundingBox(any()))
-                .thenReturn(Optional.of(List.of(organic)));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(List.of(organic));
 
         assertThrows(
                 RecommendedPlacesNotFoundException.class,
@@ -88,8 +80,8 @@ class SponsoredOnlyRecommendationTest {
                         .visibility(PlaceVisibility.PUBLISHED)
                         .build();
         Place seed = seedPlace();
-        when(placeRepository.findPlacesWithinBoundingBox(any()))
-                .thenReturn(Optional.of(List.of(sponsor)));
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(List.of(sponsor));
         stubSeed(seed);
 
         List<Place> places = service.getRecommendedPlaces(-29.37, -50.87, 10d);
@@ -116,7 +108,8 @@ class SponsoredOnlyRecommendationTest {
     @Test
     @DisplayName("With the seed flag on, an empty sponsored list is filled before it 404s")
     void seedRunsBeforeTheEmptySponsoredListFails() {
-        when(placeRepository.findPlacesWithinBoundingBox(any())).thenReturn(Optional.empty());
+        when(placeRepository.findActiveRecommendedPlacesWithinBoundingBox(any(), any()))
+                .thenReturn(List.of());
         stubSeed(seedPlace());
 
         List<Place> places = service.getRecommendedPlaces(-29.37, -50.87, 10d);
