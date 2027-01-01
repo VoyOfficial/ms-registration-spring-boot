@@ -297,29 +297,13 @@ class PlacePersistServiceTest {
                         .latitude(-29.37)
                         .longitude(-50.87)
                         .build();
-        when(placeRepository.findPlaceByGooglePlaceId("ChIJ-incoming"))
-                .thenReturn(Optional.empty());
-        when(linkRepository.findBySourceAndExternalId(PlaceSource.GOOGLE, "ChIJ-incoming"))
-                .thenReturn(Optional.empty());
-        when(placeRepository.findOwnBaseCandidates(
-                        org.mockito.ArgumentMatchers.anyDouble(),
-                        org.mockito.ArgumentMatchers.anyDouble(),
-                        org.mockito.ArgumentMatchers.anyInt()))
-                .thenReturn(List.of());
-        when(placeRepository.findResolvablePlacesWithoutPhotosNear(
-                        org.mockito.ArgumentMatchers.anyDouble(),
-                        org.mockito.ArgumentMatchers.anyDouble(),
-                        org.mockito.ArgumentMatchers.anyInt()))
-                .thenReturn(List.of(stored));
+        stubAddressLookup("ChIJ-incoming", stored);
         when(placeRepository.savePlace(any(Place.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         Place saved = persistService.upsertPreservingOrigin(incoming);
 
-        assertEquals(21L, saved.getId());
-        assertEquals("fonte local", saved.getName());
-        verify(placeRepository, never())
-                .savePlace(org.mockito.ArgumentMatchers.argThat(place -> place.getId() == null));
+        assertKeptStoredName(saved, 21L);
     }
 
     @Test
@@ -346,20 +330,7 @@ class PlacePersistServiceTest {
                         .latitude(-29.37)
                         .longitude(-50.87)
                         .build();
-        when(placeRepository.findPlaceByGooglePlaceId("ChIJ-incoming-2"))
-                .thenReturn(Optional.empty());
-        when(linkRepository.findBySourceAndExternalId(PlaceSource.GOOGLE, "ChIJ-incoming-2"))
-                .thenReturn(Optional.empty());
-        when(placeRepository.findOwnBaseCandidates(
-                        org.mockito.ArgumentMatchers.anyDouble(),
-                        org.mockito.ArgumentMatchers.anyDouble(),
-                        org.mockito.ArgumentMatchers.anyInt()))
-                .thenReturn(List.of());
-        when(placeRepository.findResolvablePlacesWithoutPhotosNear(
-                        org.mockito.ArgumentMatchers.anyDouble(),
-                        org.mockito.ArgumentMatchers.anyDouble(),
-                        org.mockito.ArgumentMatchers.anyInt()))
-                .thenReturn(List.of(stored));
+        stubAddressLookup("ChIJ-incoming-2", stored);
 
         persistService.saveIfAbsent(incoming);
 
@@ -380,10 +351,7 @@ class PlacePersistServiceTest {
         Place saved = persistService.upsertPreservingOrigin(incoming);
 
         // validation
-        assertEquals(31L, saved.getId());
-        assertEquals("fonte local", saved.getName());
-        verify(placeRepository, never())
-                .savePlace(org.mockito.ArgumentMatchers.argThat(place -> place.getId() == null));
+        assertKeptStoredName(saved, 31L);
     }
 
     @Test
@@ -516,6 +484,13 @@ class PlacePersistServiceTest {
                 .latitude(latitude)
                 .longitude(longitude)
                 .build();
+    }
+
+    private void assertKeptStoredName(Place saved, long id) {
+        assertEquals(id, saved.getId());
+        assertEquals("fonte local", saved.getName());
+        verify(placeRepository, never())
+                .savePlace(org.mockito.ArgumentMatchers.argThat(place -> place.getId() == null));
     }
 
     private void stubAddressLookup(String googlePlaceId, Place stored) {

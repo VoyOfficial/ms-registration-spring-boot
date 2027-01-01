@@ -557,17 +557,8 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
                         -51.101,
                         "tourist_attraction",
                         null);
-        Long userId = insertUser("Dedup Curator", "54000000000995", "10987654325");
-        jdbcTemplate.update(
-                "INSERT INTO registration.user_role (user_id, role_id) "
-                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
-                userId);
-        jdbcTemplate.update(
-                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
-        when(currentUserPort.getCurrentUserId()).thenReturn(userId);
-        int before =
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place", Integer.class);
+        int before = placeCount();
+        activateCurator("Dedup Curator", "54000000000995", "10987654325");
 
         Place saved =
                 curationService.curate(
@@ -582,16 +573,7 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
                         "note",
                         null);
 
-        assertEquals(stored, saved.getId());
-        assertEquals(
-                before,
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place", Integer.class));
-        assertEquals(
-                0,
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place WHERE origin = 'CURATOR' AND name = 'curation love spring'",
-                        Integer.class));
+        assertCurationLinked(stored, before, "curation love spring", saved);
     }
 
     @Test
@@ -606,17 +588,8 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
                         -50.8744,
                         null,
                         null);
-        Long userId = insertUser("Dedup Curator Exact", "54000000000996", "10987654326");
-        jdbcTemplate.update(
-                "INSERT INTO registration.user_role (user_id, role_id) "
-                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
-                userId);
-        jdbcTemplate.update(
-                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
-        when(currentUserPort.getCurrentUserId()).thenReturn(userId);
-        int before =
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place", Integer.class);
+        int before = placeCount();
+        activateCurator("Dedup Curator Exact", "54000000000996", "10987654326");
 
         // action
         Place saved =
@@ -633,16 +606,7 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
                         null);
 
         // validation
-        assertEquals(stored, saved.getId());
-        assertEquals(
-                before,
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place", Integer.class));
-        assertEquals(
-                0,
-                jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM registration.place WHERE origin = 'CURATOR' AND name = 'curation exact spring'",
-                        Integer.class));
+        assertCurationLinked(stored, before, "curation exact spring", saved);
     }
 
     @Test
@@ -755,6 +719,33 @@ class DuplicatePlacesDedupIT extends NearbyV2HttpPostgresFixture {
     private Long mergedInto(long id) {
         return jdbcTemplate.queryForObject(
                 "SELECT merged_into_id FROM registration.place WHERE id = ?", Long.class, id);
+    }
+
+    private int placeCount() {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM registration.place", Integer.class);
+    }
+
+    private void activateCurator(String name, String phone, String cpf) {
+        Long userId = insertUser(name, phone, cpf);
+        jdbcTemplate.update(
+                "INSERT INTO registration.user_role (user_id, role_id) "
+                        + "SELECT ?, id FROM registration.role WHERE name = 'CURATOR'",
+                userId);
+        jdbcTemplate.update(
+                "INSERT INTO registration.curator (user_id, active) VALUES (?, TRUE)", userId);
+        when(currentUserPort.getCurrentUserId()).thenReturn(userId);
+    }
+
+    private void assertCurationLinked(long stored, int before, String incomingName, Place saved) {
+        assertEquals(stored, saved.getId());
+        assertEquals(before, placeCount());
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM registration.place WHERE origin = 'CURATOR' AND name = ?",
+                        Integer.class,
+                        incomingName));
     }
 
     private long insertAddressed(
