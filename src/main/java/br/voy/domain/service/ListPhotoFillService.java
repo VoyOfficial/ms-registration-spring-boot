@@ -168,9 +168,10 @@ public class ListPhotoFillService {
             } catch (RuntimeException ex) {
                 return current;
             }
-            if (photo == null
-                    || photo.getImageBase64() == null
-                    || photo.getImageBase64().isBlank()) {
+            if (photo == null) {
+                return current;
+            }
+            if (photo.getImageBase64() == null || photo.getImageBase64().isBlank()) {
                 return stamp(current);
             }
             storePhoto(current.getId(), photo);

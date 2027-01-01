@@ -1,6 +1,7 @@
 package br.voy.infrastructure.agents;
 
 import br.voy.domain.entity.PlacePhoto;
+import br.voy.domain.exception.googlePlaces.ListPhotoFetchException;
 import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
 import br.voy.domain.exception.googlePlaces.NearbyPlacesZeroResultsApiClientException;
 import br.voy.domain.exception.googlePlaces.OverQueryLimitApiClientException;
@@ -439,6 +440,19 @@ public class PlacesApiClient {
             return new PlacesApiClientException(exception);
         }
         return new PlacesApiClientException(exception);
+    }
+
+    public PlacePhoto fetchListPhoto(String photoReference) {
+        if (photoReference == null || photoReference.isBlank()) {
+            return null;
+        }
+        Photo photo = new Photo();
+        photo.photoReference = photoReference;
+        try {
+            return downloadAndBuildPlacePhoto(photo, LIST_PHOTO_MAX_WIDTH);
+        } catch (Exception exception) {
+            throw new ListPhotoFetchException(exception);
+        }
     }
 
     public List<PlacePhoto> getPlacePhotos(Photo[] photos) {
