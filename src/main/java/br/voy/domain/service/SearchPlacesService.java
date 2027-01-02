@@ -74,11 +74,8 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         String normalizedOrdination = PlaceSearchOrdination.normalize(ordination);
 
         Comparator<Place> ordinationComparator = comparatorFor(normalizedOrdination);
-        List<Place> matchedDbPlaces =
-                eligiblePlaces(
-                        placeRepository.findPlacesByNameContaining(placeName),
-                        coordinates,
-                        googleTypesFilter);
+        List<Place> rawDbPlaces = placeRepository.findPlacesByNameContaining(placeName);
+        List<Place> matchedDbPlaces = eligiblePlaces(rawDbPlaces, coordinates, googleTypesFilter);
         SearchDuplicateCollapser.Collapse dbCollapse =
                 collapser().collapse(matchedDbPlaces, duplicateRadiusMeters);
         List<Place> knownSurvivors = new ArrayList<>(dbCollapse.survivors());
@@ -94,6 +91,7 @@ public class SearchPlacesService implements SearchPlacesUseCase {
         } else {
             String googlePlaceType =
                     googleTypesFilter.size() == 1 ? googleTypesFilter.iterator().next() : null;
+            String fetchedGoogleToken = googleToken;
             NearbyPlaces googleResponse =
                     googlePlacesPort.textSearch(
                             placeName,
@@ -102,18 +100,54 @@ public class SearchPlacesService implements SearchPlacesUseCase {
                             googlePlaceType,
                             googleToken);
             List<Place> googlePlaces =
-                    eligiblePlaces(
-                            googleResponse == null ? List.of() : googleResponse.getPlaces(),
-                            coordinates,
-                            googleTypesFilter);
-            List<Place> combined = new ArrayList<>(matchedDbPlaces);
-            combined.addAll(googlePlaces);
+                    withoutExcludedGoogleHits(
+                            eligiblePlaces(
+                                    googleResponse == null ? List.of() : googleResponse.getPlaces(),
+                                    coordinates,
+                                    googleTypesFilter),
+                            rawDbPlaces);
+            List<Place> combined = mergeByGooglePlaceId(matchedDbPlaces, googlePlaces);
             pageCollapse = collapser().collapse(combined, duplicateRadiusMeters);
             persistGooglePlaces(googlePlaces, matchedDbPlaces, pageCollapse);
             pageCandidates = new ArrayList<>(pageCollapse.survivors());
             pageCandidates.sort(ordinationComparator);
             fillUnseen(pageCandidates, pageCollapse, shownPlaceIds, resultPlaces);
             nextGoogleToken = googleResponse == null ? null : googleResponse.getNextTokenPage();
+            if (unseenCount(pageCandidates, shownPlaceIds) == 0
+                    && resultPlaces.size() < pageSize
+                    && nextGoogleToken != null
+                    && !nextGoogleToken.isEmpty()) {
+                fetchedGoogleToken = nextGoogleToken;
+                NearbyPlaces nextGoogleResponse =
+                        googlePlacesPort.textSearch(
+                                placeName,
+                                coordinates,
+                                DEFAULT_TEXT_SEARCH_RADIUS_METERS,
+                                googlePlaceType,
+                                nextGoogleToken);
+                List<Place> nextGooglePlaces =
+                        withoutExcludedGoogleHits(
+                                eligiblePlaces(
+                                        nextGoogleResponse == null
+                                                ? List.of()
+                                                : nextGoogleResponse.getPlaces(),
+                                        coordinates,
+                                        googleTypesFilter),
+                                rawDbPlaces);
+                googlePlaces = new ArrayList<>(googlePlaces);
+                googlePlaces.addAll(nextGooglePlaces);
+                combined = mergeByGooglePlaceId(matchedDbPlaces, googlePlaces);
+                pageCollapse = collapser().collapse(combined, duplicateRadiusMeters);
+                persistGooglePlaces(nextGooglePlaces, matchedDbPlaces, pageCollapse);
+                pageCandidates = new ArrayList<>(pageCollapse.survivors());
+                pageCandidates.sort(ordinationComparator);
+                fillUnseen(pageCandidates, pageCollapse, shownPlaceIds, resultPlaces);
+                nextGoogleToken =
+                        nextGoogleResponse == null ? null : nextGoogleResponse.getNextTokenPage();
+            }
+            if (unseenCount(pageCandidates, shownPlaceIds) > 0) {
+                nextGoogleToken = fetchedGoogleToken;
+            }
         }
 
         boolean moreUnseen = unseenCount(pageCandidates, shownPlaceIds) > 0;
@@ -196,6 +230,67 @@ public class SearchPlacesService implements SearchPlacesUseCase {
             }
         }
         return stored;
+    }
+
+    private List<Place> mergeByGooglePlaceId(List<Place> dbPlaces, List<Place> googlePlaces) {
+        List<Place> merged = new ArrayList<>(dbPlaces);
+        Set<String> storedIds = new HashSet<>();
+        for (Place dbPlace : dbPlaces) {
+            if (dbPlace.getGooglePlaceId() != null && !dbPlace.getGooglePlaceId().isBlank()) {
+                storedIds.add(dbPlace.getGooglePlaceId());
+            }
+        }
+        for (Place googlePlace : googlePlaces) {
+            if (googlePlace.getGooglePlaceId() != null
+                    && storedIds.contains(googlePlace.getGooglePlaceId())) {
+                continue;
+            }
+            merged.add(googlePlace);
+        }
+        return merged;
+    }
+
+    private List<Place> withoutExcludedGoogleHits(
+            List<Place> googlePlaces, List<Place> rawDbPlaces) {
+        Set<String> excludedIds = excludedGooglePlaceIds(rawDbPlaces, googlePlaces);
+        if (excludedIds.isEmpty()) {
+            return googlePlaces;
+        }
+        List<Place> kept = new ArrayList<>();
+        for (Place googlePlace : googlePlaces) {
+            if (googlePlace.getGooglePlaceId() == null
+                    || !excludedIds.contains(googlePlace.getGooglePlaceId())) {
+                kept.add(googlePlace);
+            }
+        }
+        return kept;
+    }
+
+    private Set<String> excludedGooglePlaceIds(List<Place> rawDbPlaces, List<Place> googlePlaces) {
+        Set<String> excluded = new HashSet<>();
+        Set<String> seen = new HashSet<>();
+        if (rawDbPlaces != null) {
+            for (Place place : rawDbPlaces) {
+                if (place.getGooglePlaceId() == null || place.getGooglePlaceId().isBlank()) {
+                    continue;
+                }
+                seen.add(place.getGooglePlaceId());
+                if (exclusionPolicy().isExcluded(place)) {
+                    excluded.add(place.getGooglePlaceId());
+                }
+            }
+        }
+        for (Place googlePlace : googlePlaces) {
+            String googlePlaceId = googlePlace.getGooglePlaceId();
+            if (googlePlaceId == null || googlePlaceId.isBlank() || seen.contains(googlePlaceId)) {
+                continue;
+            }
+            placeRepository
+                    .findPlaceByGooglePlaceId(googlePlaceId)
+                    .filter(exclusionPolicy()::isExcluded)
+                    .ifPresent(stored -> excluded.add(googlePlaceId));
+        }
+        return excluded;
     }
 
     private List<Place> eligiblePlaces(

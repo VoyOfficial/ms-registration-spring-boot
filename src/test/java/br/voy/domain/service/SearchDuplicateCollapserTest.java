@@ -43,7 +43,8 @@ class SearchDuplicateCollapserTest {
 
         assertEquals(1, collapse.survivors().size());
         assertEquals("gp-high", collapse.survivors().get(0).getGooglePlaceId());
-        assertEquals(Set.of("gp-low", "gp-high"), collapse.memberGooglePlaceIds(high));
+        assertEquals(
+                Set.of("gp-low", "gp-high", "local-1", "local-2"), collapse.memberShownIds(high));
     }
 
     @Test

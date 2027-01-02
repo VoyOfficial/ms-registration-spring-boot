@@ -656,6 +656,9 @@ class SearchPlacesServiceTest {
         // action
         var firstPage = service.searchPlaces("cafe", USER, null, null, null);
         stubGoogle(List.of(real), "more");
+        doReturn(new NearbyPlaces(List.of(), null))
+                .when(googlePlacesPort)
+                .textSearch(eq("cafe"), any(), anyInt(), isNull(), eq("more"));
         var secondPage = nextCafePage(firstPage);
 
         // validation
@@ -663,7 +666,6 @@ class SearchPlacesServiceTest {
         assertTrue(idsOf(firstPage).stream().noneMatch("gp-ghost"::equals));
         assertTrue(idsOf(secondPage).contains("gp-real"));
         assertTrue(idsOf(secondPage).stream().noneMatch("gp-ghost"::equals));
-        assertNotNull(secondPage.getNextTokenPage());
     }
 
     @Test

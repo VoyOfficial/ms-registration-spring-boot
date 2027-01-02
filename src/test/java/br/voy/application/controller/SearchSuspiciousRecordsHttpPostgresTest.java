@@ -304,15 +304,15 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
         String token = requireToken(firstBody);
         when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
                 .thenReturn(new NearbyPlaces(List.of(real), "more"));
-        JsonNode secondBody = searchBody("cafe", token);
-        String secondToken = secondBody.path("nextPageToken").asText();
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), eq("more")))
+                .thenReturn(new NearbyPlaces(List.of(), null));
+        JsonNode second = search("cafe", null, token);
 
         // validation
         assertEquals(20, firstBody.path("places").size());
         assertTrue(ids(firstBody.path("places")).stream().noneMatch("gp-ghost"::equals));
-        assertTrue(ids(secondBody.path("places")).contains("gp-real"));
-        assertTrue(ids(secondBody.path("places")).stream().noneMatch("gp-ghost"::equals));
-        assertTrue(secondToken != null && !secondToken.isBlank() && !"null".equals(secondToken));
+        assertTrue(ids(second).contains("gp-real"));
+        assertTrue(ids(second).stream().noneMatch("gp-ghost"::equals));
     }
 
     @Test
@@ -348,6 +348,148 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
         assertTrue(ids(firstBody.path("places")).contains("gp-ghost"));
         assertTrue(ids(second).contains("gp-real"));
         assertTrue(ids(second).stream().noneMatch("gp-ghost"::equals));
+    }
+
+    @Test
+    @DisplayName("Must keep the stored id and photo when Google returns the same place id")
+    void combinedSearchKeepsStoredIdAndPhotoForSameGooglePlaceId() throws Exception {
+        // cenary
+        Long storedId =
+                insertSearchPlace(
+                        "gp-same",
+                        "Cafe Stored",
+                        4.0f,
+                        20,
+                        LATITUDE,
+                        LONGITUDE,
+                        "PUBLISHED",
+                        null,
+                        false);
+        jdbcTemplate.update(
+                "INSERT INTO registration.place_photos (place_id, photo_reference, image_base64, height, width) VALUES (?, 'ref', decode('cGhvdG8=', 'base64'), 1, 1)",
+                storedId);
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(googleCafe("gp-same", "Cafe Stored", 4.9f, 1316, LATITUDE)),
+                                null));
+
+        // action
+        JsonNode places = search("cafe", null, null);
+
+        // validation
+        assertEquals(1, places.size());
+        assertEquals(storedId.longValue(), places.get(0).path("id").asLong());
+        assertEquals("gp-same", places.get(0).path("googlePlaceId").asText());
+        assertTrue(!places.get(0).path("photo").asText("").isBlank());
+    }
+
+    @Test
+    @DisplayName("Must return one row when the same Google place id has another name or is farther")
+    void sameGooglePlaceIdAppearsOnceDespiteNameOrDistance() throws Exception {
+        // cenary
+        insertSearchPlace(
+                "gp-same", "Cafe Stored", 4.0f, 20, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        googleCafe(
+                                                "gp-same",
+                                                "Other Label",
+                                                4.2f,
+                                                40,
+                                                LATITUDE + 0.01)),
+                                null));
+
+        // action
+        JsonNode places = search("cafe", null, null);
+
+        // validation
+        assertEquals(1, places.size());
+        assertEquals("Cafe Stored", places.get(0).path("name").asText());
+        assertEquals("gp-same", places.get(0).path("googlePlaceId").asText());
+    }
+
+    @Test
+    @DisplayName("Must not bring back a pending local place through the Google hit")
+    void googleHitDoesNotRestorePendingLocalPlace() throws Exception {
+        // cenary
+        insertSearchPlace(
+                "gp-open", "Cafe Open", 4.2f, 20, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        insertSearchPlace(
+                "gp-pending",
+                "Cafe Hidden",
+                4.5f,
+                20,
+                LATITUDE,
+                LONGITUDE,
+                "PENDING_REVIEW",
+                null,
+                false);
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(
+                                        googleCafe(
+                                                "gp-pending", "Cafe Hidden", 4.5f, 20, LATITUDE)),
+                                null));
+
+        // action
+        JsonNode places = search("cafe", null, null);
+
+        // validation
+        assertEquals(List.of("Cafe Open"), names(places));
+        assertTrue(ids(places).stream().noneMatch("gp-pending"::equals));
+    }
+
+    @Test
+    @DisplayName("Must keep a Google winner leftover when its name does not contain the query")
+    void pageTwoReturnsGoogleWinnerWhoseNameDoesNotContainTheQuery() throws Exception {
+        // cenary
+        for (int index = 0; index < 9; index++) {
+            insertSearchPlace(
+                    "gp-db-" + index,
+                    "Cafe Db " + index,
+                    4.0f,
+                    20,
+                    LATITUDE,
+                    LONGITUDE,
+                    "PUBLISHED",
+                    null,
+                    false);
+        }
+        insertSearchPlace(
+                "gp-loser",
+                "Cafe Pair",
+                5.0f,
+                2,
+                LATITUDE + 0.003,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+        List<Place> googlePlaces = new ArrayList<>();
+        for (int index = 0; index < 15; index++) {
+            googlePlaces.add(
+                    googleCafe("gp-g-" + index, "Cafe G " + index, 4.1f, 30, LATITUDE + 0.001));
+        }
+        googlePlaces.add(googleCafe("gp-winner", "Café Pair", 4.5f, 1316, LATITUDE + 0.00304));
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(new NearbyPlaces(googlePlaces, "g2"));
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), eq("g2")))
+                .thenReturn(new NearbyPlaces(List.of(), null));
+
+        // action
+        JsonNode firstBody = searchBody("cafe", null);
+        String token = requireToken(firstBody);
+        JsonNode second = search("cafe", null, token);
+
+        // validation
+        assertEquals(20, firstBody.path("places").size());
+        assertTrue(ids(firstBody.path("places")).stream().noneMatch("gp-winner"::equals));
+        assertTrue(ids(second).contains("gp-winner"));
+        assertTrue(ids(second).stream().noneMatch("gp-loser"::equals));
     }
 
     @Test

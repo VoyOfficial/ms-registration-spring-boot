@@ -107,20 +107,6 @@ public class SearchDuplicateCollapser {
             return membersBySurvivor.containsKey(place);
         }
 
-        public Set<String> memberGooglePlaceIds(Place survivor) {
-            Set<String> members = membersBySurvivor.get(survivor);
-            if (members == null) {
-                return Set.of();
-            }
-            Set<String> googleIds = new LinkedHashSet<>();
-            for (String member : members) {
-                if (!member.startsWith("local-")) {
-                    googleIds.add(member);
-                }
-            }
-            return googleIds;
-        }
-
         public Set<String> memberShownIds(Place survivor) {
             Set<String> members = membersBySurvivor.get(survivor);
             return members == null ? Set.of() : members;
