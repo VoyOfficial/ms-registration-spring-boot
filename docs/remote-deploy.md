@@ -51,7 +51,9 @@ stable shared env.
 | `MANAGEMENT_PORT` | Default `2022`. Set equal to `API_PORT` on single-port hosts |
 | `PROFILE_ACTIVE` | `dev` for remote integration |
 | `VOY_JOBS_ENABLED` | `true` in production so catch-up and cron can fill the own base |
+| `VOY_JOBS_CATCH_UP_ENABLED` | `true` so the pipeline runs after wake when the last success is older than 20 h |
 | `VOY_OPENDATA_LIVE_ENABLED` | `true` so empty OSM URI uses Overpass per destination bbox |
+| `VOY_OPENDATA_MAX_TILES` | Overpass tile cap per destination. Default `48` |
 | `VOY_OPENDATA_DESTINATION_CREATE_DAILY_MAX` | Global cap of new `osm-*` destinations per 24 h. Default `20`. Discover needs `X-User-Token` to queue a new municipality |
 | `VOY_OPENDATA_OSM_URI` | Optional OSM extract; empty uses live Overpass |
 | `VOY_OPENDATA_FSQ_OS_URI` / `VOY_OPENDATA_CADASTUR_URI` | Optional extracts that already contain latitude/longitude |

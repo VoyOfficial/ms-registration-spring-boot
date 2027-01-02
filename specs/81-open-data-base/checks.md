@@ -28,7 +28,7 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - [x] C8: Health `openData` expõe `jobsEnabled`, modo das fontes e contagem OSM > 0, sem segredo. Status do health continua UP. Log de subida denuncia fonte `OFF` e pipeline atrasado.
   - Prova: `./mvnw -DskipITs=false failsafe:integration-test failsafe:verify -Dit.test=OpenDataHealthPostgresIT` (falha se o log de subida não tiver `OPEN DATA STARTUP - pipeline stale` e a linha de estado configurado)
 
-- [x] C9: README, `render.yaml` e `docs/remote-deploy.md` listam `VOY_OPENDATA_*`, live OSM, catch-up e `VOY_JOBS_ENABLED`. README diz que Cadastur/FSQ precisam de URI de extrato com coordenada. O trabalho não altera o serviço Render ao vivo.
+- [x] C9: README, `render.yaml` e `docs/remote-deploy.md` listam `VOY_OPENDATA_*`, live OSM, `VOY_OPENDATA_MAX_TILES`, `VOY_OPENDATA_DESTINATION_CREATE_DAILY_MAX`, catch-up e `VOY_JOBS_ENABLED`. README diz que Cadastur/FSQ precisam de URI de extrato com coordenada e que discover sem `X-User-Token` não cria destino. O trabalho não altera o serviço Render ao vivo.
   - Prova: inspeção de `README.md`, `render.yaml` e `docs/remote-deploy.md`
 
 - [x] C10: Nenhuma migration V1–V46 é editada. Schema novo só em `V47__job_run.sql` e `V48__destination_created_at.sql` (renumerar no merge se outra irmã tomar esses números). Sem segredo na migration.
@@ -56,10 +56,11 @@ Um item por critério do plano. Nada do Criteria fica sem check. Nada entra aqui
 - Live OSM por bbox (não `readAll` nacional) está em C1.
 - Lock expirado / `RUNNING` órfão está em C7.
 - Lean-checks independente em 01/01/2027: ingestão tile a tile, `max-tiles` 48, São Paulo denso, erro parcial do teto e `fetchPlaces` ausente batem com o código em `10342fd`.
+- Lean-checks independente em 02/01/2027: JWT no discover, lookup no `taskExecutor`, teto diário 20 / 24 h, V48 `created_at`, `DestinationProvisionPostgresIT` e `DestinationProvisionCapPostgresIT` batem com o código em `6d30b937`. `tasks.md` e o Landing passam a citar V48, o teto e as duas ITs.
 
 ## Handoff
 
 - Plano: specs/81-open-data-base/plan.md
-- Landing: `DestinationProvisionService`, ingestão live OSM por bbox, `JobPipelineService` + `JobRunnerPort`, `AdminJobController`, `job_run` V47, health `openData`, catch-up, README/`render.yaml`
+- Landing: `DestinationProvisionService` (JWT, `taskExecutor`, teto diário), ingestão live OSM por bbox, `JobPipelineService` + `JobRunnerPort`, `AdminJobController`, `job_run` V47, `destination.created_at` V48, health `openData`, catch-up, README/`render.yaml`
 - Fora de escopo: ranking #80, nearby #82, first-party, seed de destino/hotspot/curador, Parquet nacional FSQ, dump oficial Cadastur / geocode / XLSX, mudança ao vivo no Render, PR/merge/comentário GitHub
 - Verificador: `/speckit.verify` numa sessão que não implementou este código

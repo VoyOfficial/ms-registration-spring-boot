@@ -13,8 +13,8 @@
 
 ## Phase 1: Setup
 
-- [x] T001 Add Flyway `src/main/resources/db/migration/V47__job_run.sql` (`registration.job_run`, `registration.job_lock` with `locked_until`; no secrets)
-- [x] T002 [P] Add `voy.opendata.*` live OSM and `voy.jobs.catch-up-*` / `lock-ttl` in `src/main/resources/application.yaml`; keep sample URIs and set `live-enabled: false` plus `catch-up-enabled: false` in `src/test/resources/application.yaml`
+- [x] T001 Add Flyway `src/main/resources/db/migration/V47__job_run.sql` (`registration.job_run`, `registration.job_lock` with `locked_until`; no secrets) and `V48__destination_created_at.sql` (`registration.destination.created_at`)
+- [x] T002 [P] Add `voy.opendata.*` live OSM, `voy.opendata.destination-create-daily-max` and `voy.jobs.catch-up-*` / `lock-ttl` in `src/main/resources/application.yaml`; keep sample URIs and set `live-enabled: false` plus `catch-up-enabled: false` in `src/test/resources/application.yaml`
 - [x] T003 [P] Add i18n keys `job.unknown`, `job.already.running`, `job.run.missing` in `src/main/resources/messages.properties`
 
 ## Phase 2: Foundational
@@ -39,13 +39,13 @@
 
 ## Phase 4: US2 Automatic municipal destination (P1)
 
-**Goal**: Coordinate outside every destination provisions OSM `admin_level=8` municipality with default quota. OSM failure does not create a destination or 5xx discover. Catch-up provisions at most 20 new municipalities.
+**Goal**: Coordinate outside every destination provisions OSM `admin_level=8` municipality with default quota. Discover creates a new destination only with user `X-User-Token`; the request does not wait for Overpass. Global daily cap `voy.opendata.destination-create-daily-max` (default 20) counts `osm-*` rows with `created_at` in the last 24 h. OSM failure does not create a destination or 5xx discover. Catch-up provisions at most 20 new municipalities and still respects the daily create cap.
 
-**Independent Test**: `DestinationProvisionServiceTest`, `DestinationProvisionPostgresIT`
+**Independent Test**: `DestinationProvisionServiceTest`, `DestinationProvisionPostgresIT`, `DestinationProvisionCapPostgresIT`
 
-- [x] T014 [US2] Implement `OsmAdminBoundaryAdapter` and `DestinationProvisionService.ensure`
+- [x] T014 [US2] Implement `OsmAdminBoundaryAdapter` and `DestinationProvisionService.ensure` (JWT required on discover, async `taskExecutor`, daily cap)
 - [x] T015 [US2] Call `ensure` at the start of `DiscoverPlacesService.discover` only; update `DiscoverPlacesServiceTest`, `HardExclusionListsTest`, `DiscoverSnapshotPostgresTest`
-- [x] T016 [US2] Write `DestinationProvisionServiceTest` and `DestinationProvisionPostgresIT`
+- [x] T016 [US2] Write `DestinationProvisionServiceTest`, `DestinationProvisionPostgresIT` and `DestinationProvisionCapPostgresIT`
 
 ## Phase 5: US3 FSQ OS and Cadastur stay file-URI only (P1)
 
