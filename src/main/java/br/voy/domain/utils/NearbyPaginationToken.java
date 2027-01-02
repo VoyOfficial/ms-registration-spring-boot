@@ -23,6 +23,8 @@ public final class NearbyPaginationToken {
 
     static final int VERSION = 2;
 
+    static final int LOCAL_RANKING_VERSION = 3;
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     static {
@@ -72,8 +74,12 @@ public final class NearbyPaginationToken {
     }
 
     public static String encode(State state) {
+        return encode(state, false);
+    }
+
+    public static String encode(State state, boolean localRanking) {
         Payload payload = new Payload();
-        payload.version = VERSION;
+        payload.version = localRanking ? LOCAL_RANKING_VERSION : VERSION;
         payload.latitudeE4 = state.binding().latitudeE4();
         payload.longitudeE4 = state.binding().longitudeE4();
         payload.radiusMeters = state.binding().radiusMeters();
@@ -99,6 +105,10 @@ public final class NearbyPaginationToken {
     }
 
     public static State decode(String token, long nowEpochMillis) {
+        return decode(token, nowEpochMillis, false);
+    }
+
+    public static State decode(String token, long nowEpochMillis, boolean localRanking) {
         if (token == null || token.isBlank()) {
             throw new InvalidPaginationTokenException("blank");
         }
@@ -125,15 +135,19 @@ public final class NearbyPaginationToken {
         } catch (Exception ex) {
             throw new InvalidPaginationTokenException("malformed");
         }
-        if (payload.version != VERSION) {
+        int expectedVersion = localRanking ? LOCAL_RANKING_VERSION : VERSION;
+        if (payload.version != expectedVersion) {
             throw new InvalidPaginationTokenException("unsupported version");
         }
         if (payload.expiresAtEpochMillis <= nowEpochMillis) {
             throw new InvalidPaginationTokenException("expired");
         }
         Cursor cursor = null;
-        if (payload.distanceCm != null) {
-            cursor = new Cursor(payload.distanceCm, payload.placeId, payload.googlePlaceId);
+        if (payload.distanceCm != null
+                || payload.placeId != null
+                || (payload.googlePlaceId != null && !payload.googlePlaceId.isBlank())) {
+            long distanceCm = payload.distanceCm == null ? 0L : payload.distanceCm;
+            cursor = new Cursor(distanceCm, payload.placeId, payload.googlePlaceId);
         }
         List<String> pending =
                 payload.pendingGooglePlaceIds == null
