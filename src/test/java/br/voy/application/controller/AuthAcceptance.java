@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import br.voy.domain.ports.PasswordHasher;
 import ch.qos.logback.classic.Logger;
@@ -206,7 +207,13 @@ final class AuthAcceptance {
                                 "/v1/auth/login",
                                 "{\"email\":\"not-an-email\",\"password\":\"x\"}")));
         assertEquals(422, status(postJson("/v1/users", "{}")));
-        assertEquals(422, status(postJson("/v1/admin/curators", "{\"name\":\"A\"}")));
+        assertEquals(401, status(postJson("/v1/admin/curators", "{\"name\":\"A\"}")));
+    }
+
+    void unauthenticatedInvalidProtectedBodiesReturn401() throws Exception {
+        assertEquals(401, status(postJson("/v1/admin/curators", "{}")));
+        assertEquals(401, status(postJson("/v1/curators/places", "{}")));
+        assertEquals(401, status(putJson("/v1/curators/places/1/tripadvisor-mapping", "{}")));
     }
 
     void rejectedTokensReturn401() throws Exception {
@@ -644,8 +651,16 @@ final class AuthAcceptance {
     }
 
     private MvcResult postJson(String path, String json, String userToken) throws Exception {
-        MockHttpServletRequestBuilder builder =
-                post(path).contentType(MediaType.APPLICATION_JSON).content(json);
+        return perform(post(path), json, userToken);
+    }
+
+    private MvcResult putJson(String path, String json) throws Exception {
+        return perform(put(path), json, null);
+    }
+
+    private MvcResult perform(MockHttpServletRequestBuilder builder, String json, String userToken)
+            throws Exception {
+        builder.contentType(MediaType.APPLICATION_JSON).content(json);
         if (apiToken != null) {
             builder.header(HttpHeaders.AUTHORIZATION, "Bearer " + apiToken);
         }
