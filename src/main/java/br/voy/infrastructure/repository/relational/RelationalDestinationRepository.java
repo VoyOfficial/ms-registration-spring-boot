@@ -62,6 +62,14 @@ public class RelationalDestinationRepository implements DestinationRepository {
 
     @Override
     public Destination save(Destination destination) {
+        java.time.LocalDateTime createdAt = java.time.LocalDateTime.now();
+        if (destination.getId() != null) {
+            createdAt =
+                    destinationJpaRepository
+                            .findById(destination.getId())
+                            .map(DestinationModel::getCreatedAt)
+                            .orElse(createdAt);
+        }
         DestinationModel model =
                 DestinationModel.builder()
                         .id(destination.getId())
@@ -74,10 +82,17 @@ public class RelationalDestinationRepository implements DestinationRepository {
                         .defaultRadiusKm(destination.getDefaultRadiusKm())
                         .coverageVerifiedAt(destination.getCoverageVerifiedAt())
                         .coverageRates(destination.getCoverageRates())
+                        .createdAt(createdAt)
                         .build();
         Destination saved = toDomain(destinationJpaRepository.save(model));
         persistQuota(saved.getId(), destination);
         return toDomain(destinationJpaRepository.save(model));
+    }
+
+    @Override
+    public int countProvisionedSince(java.time.LocalDateTime since) {
+        return destinationJpaRepository.countBySlugStartingWithAndCreatedAtGreaterThanEqual(
+                "osm-", since);
     }
 
     private void persistQuota(Long destinationId, Destination destination) {

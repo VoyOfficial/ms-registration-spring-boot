@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.MunicipalBoundary;
+import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.ports.OsmAdminBoundaryPort;
 import br.voy.domain.repository.DestinationRepository;
 import java.math.BigDecimal;
@@ -27,10 +28,12 @@ class DestinationProvisionServiceTest {
 
     @Mock private DestinationRepository destinationRepository;
     @Mock private OsmAdminBoundaryPort boundaryPort;
+    @Mock private CurrentUserPort currentUserPort;
 
     @Test
     @DisplayName("Existing destination is reused")
     void existingDestinationIsReused() {
+        // cenary
         Destination gramado =
                 Destination.builder()
                         .id(1L)
@@ -40,15 +43,12 @@ class DestinationProvisionServiceTest {
                         .bufferKm(3d)
                         .build();
         when(destinationRepository.findAll()).thenReturn(List.of(gramado));
-        DestinationProvisionService service =
-                new DestinationProvisionService(
-                        destinationRepository,
-                        new DestinationResolver(br.voy.testsupport.GeoJsonPolygons::parse),
-                        boundaryPort,
-                        true);
+        DestinationProvisionService service = service();
 
+        // action
         Destination found = service.ensure(-29.3746, -50.8764);
 
+        // validation
         assertEquals("gramado-canela", found.getSlug());
         verify(boundaryPort, never()).findMunicipality(-29.3746, -50.8764);
     }
@@ -56,6 +56,8 @@ class DestinationProvisionServiceTest {
     @Test
     @DisplayName("Unknown coordinate creates municipality with default quota")
     void unknownCoordinateCreatesMunicipality() {
+        // cenary
+        when(currentUserPort.getCurrentUserId()).thenReturn(9L);
         when(destinationRepository.findAll()).thenReturn(List.of());
         when(destinationRepository.findBySlug("osm-99")).thenReturn(Optional.empty());
         when(boundaryPort.findMunicipality(-23.5614, -46.6559))
@@ -75,15 +77,12 @@ class DestinationProvisionServiceTest {
                             Destination draft = invocation.getArgument(0);
                             return draft.toBuilder().id(7L).build();
                         });
-        DestinationProvisionService service =
-                new DestinationProvisionService(
-                        destinationRepository,
-                        new DestinationResolver(br.voy.testsupport.GeoJsonPolygons::parse),
-                        boundaryPort,
-                        true);
+        DestinationProvisionService service = service();
 
+        // action
         Destination created = service.ensure(-23.5614, -46.6559);
 
+        // validation
         assertNotNull(created);
         assertEquals("osm-99", created.getSlug());
         ArgumentCaptor<Destination> captor = ArgumentCaptor.forClass(Destination.class);
@@ -93,36 +92,68 @@ class DestinationProvisionServiceTest {
     }
 
     @Test
+    @DisplayName("Unauthenticated discover does not look up OSM or create a destination")
+    void unauthenticatedEnsureDoesNotProvision() {
+        // cenary
+        when(destinationRepository.findAll()).thenReturn(List.of());
+        when(currentUserPort.getCurrentUserId()).thenReturn(null);
+        DestinationProvisionService service = service();
+
+        // action
+        Destination created = service.ensure(-23.5614, -46.6559);
+
+        // validation
+        assertNull(created);
+        verify(boundaryPort, never()).findMunicipality(-23.5614, -46.6559);
+        verify(destinationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Daily destination cap skips a new municipality")
+    void dailyCapSkipsNewMunicipality() {
+        // cenary
+        when(currentUserPort.getCurrentUserId()).thenReturn(9L);
+        when(destinationRepository.findAll()).thenReturn(List.of());
+        when(destinationRepository.countProvisionedSince(any())).thenReturn(20);
+        DestinationProvisionService service = service();
+
+        // action
+        Destination created = service.ensure(-23.5614, -46.6559);
+
+        // validation
+        assertNull(created);
+        verify(boundaryPort, never()).findMunicipality(-23.5614, -46.6559);
+        verify(destinationRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("OSM failure does not create a destination")
     void osmFailureDoesNotCreateDestination() {
+        // cenary
+        when(currentUserPort.getCurrentUserId()).thenReturn(9L);
         when(destinationRepository.findAll()).thenReturn(List.of());
         when(boundaryPort.findMunicipality(-23.5614, -46.6559))
                 .thenThrow(new IllegalStateException("timeout"));
-        DestinationProvisionService service =
-                new DestinationProvisionService(
-                        destinationRepository,
-                        new DestinationResolver(br.voy.testsupport.GeoJsonPolygons::parse),
-                        boundaryPort,
-                        true);
+        DestinationProvisionService service = service();
 
-        assertNull(service.ensure(-23.5614, -46.6559));
+        // action
+        Destination created = service.ensure(-23.5614, -46.6559);
+
+        // validation
+        assertNull(created);
         verify(destinationRepository, never()).save(any());
     }
 
     @Test
     @DisplayName("Catch-up lookup cap counts failed Overpass attempts")
     void lookupCapCountsFailedAttempts() {
+        // cenary
         when(destinationRepository.findAll()).thenReturn(List.of());
         when(boundaryPort.findMunicipality(
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyDouble()))
                 .thenThrow(new IllegalStateException("timeout"));
-        DestinationProvisionService service =
-                new DestinationProvisionService(
-                        destinationRepository,
-                        new DestinationResolver(br.voy.testsupport.GeoJsonPolygons::parse),
-                        boundaryPort,
-                        true);
+        DestinationProvisionService service = service();
         java.util.ArrayList<br.voy.domain.entity.Place> places = new java.util.ArrayList<>();
         for (int i = 0; i < 25; i++) {
             places.add(
@@ -132,12 +163,25 @@ class DestinationProvisionServiceTest {
                             .build());
         }
 
+        // action
         int lookups = service.provisionMissing(places, 20);
 
+        // validation
         assertEquals(20, lookups);
         verify(boundaryPort, org.mockito.Mockito.times(20))
                 .findMunicipality(
                         org.mockito.ArgumentMatchers.anyDouble(),
                         org.mockito.ArgumentMatchers.anyDouble());
+    }
+
+    private DestinationProvisionService service() {
+        return new DestinationProvisionService(
+                destinationRepository,
+                new DestinationResolver(br.voy.testsupport.GeoJsonPolygons::parse),
+                boundaryPort,
+                currentUserPort,
+                null,
+                true,
+                20);
     }
 }

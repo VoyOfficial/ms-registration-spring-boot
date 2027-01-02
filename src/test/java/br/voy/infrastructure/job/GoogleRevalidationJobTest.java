@@ -118,6 +118,11 @@ class GoogleRevalidationJobTest {
                     public Destination save(Destination destination) {
                         return destination;
                     }
+
+                    @Override
+                    public int countProvisionedSince(java.time.LocalDateTime since) {
+                        return 0;
+                    }
                 };
         DestinationQuotaPort quota = (destinationId, usageDate, limit) -> true;
         GoogleRevalidationService service =

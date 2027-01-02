@@ -3,12 +3,16 @@ package br.voy.domain.service;
 import br.voy.domain.entity.Destination;
 import br.voy.domain.entity.MunicipalBoundary;
 import br.voy.domain.entity.Place;
+import br.voy.domain.ports.CurrentUserPort;
 import br.voy.domain.ports.OsmAdminBoundaryPort;
 import br.voy.domain.repository.DestinationRepository;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -18,18 +22,35 @@ public class DestinationProvisionService {
     private final DestinationRepository destinationRepository;
     private final DestinationResolver destinationResolver;
     private final OsmAdminBoundaryPort boundaryPort;
+    private final CurrentUserPort currentUserPort;
+    private final Executor taskExecutor;
     private final boolean liveEnabled;
+    private final int dailyMax;
+
+    public DestinationProvisionService(
+            DestinationRepository destinationRepository,
+            DestinationResolver destinationResolver,
+            OsmAdminBoundaryPort boundaryPort,
+            boolean liveEnabled) {
+        this(destinationRepository, destinationResolver, boundaryPort, null, null, liveEnabled, 20);
+    }
 
     @Autowired
     public DestinationProvisionService(
             DestinationRepository destinationRepository,
             DestinationResolver destinationResolver,
             OsmAdminBoundaryPort boundaryPort,
-            @Value("${voy.opendata.live-enabled:true}") boolean liveEnabled) {
+            CurrentUserPort currentUserPort,
+            @Qualifier("taskExecutor") Executor taskExecutor,
+            @Value("${voy.opendata.live-enabled:true}") boolean liveEnabled,
+            @Value("${voy.opendata.destination-create-daily-max:20}") int dailyMax) {
         this.destinationRepository = destinationRepository;
         this.destinationResolver = destinationResolver;
         this.boundaryPort = boundaryPort;
+        this.currentUserPort = currentUserPort;
+        this.taskExecutor = taskExecutor;
         this.liveEnabled = liveEnabled;
+        this.dailyMax = dailyMax <= 0 ? 20 : dailyMax;
     }
 
     public Destination ensure(double latitude, double longitude) {
@@ -39,6 +60,28 @@ public class DestinationProvisionService {
             return existing;
         }
         if (!liveEnabled || boundaryPort == null) {
+            return null;
+        }
+        if (currentUserPort == null || currentUserPort.getCurrentUserId() == null) {
+            return null;
+        }
+        if (overCap()) {
+            return null;
+        }
+        if (taskExecutor == null) {
+            return provisionNow(latitude, longitude);
+        }
+        taskExecutor.execute(() -> provisionNow(latitude, longitude));
+        return null;
+    }
+
+    public Destination provisionNow(double latitude, double longitude) {
+        Destination existing =
+                destinationResolver.resolve(latitude, longitude, destinationRepository.findAll());
+        if (existing != null) {
+            return existing;
+        }
+        if (!liveEnabled || boundaryPort == null || overCap()) {
             return null;
         }
         try {
@@ -73,12 +116,24 @@ public class DestinationProvisionService {
                 continue;
             }
             lookups++;
-            ensure(place.getLatitude(), place.getLongitude());
+            provisionNow(place.getLatitude(), place.getLongitude());
         }
         return lookups;
     }
 
+    private boolean overCap() {
+        try {
+            return destinationRepository.countProvisionedSince(LocalDateTime.now().minusDays(1))
+                    >= dailyMax;
+        } catch (RuntimeException ex) {
+            return true;
+        }
+    }
+
     private Destination save(MunicipalBoundary boundary) {
+        if (overCap()) {
+            return null;
+        }
         String slug = "osm-" + boundary.getRelationId();
         Optional<Destination> present = destinationRepository.findBySlug(slug);
         if (present.isPresent()) {
