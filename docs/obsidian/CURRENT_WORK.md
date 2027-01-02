@@ -4,12 +4,12 @@ Snapshot curto para o startup. Uma linha por item. Sem URL.
 
 ## Active
 
-- [[ISSUE-96]] — verify de `91eee7ee` FAIL em C13–C15; `adbe33c2` alinhou checks e plano à regra conservadora. Próximo passo: `/speckit.verify` no HEAD atual. Branch `fix/96-test-record`, PR #103. Session: [[2027-01-01-issue-96-verify-r7]]. Sem merge.
+- [[ISSUE-96]] — HEAD `5ef498ec` (merge 82/85/88). V47 conservadora em `adbe33c2`. Bugbot: finding médio não resolvido em paginação nearby. Próximo passo: revisão humana + `/speckit.verify` neste HEAD. Branch `fix/96-test-record`, PR #103. Session: [[2027-01-02-issue-96-merge-82-85-88]]. Sem merge.
 - [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent lean-checks after the develop merge reconfirmed C1–C16 with no Criteria gap. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-24-issue-67-lean-checks-after-develop-merge]].
 - Harness token budget: always-on unico, glob de Java so playbook + convencoes, startup sem sessao/grafo. Branch `cursor/harness-token-budget-7cf4`.
-- [[ISSUE-85]] — latitude/longitude fora da faixa em `GET /v1/places/recommendations` deve devolver 400. Branch `fix/85-latitude-validation`. Implementado; `./mvnw clean verify` verde. Próximo passo: `/speckit.verify` numa sessão que não escreveu este código. Session: [[2026-12-31-issue-85-latitude-validation-implement]]. Sem pull request.
-- [[ISSUE-88]] — autenticar antes de validar o corpo nas rotas de admin e curador. Branch `fix/88-auth-before-validation`. Landing implementado; `./mvnw clean verify` verde. Session: [[2026-12-31-issue-88-implement]].
-- [[ISSUE-82]] — nearby usa o ranking local-first. Branch `fix/82-nearby-ranking`. Session: [[2026-12-31-issue-82-nearby-ranking-lean-checks]].
+- [[ISSUE-85]] — 400 fora da faixa em recommendations. Código em PR #103 via merge em `fix/96-test-record`. Session: [[2026-12-31-issue-85-latitude-validation-implement]].
+- [[ISSUE-88]] — 401 antes da validação do corpo. Código em PR #103 via merge em `fix/96-test-record`. Session: [[2026-12-31-issue-88-implement]].
+- [[ISSUE-82]] — nearby local ranking implementado; landed em PR #103. Bugbot no HEAD aponta truncamento se o cursor sair do snapshot. Session: [[2026-12-31-issue-82-nearby-ranking-implement]].
 
 ## Blocked
 
