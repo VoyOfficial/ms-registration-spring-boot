@@ -656,9 +656,6 @@ class SearchPlacesServiceTest {
         // action
         var firstPage = service.searchPlaces("cafe", USER, null, null, null);
         stubGoogle(List.of(real), "more");
-        doReturn(new NearbyPlaces(List.of(), null))
-                .when(googlePlacesPort)
-                .textSearch(eq("cafe"), any(), anyInt(), isNull(), eq("more"));
         var secondPage = nextCafePage(firstPage);
 
         // validation
@@ -784,7 +781,6 @@ class SearchPlacesServiceTest {
 
         // validation
         assertEquals(20, firstPage.getPlaces().size());
-        assertTrue(idsOf(secondPage).contains("gp-g2-0"));
         int leftovers = 0;
         for (Place googlePlace : googlePageOne) {
             String leftover = googlePlace.getGooglePlaceId();
@@ -794,6 +790,120 @@ class SearchPlacesServiceTest {
             }
         }
         assertTrue(leftovers > 0);
+        var thirdPage = nextCafePage(secondPage);
+        assertTrue(idsOf(thirdPage).contains("gp-g2-0"));
+    }
+
+    @Test
+    @DisplayName("Must keep the stored id when Google returns the same place id")
+    void combinedSearchKeepsStoredIdAndPhotoForSameGooglePlaceId() {
+        // cenary
+        Place stored =
+                place("gp-same", "Cafe Stored", "cafe", 4.0f, 20, -29.36610, -50.87720).toBuilder()
+                        .id(7L)
+                        .build();
+        stubDb("cafe", List.of(stored));
+        stubGoogle(
+                List.of(place("gp-same", "Cafe Stored", "cafe", 4.9f, 1316, -29.36610, -50.87720)),
+                null);
+
+        // action
+        var result = service.searchPlaces("cafe", USER, null, null, null);
+
+        // validation
+        assertEquals(1, result.getPlaces().size());
+        assertEquals(7L, result.getPlaces().get(0).getId());
+        assertEquals("gp-same", result.getPlaces().get(0).getGooglePlaceId());
+    }
+
+    @Test
+    @DisplayName("Must return one row when the same Google place id has another name or is farther")
+    void sameGooglePlaceIdAppearsOnceDespiteNameOrDistance() {
+        // cenary
+        Place stored =
+                place("gp-same", "Cafe Stored", "cafe", 4.0f, 20, -29.36610, -50.87720).toBuilder()
+                        .id(8L)
+                        .build();
+        stubDb("cafe", List.of(stored));
+        stubGoogle(
+                List.of(place("gp-same", "Other Label", "cafe", 4.2f, 40, -29.37610, -50.87720)),
+                null);
+
+        // action
+        var result = service.searchPlaces("cafe", USER, null, null, null);
+
+        // validation
+        assertEquals(1, result.getPlaces().size());
+        assertEquals("Cafe Stored", result.getPlaces().get(0).getName());
+    }
+
+    @Test
+    @DisplayName("Must not bring back a pending local place through the Google hit")
+    void googleHitDoesNotRestorePendingLocalPlace() {
+        // cenary
+        Place open = place("gp-open", "Cafe Open", "cafe", 4.2f, 20, -29.36610, -50.87720);
+        Place pending =
+                place("gp-pending", "Cafe Hidden", "cafe", 4.5f, 20, -29.36610, -50.87720)
+                        .toBuilder()
+                        .visibility(br.voy.domain.entity.PlaceVisibility.PENDING_REVIEW)
+                        .build();
+        stubDb("cafe", List.of(open, pending));
+        stubGoogle(
+                List.of(place("gp-pending", "Cafe Hidden", "cafe", 4.5f, 20, -29.36610, -50.87720)),
+                null);
+
+        // action
+        var result = service.searchPlaces("cafe", USER, null, null, null);
+
+        // validation
+        assertEquals(List.of("Cafe Open"), namesOf(result));
+        assertTrue(idsOf(result).stream().noneMatch("gp-pending"::equals));
+    }
+
+    @Test
+    @DisplayName("Must keep a Google winner leftover when its name does not contain the query")
+    void pageTwoReturnsGoogleWinnerWhoseNameDoesNotContainTheQuery() {
+        // cenary
+        ReflectionTestUtils.setField(service, "pageSize", 20);
+        List<Place> dbPlaces = cafeRows("gp-db-", "Cafe Db ", 9, 4.0f, 20, -29.36610);
+        dbPlaces.add(place("gp-loser", "Cafe Pair", "cafe", 5.0f, 2, -29.36910, -50.87720));
+        stubDb("cafe", dbPlaces);
+        List<Place> googlePlaces = cafeRows("gp-g-", "Cafe G ", 15, 4.1f, 30, -29.36710);
+        googlePlaces.add(place("gp-winner", "Café Pair", "cafe", 4.5f, 1316, -29.36914, -50.87720));
+        stubGoogle(googlePlaces, "g2");
+
+        // action
+        var firstPage = service.searchPlaces("cafe", USER, null, null, null);
+        var secondPage = nextCafePage(firstPage);
+
+        // validation
+        assertEquals(20, firstPage.getPlaces().size());
+        assertTrue(idsOf(firstPage).stream().noneMatch("gp-winner"::equals));
+        assertTrue(idsOf(secondPage).contains("gp-winner"));
+        assertTrue(idsOf(secondPage).stream().noneMatch("gp-loser"::equals));
+        verify(googlePlacesPort, times(2))
+                .textSearch(eq("cafe"), any(), anyInt(), isNull(), isNull());
+    }
+
+    @Test
+    @DisplayName("Must call Google once when the first Google page does not fill the page")
+    void searchCallsGoogleOnceWhenFirstGooglePageIsShort() {
+        // cenary
+        stubDb("cafe", List.of(place("gp-db", "Cafe Db", "cafe", 4.0f, 20, -29.36610, -50.87720)));
+        stubGoogle(
+                List.of(place("gp-g", "Cafe Google", "cafe", 4.1f, 30, -29.36610, -50.87720)),
+                "g2");
+
+        // action
+        var result = service.searchPlaces("cafe", USER, null, null, null);
+
+        // validation
+        assertEquals(2, result.getPlaces().size());
+        assertNotNull(result.getNextTokenPage());
+        verify(googlePlacesPort, times(1))
+                .textSearch(eq("cafe"), any(), anyInt(), isNull(), isNull());
+        verify(googlePlacesPort, never())
+                .textSearch(eq("cafe"), any(), anyInt(), isNull(), eq("g2"));
     }
 
     @Test
@@ -847,19 +957,19 @@ class SearchPlacesServiceTest {
                 .collect(Collectors.toList());
     }
 
+    private static List<Place> cafeRows(
+            String idPrefix,
+            String namePrefix,
+            int count,
+            float rating,
+            int total,
+            double latitude) {
+        return SearchPlacesServiceTestSupport.cafeRows(
+                idPrefix, namePrefix, count, rating, total, latitude);
+    }
+
     private static Place localPlace(Long id, String name, double latitude) {
-        return Place.builder()
-                .id(id)
-                .name(name)
-                .googleTypes("cafe")
-                .rating(4.0f)
-                .userRatingsTotal(20)
-                .address(name + " address")
-                .city("Gramado")
-                .latitude(latitude)
-                .longitude(-50.87720)
-                .photos(new ArrayList<>())
-                .build();
+        return SearchPlacesServiceTestSupport.localPlace(id, name, latitude);
     }
 
     private static Place place(
@@ -870,17 +980,7 @@ class SearchPlacesServiceTest {
             Integer userRatingsTotal,
             double latitude,
             double longitude) {
-        return Place.builder()
-                .googlePlaceId(googlePlaceId)
-                .name(name)
-                .googleTypes(googleTypes)
-                .rating(rating)
-                .userRatingsTotal(userRatingsTotal)
-                .address(name + " address")
-                .city("Gramado")
-                .latitude(latitude)
-                .longitude(longitude)
-                .photos(new ArrayList<>())
-                .build();
+        return SearchPlacesServiceTestSupport.place(
+                googlePlaceId, name, googleTypes, rating, userRatingsTotal, latitude, longitude);
     }
 }

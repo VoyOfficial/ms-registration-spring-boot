@@ -15,7 +15,6 @@ import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
 import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -23,7 +22,6 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -33,10 +31,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixture {
-
-    private static final double LATITUDE = -29.3746;
-    private static final double LONGITUDE = -50.8764;
+class SearchSuspiciousRecordsHttpPostgresTest extends SearchSuspiciousRecordsHttpPostgresSupport {
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
@@ -46,8 +41,6 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
     static {
         NearbyV2PostgresSupport.recreateAndMigrate();
     }
-
-    @Autowired private ObjectMapper objectMapper;
 
     @BeforeEach
     void cleanPlaces() {
@@ -493,6 +486,30 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
     }
 
     @Test
+    @DisplayName("Must call Google once when the first Google page does not fill the page")
+    void searchCallsGoogleOnceWhenFirstGooglePageIsShort() throws Exception {
+        // cenary
+        insertSearchPlace(
+                "gp-db", "Cafe Db", 4.0f, 20, LATITUDE, LONGITUDE, "PUBLISHED", null, false);
+        when(googlePlacesPort.textSearch(any(), any(), anyInt(), isNull(), isNull()))
+                .thenReturn(
+                        new NearbyPlaces(
+                                List.of(googleCafe("gp-g", "Cafe Google", 4.1f, 30, LATITUDE)),
+                                "g2"));
+
+        // action
+        JsonNode firstBody = searchBody("cafe", null);
+
+        // validation
+        assertEquals(2, firstBody.path("places").size());
+        requireToken(firstBody);
+        org.mockito.Mockito.verify(googlePlacesPort, org.mockito.Mockito.times(1))
+                .textSearch(any(), any(), anyInt(), isNull(), isNull());
+        org.mockito.Mockito.verify(googlePlacesPort, org.mockito.Mockito.never())
+                .textSearch(any(), any(), anyInt(), isNull(), eq("g2"));
+    }
+
+    @Test
     @DisplayName("Must not repeat local places without Google id across search pages")
     void pageTwoDoesNotRepeatLocalPlacesWithoutGoogleId() throws Exception {
         // cenary
@@ -590,7 +607,6 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
 
         // validation
         assertEquals(20, firstBody.path("places").size());
-        assertTrue(ids(second).contains("gp-g2-0"));
         int leftovers = 0;
         for (int index = 0; index < 20; index++) {
             String leftover = "gp-g1-" + index;
@@ -600,6 +616,9 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
             }
         }
         assertTrue(leftovers > 0);
+        String secondToken = requireToken(searchBody("cafe", token));
+        JsonNode third = search("cafe", null, secondToken);
+        assertTrue(ids(third).contains("gp-g2-0"));
     }
 
     @Test
@@ -878,112 +897,5 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
                                 .param("place", "spot")
                                 .param("longitude", String.valueOf(LONGITUDE)))
                 .andExpect(status().isBadRequest());
-    }
-
-    private JsonNode search(String place, String ordination, String nextPageToken)
-            throws Exception {
-        return searchBody(place, nextPageToken, ordination).path("places");
-    }
-
-    private JsonNode searchBody(String place, String nextPageToken) throws Exception {
-        return searchBody(place, nextPageToken, null);
-    }
-
-    private JsonNode searchBody(String place, String nextPageToken, String ordination)
-            throws Exception {
-        var request =
-                post("/v1/places/search")
-                        .param("place", place)
-                        .param("latitude", String.valueOf(LATITUDE))
-                        .param("longitude", String.valueOf(LONGITUDE))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(
-                                ordination == null
-                                        ? "{}"
-                                        : "{\"ordination\":\"" + ordination + "\"}");
-        if (nextPageToken != null && !nextPageToken.isBlank()) {
-            request.param("nextPageToken", nextPageToken);
-        }
-        MvcResult result = mockMvc.perform(request).andExpect(status().isOk()).andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsString());
-    }
-
-    private static String requireToken(JsonNode body) {
-        String token = body.path("nextPageToken").asText();
-        assertTrue(token != null && !token.isBlank() && !"null".equals(token));
-        return token;
-    }
-
-    private static Place googleCafe(
-            String googlePlaceId,
-            String name,
-            float rating,
-            int userRatingsTotal,
-            double latitude) {
-        return Place.builder()
-                .googlePlaceId(googlePlaceId)
-                .name(name)
-                .rating(rating)
-                .userRatingsTotal(userRatingsTotal)
-                .latitude(latitude)
-                .longitude(LONGITUDE)
-                .googleTypes("cafe")
-                .address("Rua")
-                .build();
-    }
-
-    private Long insertLocalSearchPlace(String name, double latitude, double longitude) {
-        return jdbcTemplate.queryForObject(
-                "INSERT INTO registration.place "
-                        + "(name, address, city, latitude, longitude, rating, userratingstotal, google_place_id, google_types, origin, visibility, merged_into_id, permanently_closed) "
-                        + "VALUES (?, 'Rua', 'Gramado', ?, ?, 4.0, 20, NULL, 'cafe,restaurant', 'OSM', 'PUBLISHED', NULL, FALSE) RETURNING id",
-                Long.class,
-                name,
-                latitude,
-                longitude);
-    }
-
-    private Long insertSearchPlace(
-            String googlePlaceId,
-            String name,
-            float rating,
-            int userRatingsTotal,
-            double latitude,
-            double longitude,
-            String visibility,
-            Long mergedIntoId,
-            boolean permanentlyClosed) {
-        return jdbcTemplate.queryForObject(
-                "INSERT INTO registration.place "
-                        + "(name, address, city, latitude, longitude, rating, userratingstotal, google_place_id, google_types, origin, visibility, merged_into_id, permanently_closed) "
-                        + "VALUES (?, 'Rua', 'Gramado', ?, ?, ?, ?, ?, 'cafe,restaurant', 'GOOGLE', ?, ?, ?) RETURNING id",
-                Long.class,
-                name,
-                latitude,
-                longitude,
-                rating,
-                userRatingsTotal,
-                googlePlaceId,
-                visibility,
-                mergedIntoId,
-                permanentlyClosed);
-    }
-
-    private static List<String> names(JsonNode places) {
-        List<String> names = new ArrayList<>();
-        places.forEach(place -> names.add(place.path("name").asText()));
-        return names;
-    }
-
-    private static List<String> ids(JsonNode places) {
-        List<String> ids = new ArrayList<>();
-        places.forEach(place -> ids.add(place.path("googlePlaceId").asText()));
-        return ids;
-    }
-
-    private static List<Long> internalIds(JsonNode places) {
-        List<Long> ids = new ArrayList<>();
-        places.forEach(place -> ids.add(place.path("id").asLong()));
-        return ids;
     }
 }
