@@ -38,6 +38,7 @@ class HardExclusionListsTest {
     @Mock private UserSavedPlaceRepository userSavedPlaceRepository;
     @Mock private CurrentUserPort currentUserPort;
     @Mock private DestinationRepository destinationRepository;
+    @Mock private DestinationProvisionService destinationProvisionService;
     @Mock private GoogleFallbackService googleFallbackService;
 
     @InjectMocks private GetNearbyPlacesService nearby;
@@ -156,6 +157,7 @@ class HardExclusionListsTest {
                 new LocalRelevanceComparator(),
                 new br.voy.testsupport.DiscoverSnapshotStore(),
                 new br.voy.testsupport.MapLocalScoreSignals(),
+                destinationProvisionService,
                 10000,
                 20,
                 50d,

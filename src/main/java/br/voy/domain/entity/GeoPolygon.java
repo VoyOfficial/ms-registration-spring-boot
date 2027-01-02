@@ -20,6 +20,10 @@ public final class GeoPolygon {
         return new GeoPolygon(new ArrayList<>(ring));
     }
 
+    public List<double[]> ring() {
+        return new ArrayList<>(ring);
+    }
+
     public boolean contains(double latitude, double longitude, double bufferKm) {
         if (ring.isEmpty()) {
             return false;

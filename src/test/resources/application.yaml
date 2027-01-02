@@ -117,6 +117,7 @@ voy:
         min-score: 0.8
         minimum-sponsored: 5
   opendata:
+    live-enabled: false
     osm:
       uri: classpath:opendata/osm-sample.json
     fsq-os:
@@ -125,6 +126,7 @@ voy:
       uri: classpath:opendata/cadastur-sample.json
   jobs:
     enabled: false
+    catch-up-enabled: false
     open-data-sync:
       cron: ${VOY_JOBS_OPEN_DATA_SYNC_CRON:0 0 3 * * *}
     cadastur-sync:

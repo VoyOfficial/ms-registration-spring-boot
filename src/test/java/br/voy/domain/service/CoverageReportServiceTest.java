@@ -69,6 +69,11 @@ class CoverageReportServiceTest {
                         stored.put(destination.getSlug(), destination);
                         return destination;
                     }
+
+                    @Override
+                    public int countProvisionedSince(java.time.LocalDateTime since) {
+                        return 0;
+                    }
                 };
         repository.save(
                 Destination.builder().id(1L).slug("launch-area").dailyGoogleCalls(150).build());

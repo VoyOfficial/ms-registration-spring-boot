@@ -95,8 +95,19 @@ public class LocalScoreRecomputeJob {
         return updated;
     }
 
+    private JobScheduleRecorder jobScheduleRecorder;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setJobScheduleRecorder(JobScheduleRecorder jobScheduleRecorder) {
+        this.jobScheduleRecorder = jobScheduleRecorder;
+    }
+
     @Scheduled(cron = "${voy.jobs.local-score.cron:0 0 5 * * *}")
     public void scheduled() {
+        if (jobScheduleRecorder != null) {
+            jobScheduleRecorder.record(br.voy.domain.entity.JobName.LOCAL_SCORE);
+            return;
+        }
         logger.info("LOCAL SCORE RECOMPUTE JOB - updated {}", run());
     }
 }

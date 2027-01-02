@@ -15,11 +15,69 @@ import org.springframework.stereotype.Component;
 @Component
 public class OsmExtractAdapter extends FileOpenDataAdapter {
 
+    private final boolean liveEnabled;
+    private final OverpassOpenDataClient overpass;
+
+    public OsmExtractAdapter(String uri, String allowedHosts) {
+        this(uri, allowedHosts, false, null, 33554432);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public OsmExtractAdapter(
             @Value("${voy.opendata.osm.uri:}") String uri,
-            @Value("${voy.opendata.allowed-hosts:}") String allowedHosts) {
-        super(PlaceSource.OSM, uri, allowedHosts);
+            @Value("${voy.opendata.allowed-hosts:}") String allowedHosts,
+            @Value("${voy.opendata.live-enabled:true}") boolean liveEnabled,
+            OverpassOpenDataClient overpass,
+            @Value("${voy.opendata.max-bytes:33554432}") int maxBytes) {
+        super(PlaceSource.OSM, uri, allowedHosts, maxBytes);
+        this.liveEnabled = liveEnabled;
+        this.overpass = overpass;
+    }
+
+    public boolean live() {
+        return liveEnabled && (location() == null || location().isBlank());
+    }
+
+    @Override
+    public boolean readsPerDestination() {
+        return live();
+    }
+
+    @Override
+    public List<OpenPlaceRecord> readAll() {
+        if (live()) {
+            return List.of();
+        }
+        return super.readAll();
+    }
+
+    @Override
+    public List<OpenPlaceRecord> readWithin(
+            br.voy.domain.entity.GeoPolygon polygon, double bufferKm) {
+        if (!live()) {
+            return super.readWithin(polygon, bufferKm);
+        }
+        if (overpass == null || polygon == null || polygon.ring().isEmpty()) {
+            return List.of();
+        }
+        List<OpenPlaceRecord> records = new ArrayList<>();
+        readWithinBatches(polygon, bufferKm, batch -> records.addAll(batch));
+        return records;
+    }
+
+    @Override
+    public boolean readWithinBatches(
+            br.voy.domain.entity.GeoPolygon polygon,
+            double bufferKm,
+            java.util.function.Consumer<List<OpenPlaceRecord>> batches) {
+        if (!live()) {
+            return super.readWithinBatches(polygon, bufferKm, batches);
+        }
+        if (overpass == null || polygon == null || polygon.ring().isEmpty()) {
+            return false;
+        }
+        return overpass.forEachPlacePayload(
+                polygon, bufferKm, payload -> batches.accept(parse(payload)));
     }
 
     @Override

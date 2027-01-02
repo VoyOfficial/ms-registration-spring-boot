@@ -41,6 +41,8 @@ public class DestinationModel {
     @Column(length = 500)
     private String coverageRates;
 
+    private LocalDateTime createdAt;
+
     public Destination toDomain(
             Integer dailyGoogleCalls,
             BigDecimal peakMultiplier,

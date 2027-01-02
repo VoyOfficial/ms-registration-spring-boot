@@ -14,11 +14,17 @@ public class DestinationBackfillJob {
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
     private final PlaceRepository placeRepository;
     private final DestinationAssignment destinationAssignment;
+    private JobScheduleRecorder jobScheduleRecorder;
 
     public DestinationBackfillJob(
             PlaceRepository placeRepository, DestinationAssignment destinationAssignment) {
         this.placeRepository = placeRepository;
         this.destinationAssignment = destinationAssignment;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setJobScheduleRecorder(JobScheduleRecorder jobScheduleRecorder) {
+        this.jobScheduleRecorder = jobScheduleRecorder;
     }
 
     public int run() {
@@ -36,6 +42,10 @@ public class DestinationBackfillJob {
 
     @Scheduled(cron = "${voy.jobs.destination-backfill.cron:0 30 4 * * *}")
     public void scheduled() {
+        if (jobScheduleRecorder != null) {
+            jobScheduleRecorder.record(br.voy.domain.entity.JobName.DESTINATION_BACKFILL);
+            return;
+        }
         logger.info("DESTINATION BACKFILL JOB - updated {}", run());
     }
 }

@@ -62,6 +62,14 @@ public class RelationalDestinationRepository implements DestinationRepository {
 
     @Override
     public Destination save(Destination destination) {
+        java.time.LocalDateTime createdAt = java.time.LocalDateTime.now();
+        if (destination.getId() != null) {
+            createdAt =
+                    destinationJpaRepository
+                            .findById(destination.getId())
+                            .map(DestinationModel::getCreatedAt)
+                            .orElse(createdAt);
+        }
         DestinationModel model =
                 DestinationModel.builder()
                         .id(destination.getId())
@@ -74,8 +82,34 @@ public class RelationalDestinationRepository implements DestinationRepository {
                         .defaultRadiusKm(destination.getDefaultRadiusKm())
                         .coverageVerifiedAt(destination.getCoverageVerifiedAt())
                         .coverageRates(destination.getCoverageRates())
+                        .createdAt(createdAt)
                         .build();
+        Destination saved = toDomain(destinationJpaRepository.save(model));
+        persistQuota(saved.getId(), destination);
         return toDomain(destinationJpaRepository.save(model));
+    }
+
+    @Override
+    public int countProvisionedSince(java.time.LocalDateTime since) {
+        return destinationJpaRepository.countBySlugStartingWithAndCreatedAtGreaterThanEqual(
+                "osm-", since);
+    }
+
+    private void persistQuota(Long destinationId, Destination destination) {
+        if (destinationId == null || destination.getDailyGoogleCalls() == null) {
+            return;
+        }
+        DestinationQuotaModel quota =
+                destinationQuotaJpaRepository
+                        .findByDestinationId(destinationId)
+                        .orElseGet(DestinationQuotaModel::new);
+        quota.setDestinationId(destinationId);
+        quota.setDailyGoogleCalls(destination.getDailyGoogleCalls());
+        quota.setPeakMultiplier(
+                destination.getPeakMultiplier() == null
+                        ? new java.math.BigDecimal("2.5")
+                        : destination.getPeakMultiplier());
+        destinationQuotaJpaRepository.save(quota);
     }
 
     private Destination toDomain(DestinationModel model) {

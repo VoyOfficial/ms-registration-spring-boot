@@ -39,6 +39,10 @@ class DiscoverSnapshotPostgresTest {
     }
 
     @Autowired private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private br.voy.domain.service.DestinationProvisionService destinationProvisionService;
+
     @Autowired private PlaceRepository placeRepository;
     @Autowired private DestinationRepository destinationRepository;
     @Autowired private GoogleFallbackService googleFallbackService;
@@ -91,6 +95,7 @@ class DiscoverSnapshotPostgresTest {
                         new LocalRelevanceComparator(),
                         new JdbcDiscoverSnapshotAdapter(jdbcTemplate),
                         new JacksonLocalScoreSignalsAdapter(),
+                        destinationProvisionService,
                         10000,
                         20,
                         50d,

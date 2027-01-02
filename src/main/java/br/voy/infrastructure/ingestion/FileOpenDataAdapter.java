@@ -19,6 +19,7 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
     private final PlaceSource source;
     private final String location;
     private final String allowedHosts;
+    private final int maxBytes;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     protected FileOpenDataAdapter(PlaceSource source, String location) {
@@ -26,9 +27,15 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
     }
 
     protected FileOpenDataAdapter(PlaceSource source, String location, String allowedHosts) {
+        this(source, location, allowedHosts, 33554432);
+    }
+
+    protected FileOpenDataAdapter(
+            PlaceSource source, String location, String allowedHosts, int maxBytes) {
         this.source = source;
         this.location = location;
         this.allowedHosts = allowedHosts == null ? "" : allowedHosts;
+        this.maxBytes = maxBytes <= 0 ? 33554432 : maxBytes;
     }
 
     @Override
@@ -96,10 +103,27 @@ public abstract class FileOpenDataAdapter implements OpenDataSourcePort {
             if (input == null) {
                 return new byte[0];
             }
-            return input.readAllBytes();
+            return readCapped(input);
         } catch (IOException ex) {
             throw new IllegalStateException("open data file unreadable: " + location, ex);
         }
+    }
+
+    protected int maxBytes() {
+        return maxBytes;
+    }
+
+    private byte[] readCapped(InputStream input) throws IOException {
+        byte[] buffer = new byte[8192];
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int read;
+        while ((read = input.read(buffer)) >= 0) {
+            if (out.size() + read > maxBytes) {
+                throw new IOException("open data file exceeds max bytes");
+            }
+            out.write(buffer, 0, read);
+        }
+        return out.toByteArray();
     }
 
     protected static String textOrNull(JsonNode node) {

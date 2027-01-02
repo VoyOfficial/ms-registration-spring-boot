@@ -16,11 +16,16 @@ import org.springframework.stereotype.Component;
 @Component
 public class CadasturAdapter extends FileOpenDataAdapter {
 
+    public CadasturAdapter(String uri, String allowedHosts) {
+        this(uri, allowedHosts, 33554432);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public CadasturAdapter(
             @Value("${voy.opendata.cadastur.uri:}") String uri,
-            @Value("${voy.opendata.allowed-hosts:}") String allowedHosts) {
-        super(PlaceSource.CADASTUR, uri, allowedHosts);
+            @Value("${voy.opendata.allowed-hosts:}") String allowedHosts,
+            @Value("${voy.opendata.max-bytes:33554432}") int maxBytes) {
+        super(PlaceSource.CADASTUR, uri, allowedHosts, maxBytes);
     }
 
     @Override

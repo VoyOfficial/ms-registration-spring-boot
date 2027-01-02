@@ -34,6 +34,7 @@ class DiscoverPlacesServiceTest {
     @Mock private PlaceRepository placeRepository;
     @Mock private DestinationRepository destinationRepository;
     @Mock private GoogleFallbackService googleFallbackService;
+    @Mock private DestinationProvisionService destinationProvisionService;
 
     private DiscoverPlacesService service;
 
@@ -49,6 +50,7 @@ class DiscoverPlacesServiceTest {
                         new LocalRelevanceComparator(),
                         new br.voy.testsupport.DiscoverSnapshotStore(),
                         new br.voy.testsupport.MapLocalScoreSignals(),
+                        destinationProvisionService,
                         10000,
                         20,
                         50d,
