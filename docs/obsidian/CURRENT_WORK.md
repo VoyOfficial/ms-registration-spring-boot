@@ -4,8 +4,8 @@ Snapshot curto para o startup. Uma linha por item. Sem URL.
 
 ## Active
 
-- [[ISSUE-88]] — autenticar antes de validar o corpo nas rotas de admin e curador. Branch `fix/88-auth-before-validation`. Landing implementado; `./mvnw clean verify` verde. Session: [[2026-12-31-issue-88-implement]].
-- [[ISSUE-82]] — nearby usa o ranking local-first. Branch `fix/82-nearby-ranking`. Session: [[2026-12-31-issue-82-nearby-ranking-lean-checks]].
+- [[ISSUE-88]] — autenticar antes de validar o corpo nas rotas de admin e curador. Branch `fix/88-auth-before-validation` (HEAD `8c271b76` inclui a #82). PR #101; revisão de segurança sem findings. Próximo: `/speckit.verify` independente. Session: [[2027-01-02-issue-88-merge-82]].
+- [[ISSUE-82]] — nearby usa o ranking local-first. Landing em `fix/82-nearby-ranking`; merge em `fix/88-auth-before-validation` (`8c271b76`). Session: [[2026-12-31-issue-82-nearby-ranking-implement]].
 - [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent lean-checks after the develop merge reconfirmed C1–C16 with no Criteria gap. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-24-issue-67-lean-checks-after-develop-merge]].
 - Harness token budget: always-on unico, glob de Java so playbook + convencoes, startup sem sessao/grafo. Branch `cursor/harness-token-budget-7cf4`.
 
