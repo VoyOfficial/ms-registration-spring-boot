@@ -67,4 +67,67 @@ class NearbyPaginationTokenTest {
         assertEquals("expired", ex.getReason());
         assertNull(state.cursor());
     }
+
+    @Test
+    @DisplayName("Should round-trip a local-ranking cursor")
+    void shouldRoundTripLocalRankingCursor() {
+        State state =
+                new State(
+                        NearbyPaginationToken.bindingOf(-29.37894, -50.87661, 5000, ""),
+                        40L,
+                        new Cursor(0L, 11L, "local-11"),
+                        List.of("pending-z"),
+                        null,
+                        true,
+                        5_000L);
+
+        State decoded =
+                NearbyPaginationToken.decode(
+                        NearbyPaginationToken.encode(state, true), 4_000L, true);
+
+        assertEquals(state.cursor(), decoded.cursor());
+        assertEquals(List.of("pending-z"), decoded.pendingGooglePlaceIds());
+    }
+
+    @Test
+    @DisplayName("Should reject a VERSION 2 token when local ranking is on")
+    void shouldRejectDistanceTokenWhenLocalRankingIsOn() {
+        State state =
+                new State(
+                        NearbyPaginationToken.bindingOf(-29.37894, -50.87661, 5000, ""),
+                        40L,
+                        new Cursor(12345L, 7L, "place-7"),
+                        List.of(),
+                        null,
+                        true,
+                        5_000L);
+
+        InvalidPaginationTokenException ex =
+                assertThrows(
+                        InvalidPaginationTokenException.class,
+                        () ->
+                                NearbyPaginationToken.decode(
+                                        NearbyPaginationToken.encode(state, false), 4_000L, true));
+        assertEquals("unsupported version", ex.getReason());
+    }
+
+    @Test
+    @DisplayName("Should accept a VERSION 2 token when local ranking is off")
+    void shouldAcceptDistanceTokenWhenLocalRankingIsOff() {
+        State state =
+                new State(
+                        NearbyPaginationToken.bindingOf(-29.37894, -50.87661, 5000, ""),
+                        40L,
+                        new Cursor(12345L, 7L, "place-7"),
+                        List.of(),
+                        null,
+                        true,
+                        5_000L);
+
+        State decoded =
+                NearbyPaginationToken.decode(
+                        NearbyPaginationToken.encode(state, false), 4_000L, false);
+
+        assertEquals(state.cursor(), decoded.cursor());
+    }
 }

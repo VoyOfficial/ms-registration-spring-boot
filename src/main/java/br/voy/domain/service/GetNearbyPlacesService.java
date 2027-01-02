@@ -6,6 +6,7 @@ import br.voy.domain.entity.Place;
 import br.voy.domain.exception.InvalidPaginationTokenException;
 import br.voy.domain.exception.googlePlaces.NearbyPlaceInvalidRequestApiClientException;
 import br.voy.domain.ports.GooglePlacesPort;
+import br.voy.domain.ports.LocalScoreSignalsPort;
 import br.voy.domain.repository.PlaceRepository;
 import br.voy.domain.usecase.GetNearbyPlacesUseCase;
 import br.voy.domain.utils.GeoCalculator;
@@ -48,6 +49,9 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
     @Value("${voy.services.places.earthRadiusKM:6371.0}")
     private double earthRadiusKm = 6371.0;
 
+    @Value("${voy.places.v2.nearby-enabled:true}")
+    private boolean nearbyRankingEnabled = false;
+
     LongConsumer retryPause = this::pauseMillis;
 
     @Autowired GooglePlacesPort googlePlacesPort;
@@ -58,6 +62,12 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
 
     @Autowired(required = false)
     private HardExclusionPolicy hardExclusionPolicy = new HardExclusionPolicy();
+
+    @Autowired(required = false)
+    private LocalRelevanceComparator localRelevanceComparator = new LocalRelevanceComparator();
+
+    @Autowired(required = false)
+    private LocalScoreSignalsPort localScoreSignalsPort;
 
     @Override
     public NearbyPlaces getNearbyPlaces(
@@ -120,7 +130,8 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
                                     window.pendingGooglePlaceIds(),
                                     googleToken,
                                     googleExhausted,
-                                    expiresAt));
+                                    expiresAt),
+                            nearbyRankingEnabled);
         }
 
         return new NearbyPlaces(window.places(), nextToken);
@@ -131,7 +142,9 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
             return null;
         }
         try {
-            State state = NearbyPaginationToken.decode(token, System.currentTimeMillis());
+            State state =
+                    NearbyPaginationToken.decode(
+                            token, System.currentTimeMillis(), nearbyRankingEnabled);
             if (!state.binding().equals(binding)) {
                 logger.info(
                         "GET NEARBY PLACES SERVICE - Pagination search changed, rejecting the token");
@@ -237,7 +250,7 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
 
         List<Place> afterCursor = new ArrayList<>();
         for (Place place : snapshot) {
-            if (isAfter(place, cursor, center)) {
+            if (isAfter(place, cursor, center, snapshot)) {
                 afterCursor.add(place);
             }
         }
@@ -290,7 +303,7 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
 
     private boolean hasSnapshotAfter(List<Place> snapshot, Cursor cursor, Coordinates center) {
         for (Place place : snapshot) {
-            if (isAfter(place, cursor, center)) {
+            if (isAfter(place, cursor, center, snapshot)) {
                 return true;
             }
         }
@@ -341,6 +354,10 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
     }
 
     private int compare(Place left, Place right, Coordinates center) {
+        if (nearbyRankingEnabled) {
+            return rankingComparator()
+                    .compare(left, right, place -> distanceKm(place, center), this::hotspotOf);
+        }
         int byDistance = Long.compare(distanceCm(left, center), distanceCm(right, center));
         if (byDistance != 0) {
             return byDistance;
@@ -352,9 +369,12 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
         return compareNullableString(left.getGooglePlaceId(), right.getGooglePlaceId());
     }
 
-    private boolean isAfter(Place place, Cursor cursor, Coordinates center) {
+    private boolean isAfter(Place place, Cursor cursor, Coordinates center, List<Place> snapshot) {
         if (cursor == null) {
             return true;
+        }
+        if (nearbyRankingEnabled) {
+            return isAfterLocalOrder(place, cursor, snapshot);
         }
         int byDistance = Long.compare(distanceCm(place, center), cursor.distanceCm());
         if (byDistance != 0) {
@@ -365,6 +385,53 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
             return byId > 0;
         }
         return compareNullableString(place.getGooglePlaceId(), cursor.googlePlaceId()) > 0;
+    }
+
+    private boolean isAfterLocalOrder(Place place, Cursor cursor, List<Place> snapshot) {
+        boolean seenCursor = false;
+        for (Place candidate : snapshot) {
+            if (!seenCursor) {
+                if (sameCursorPlace(candidate, cursor)) {
+                    seenCursor = true;
+                }
+                continue;
+            }
+            if (samePlace(candidate, place)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean sameCursorPlace(Place place, Cursor cursor) {
+        if (cursor.placeId() != null && place.getId() != null) {
+            return cursor.placeId().equals(place.getId());
+        }
+        return compareNullableString(place.getGooglePlaceId(), cursor.googlePlaceId()) == 0;
+    }
+
+    private static boolean samePlace(Place left, Place right) {
+        if (left.getId() != null && right.getId() != null) {
+            return left.getId().equals(right.getId());
+        }
+        return compareNullableString(left.getGooglePlaceId(), right.getGooglePlaceId()) == 0;
+    }
+
+    private LocalRelevanceComparator rankingComparator() {
+        return localRelevanceComparator == null
+                ? new LocalRelevanceComparator()
+                : localRelevanceComparator;
+    }
+
+    private double hotspotOf(Place place) {
+        if (localScoreSignalsPort == null) {
+            return 0d;
+        }
+        return localScoreSignalsPort.hotspotOf(place.getLocalScoreSignals());
+    }
+
+    private double distanceKm(Place place, Coordinates center) {
+        return distanceCm(place, center) / 100_000d;
     }
 
     private Cursor cursorOf(Place place, Coordinates center) {
@@ -484,6 +551,12 @@ public class GetNearbyPlacesService implements GetNearbyPlacesUseCase {
                 .longitude(place.getLongitude())
                 .googleTypes(place.getGoogleTypes())
                 .photos(place.principalPhotos())
+                .origin(place.getOrigin())
+                .local(place.isLocal())
+                .inObservation(place.isInObservation())
+                .lastResort(place.isLastResort())
+                .localScore(place.getLocalScore())
+                .localScoreSignals(place.getLocalScoreSignals())
                 .build();
     }
 

@@ -56,6 +56,11 @@ abstract class AuthFlowBase {
     }
 
     @Test
+    void unauthenticatedInvalidProtectedBodiesReturn401() throws Exception {
+        flows.unauthenticatedInvalidProtectedBodiesReturn401();
+    }
+
+    @Test
     void weakPasswordsReturn422WithTheFailedRule() throws Exception {
         flows.weakPasswordsReturn422WithTheFailedRule();
     }
