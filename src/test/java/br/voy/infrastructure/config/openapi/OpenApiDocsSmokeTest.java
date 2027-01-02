@@ -124,7 +124,9 @@ class OpenApiDocsSmokeTest {
         assertThat(recommendationsGet.path("responses").path("400").path("description").asText())
                 .containsIgnoringCase("missing")
                 .contains("error.places.recommendation.out.of.range")
-                .contains("error.places.recommendation.page.size.exceeded");
+                .contains("error.places.recommendation.page.size.exceeded")
+                .contains("error.places.recommendation.latitude.out.of.range")
+                .contains("error.places.recommendation.longitude.out.of.range");
         assertThat(
                         recommendationsGet
                                 .path("responses")

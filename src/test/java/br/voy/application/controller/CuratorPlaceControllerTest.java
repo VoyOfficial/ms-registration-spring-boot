@@ -13,6 +13,14 @@ import br.voy.domain.exception.ForbiddenException;
 import br.voy.domain.exception.UnauthenticatedException;
 import br.voy.domain.usecase.CurationUseCase;
 import br.voy.domain.usecase.ListCuratedPlacesUseCase;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +34,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 class CuratorPlaceControllerTest {
+
+    private static final String HMAC_SECRET = "voy-jwt-hmac-secret-test-32bytes";
 
     @Autowired private MockMvc mockMvc;
 
@@ -47,6 +57,7 @@ class CuratorPlaceControllerTest {
 
         mockMvc.perform(
                         post("/v1/curators/places")
+                                .header("X-User-Token", userJwt())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         "{\"name\":\"Cafe do Largo\",\"latitude\":-29.37,\"longitude\":-50.87}"))
@@ -70,6 +81,16 @@ class CuratorPlaceControllerTest {
     }
 
     @Test
+    @DisplayName("Invalid curator body without token returns 401")
+    void invalidBodyWithoutTokenReturns401() throws Exception {
+        mockMvc.perform(
+                        post("/v1/curators/places")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @DisplayName("Inactive curator returns 403")
     void inactiveCuratorReturns403() throws Exception {
         when(curationUseCase.curate(any(), any(), any(), any()))
@@ -77,6 +98,7 @@ class CuratorPlaceControllerTest {
 
         mockMvc.perform(
                         post("/v1/curators/places")
+                                .header("X-User-Token", userJwt())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         "{\"name\":\"Cafe do Largo\",\"latitude\":-29.37,\"longitude\":-50.87}"))
@@ -91,6 +113,7 @@ class CuratorPlaceControllerTest {
 
         mockMvc.perform(
                         post("/v1/curators/places")
+                                .header("X-User-Token", userJwt())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         "{\"name\":\"Cafe\",\"latitude\":-29.37,\"longitude\":-50.87,\"verdict\":\"LOCAL\"}"))
@@ -103,9 +126,24 @@ class CuratorPlaceControllerTest {
         when(listCuratedPlacesUseCase.listMine())
                 .thenReturn(List.of(Place.builder().id(11L).name("Cafe").local(true).build()));
 
-        mockMvc.perform(get("/v1/curators/places"))
+        mockMvc.perform(get("/v1/curators/places").header("X-User-Token", userJwt()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Cafe"))
                 .andExpect(jsonPath("$[0].isLocal").value(true));
+    }
+
+    private static String userJwt() throws Exception {
+        SignedJWT signed =
+                new SignedJWT(
+                        new JWSHeader(JWSAlgorithm.HS256),
+                        new JWTClaimsSet.Builder()
+                                .claim("userId", 1L)
+                                .issuer("voy-ms-registration")
+                                .audience("voy-app")
+                                .issueTime(Date.from(Instant.now().minusSeconds(60)))
+                                .expirationTime(Date.from(Instant.now().plusSeconds(3600)))
+                                .build());
+        signed.sign(new MACSigner(HMAC_SECRET.getBytes(StandardCharsets.UTF_8)));
+        return signed.serialize();
     }
 }
