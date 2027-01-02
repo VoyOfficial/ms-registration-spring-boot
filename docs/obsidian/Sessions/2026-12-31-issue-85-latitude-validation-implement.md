@@ -41,4 +41,4 @@ Rodar `/speckit.tasks` e `/speckit.implement` em `fix/85-latitude-validation` a 
 
 ## Próximo passo
 
-`/speckit.verify` numa sessão que não implementou este código. Sem pull request.
+Continua em [[2027-01-02-issue-85-pr-102-security-review]]: PR #102 aberto; `/speckit.verify` ainda pendente numa sessão que não implementou este código.

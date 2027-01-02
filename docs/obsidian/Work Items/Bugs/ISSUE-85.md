@@ -19,6 +19,7 @@ tags: [bug, place, recommendations, validation]
 - [[2026-12-31-issue-85-latitude-validation-lean-plan]]
 - [[2026-12-31-issue-85-latitude-validation-lean-checks]]
 - [[2026-12-31-issue-85-latitude-validation-implement]]
+- [[2027-01-02-issue-85-pr-102-security-review]]
 
 ## Modulos
 
