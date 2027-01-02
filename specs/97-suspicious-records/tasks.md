@@ -36,6 +36,7 @@
 
 - [x] T008 [US2] Collapse the eligible search set before offset/pageSize in `src/main/java/br/voy/domain/service/SearchPlacesService.java`
 - [x] T009 [US2] Mark every grouped `googlePlaceId` in `shownPlaceIds` in `src/main/java/br/voy/domain/service/SearchPlacesService.java`
+- [x] T019 [US2] Mark internal ids as `local-{id}` in `shownPlaceIds` so local places without `googlePlaceId` do not repeat across pages
 
 ## Phase 5: US3 Persist Google hits only when they do not lose the group
 

@@ -30,14 +30,14 @@ public class SearchDuplicateCollapser {
             }
             survivors.add(candidate);
             Set<String> memberIds = new LinkedHashSet<>();
-            addGooglePlaceId(memberIds, candidate);
+            addShownKeys(memberIds, candidate);
             for (Place other : remaining) {
                 if (other == candidate || absorbed.contains(other)) {
                     continue;
                 }
                 if (belongsToSurvivor(other, candidate, radiusMeters)) {
                     absorbed.add(other);
-                    addGooglePlaceId(memberIds, other);
+                    addShownKeys(memberIds, other);
                 }
             }
             membersBySurvivor.put(candidate, memberIds);
@@ -73,10 +73,17 @@ public class SearchDuplicateCollapser {
         return place.getUserRatingsTotal() == null ? 0 : place.getUserRatingsTotal();
     }
 
-    private static void addGooglePlaceId(Set<String> memberIds, Place place) {
+    private static void addShownKeys(Set<String> memberIds, Place place) {
         if (place.getGooglePlaceId() != null && !place.getGooglePlaceId().isBlank()) {
             memberIds.add(place.getGooglePlaceId());
         }
+        if (place.getId() != null) {
+            memberIds.add(internalShownId(place.getId()));
+        }
+    }
+
+    static String internalShownId(Long id) {
+        return "local-" + id;
     }
 
     public static final class Collapse {
@@ -101,6 +108,20 @@ public class SearchDuplicateCollapser {
         }
 
         public Set<String> memberGooglePlaceIds(Place survivor) {
+            Set<String> members = membersBySurvivor.get(survivor);
+            if (members == null) {
+                return Set.of();
+            }
+            Set<String> googleIds = new LinkedHashSet<>();
+            for (String member : members) {
+                if (!member.startsWith("local-")) {
+                    googleIds.add(member);
+                }
+            }
+            return googleIds;
+        }
+
+        public Set<String> memberShownIds(Place survivor) {
             Set<String> members = membersBySurvivor.get(survivor);
             return members == null ? Set.of() : members;
         }

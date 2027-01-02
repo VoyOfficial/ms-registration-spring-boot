@@ -341,14 +341,23 @@ public class SearchPlacesService implements SearchPlacesUseCase {
     }
 
     private boolean groupAlreadyShown(Place place, Set<String> shownPlaceIds) {
-        return place.getGooglePlaceId() != null && shownPlaceIds.contains(place.getGooglePlaceId());
+        if (place.getGooglePlaceId() != null
+                && !place.getGooglePlaceId().isBlank()
+                && shownPlaceIds.contains(place.getGooglePlaceId())) {
+            return true;
+        }
+        return place.getId() != null
+                && shownPlaceIds.contains(SearchDuplicateCollapser.internalShownId(place.getId()));
     }
 
     private void markGroupShown(
             SearchDuplicateCollapser.Collapse collapse, Place survivor, Set<String> shownPlaceIds) {
-        shownPlaceIds.addAll(collapse.memberGooglePlaceIds(survivor));
-        if (survivor.getGooglePlaceId() != null) {
+        shownPlaceIds.addAll(collapse.memberShownIds(survivor));
+        if (survivor.getGooglePlaceId() != null && !survivor.getGooglePlaceId().isBlank()) {
             shownPlaceIds.add(survivor.getGooglePlaceId());
+        }
+        if (survivor.getId() != null) {
+            shownPlaceIds.add(SearchDuplicateCollapser.internalShownId(survivor.getId()));
         }
     }
 

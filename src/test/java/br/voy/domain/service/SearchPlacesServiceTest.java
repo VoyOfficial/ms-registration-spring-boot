@@ -702,6 +702,38 @@ class SearchPlacesServiceTest {
     }
 
     @Test
+    @DisplayName("Must not repeat local places without Google id on the next page")
+    void pageTwoDoesNotRepeatLocalPlacesWithoutGoogleId() {
+        // cenary
+        ReflectionTestUtils.setField(service, "pageSize", 20);
+        List<Place> dbPlaces = new ArrayList<>();
+        for (int index = 0; index < 21; index++) {
+            dbPlaces.add(
+                    localPlace(100L + index, "Cafe Local " + index, -29.36610 - (index * 0.0001)));
+        }
+        dbPlaces.add(place("gp-later-0", "Cafe Later 0", "cafe", 4.0f, 20, -29.38000, -50.87720));
+        stubDb("cafe", dbPlaces);
+        stubEmptyGoogle();
+
+        // action
+        var firstPage = service.searchPlaces("cafe", USER, null, null, null);
+        var secondPage = nextCafePage(firstPage);
+
+        // validation
+        assertEquals(20, firstPage.getPlaces().size());
+        assertEquals(2, secondPage.getPlaces().size());
+        assertTrue(namesOf(secondPage).contains("Cafe Local 20"));
+        assertTrue(idsOf(secondPage).contains("gp-later-0"));
+        Set<Long> overlap =
+                firstPage.getPlaces().stream()
+                        .map(Place::getId)
+                        .collect(Collectors.toCollection(HashSet::new));
+        overlap.retainAll(
+                secondPage.getPlaces().stream().map(Place::getId).collect(Collectors.toSet()));
+        assertTrue(overlap.isEmpty());
+    }
+
+    @Test
     @DisplayName("Must keep Google page one leftovers and next page hits on page two")
     void pageTwoKeepsGooglePageOneLeftoversAndNextPageHits() {
         // cenary
@@ -811,6 +843,21 @@ class SearchPlacesServiceTest {
         return result.getPlaces().stream()
                 .map(Place::getGooglePlaceId)
                 .collect(Collectors.toList());
+    }
+
+    private static Place localPlace(Long id, String name, double latitude) {
+        return Place.builder()
+                .id(id)
+                .name(name)
+                .googleTypes("cafe")
+                .rating(4.0f)
+                .userRatingsTotal(20)
+                .address(name + " address")
+                .city("Gramado")
+                .latitude(latitude)
+                .longitude(-50.87720)
+                .photos(new ArrayList<>())
+                .build();
     }
 
     private static Place place(

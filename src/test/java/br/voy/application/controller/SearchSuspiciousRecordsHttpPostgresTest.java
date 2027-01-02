@@ -17,7 +17,9 @@ import br.voy.infrastructure.repository.relational.NearbyV2PostgresSupport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -346,6 +348,51 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
         assertTrue(ids(firstBody.path("places")).contains("gp-ghost"));
         assertTrue(ids(second).contains("gp-real"));
         assertTrue(ids(second).stream().noneMatch("gp-ghost"::equals));
+    }
+
+    @Test
+    @DisplayName("Must not repeat local places without Google id across search pages")
+    void pageTwoDoesNotRepeatLocalPlacesWithoutGoogleId() throws Exception {
+        // cenary
+        for (int index = 0; index < 21; index++) {
+            insertLocalSearchPlace("Cafe Local " + index, LATITUDE + (index * 0.0001), LONGITUDE);
+        }
+        insertSearchPlace(
+                "gp-later-0",
+                "Cafe Later 0",
+                4.0f,
+                20,
+                LATITUDE + 0.01,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+        insertSearchPlace(
+                "gp-later-1",
+                "Cafe Later 1",
+                4.0f,
+                20,
+                LATITUDE + 0.011,
+                LONGITUDE,
+                "PUBLISHED",
+                null,
+                false);
+
+        // action
+        JsonNode firstBody = searchBody("cafe", null);
+        String token = requireToken(firstBody);
+        JsonNode second = search("cafe", null, token);
+
+        // validation
+        assertEquals(20, firstBody.path("places").size());
+        assertTrue(internalIds(firstBody.path("places")).stream().noneMatch(id -> id == 0L));
+        assertEquals(3, second.size());
+        assertTrue(names(second).contains("Cafe Local 20"));
+        assertTrue(ids(second).contains("gp-later-0"));
+        assertTrue(ids(second).contains("gp-later-1"));
+        Set<Long> overlap = new HashSet<>(internalIds(firstBody.path("places")));
+        overlap.retainAll(internalIds(second));
+        assertTrue(overlap.isEmpty());
     }
 
     @Test
@@ -743,6 +790,17 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
                 .build();
     }
 
+    private Long insertLocalSearchPlace(String name, double latitude, double longitude) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO registration.place "
+                        + "(name, address, city, latitude, longitude, rating, userratingstotal, google_place_id, google_types, origin, visibility, merged_into_id, permanently_closed) "
+                        + "VALUES (?, 'Rua', 'Gramado', ?, ?, 4.0, 20, NULL, 'cafe,restaurant', 'OSM', 'PUBLISHED', NULL, FALSE) RETURNING id",
+                Long.class,
+                name,
+                latitude,
+                longitude);
+    }
+
     private Long insertSearchPlace(
             String googlePlaceId,
             String name,
@@ -778,6 +836,12 @@ class SearchSuspiciousRecordsHttpPostgresTest extends NearbyV2HttpPostgresFixtur
     private static List<String> ids(JsonNode places) {
         List<String> ids = new ArrayList<>();
         places.forEach(place -> ids.add(place.path("googlePlaceId").asText()));
+        return ids;
+    }
+
+    private static List<Long> internalIds(JsonNode places) {
+        List<Long> ids = new ArrayList<>();
+        places.forEach(place -> ids.add(place.path("id").asLong()));
         return ids;
     }
 }

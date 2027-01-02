@@ -24,6 +24,7 @@ Na busca, a nota só pesa no ranking com volume mínimo de avaliações, e dupli
 - [[2026-12-31-issue-97-suspicious-records-fix-r3]]
 - [[2027-01-01-issue-97-suspicious-records-fix-r4]]
 - [[2027-01-01-issue-97-suspicious-records-lean-checks-r4]]
+- [[2027-01-02-issue-97-suspicious-records-fix-local-id]]
 
 ## Relacionado
 

@@ -18,7 +18,7 @@ A Google hit that loses that group is not inserted. A hit that wins the group, o
 
 When the database page is short, search collapses the combined eligible set (database plus Google) before filling page slots. Every `googlePlaceId` in a collapsed group is marked shown on the page where the survivor appears, so hit order cannot leave the loser on page 1 and the survivor on page 2.
 
-Paging uses `shownPlaceIds` instead of an offset into a list that can change between pages. When the current page still needs Google, search fetches Google, collapses the combined database and Google set once, and fills only unseen combined survivors. Persisted leftovers come back from the database. Google's next-page token advances only after those unseen survivors are consumed. A shown loser id still blocks that loser, and a group winner that has not been returned yet still appears on the next page.
+Paging uses `shownPlaceIds` instead of an offset into a list that can change between pages. When the current page still needs Google, search fetches Google, collapses the combined database and Google set once, and fills only unseen combined survivors. Persisted leftovers come back from the database. Google's next-page token advances only after those unseen survivors are consumed. A shown loser id still blocks that loser, and a group winner that has not been returned yet still appears on the next page. A shown place is also recorded by internal id (`local-{id}`), so a local row without `googlePlaceId` does not repeat and later pages can return new results.
 
 ## Impact
 
