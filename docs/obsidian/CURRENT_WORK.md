@@ -4,7 +4,7 @@ Snapshot curto para o startup. Uma linha por item. Sem URL.
 
 ## Active
 
-- [[ISSUE-96]] — HEAD `5ef498ec` (merge 82/85/88). V47 conservadora em `adbe33c2`. Bugbot: finding médio não resolvido em paginação nearby. Próximo passo: revisão humana + `/speckit.verify` neste HEAD. Branch `fix/96-test-record`, PR #103. Session: [[2027-01-02-issue-96-merge-82-85-88]]. Sem merge.
+- [[ISSUE-96]] — HEAD `5ef498ec`, PR #103. Revisão de segurança: sem achados medium+, sem comentário no PR. Bugbot: finding médio de paginação nearby. Próximo passo: `/speckit.verify` independente no HEAD. Branch `fix/96-test-record`. Session: [[2027-01-02-issue-96-security-review]]. Sem merge.
 - [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent lean-checks after the develop merge reconfirmed C1–C16 with no Criteria gap. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-24-issue-67-lean-checks-after-develop-merge]].
 - Harness token budget: always-on unico, glob de Java so playbook + convencoes, startup sem sessao/grafo. Branch `cursor/harness-token-budget-7cf4`.
 - [[ISSUE-85]] — 400 fora da faixa em recommendations. Código em PR #103 via merge em `fix/96-test-record`. Session: [[2026-12-31-issue-85-latitude-validation-implement]].
