@@ -65,6 +65,9 @@ public class PlaceController {
 
     @Autowired private DiscoverPlacesUseCase discoverPlacesUseCase;
 
+    private final RecommendedPlacesCoordinateValidator recommendedPlacesCoordinateValidator =
+            new RecommendedPlacesCoordinateValidator();
+
     @Operation(
             summary = "Search places by name",
             description =
@@ -183,7 +186,12 @@ public class PlaceController {
         return ResponseEntity.ok(response);
     }
 
-    @Operation(summary = "Get 20 nearby Places per time")
+    @Operation(
+            summary = "Get 20 nearby Places per time",
+            description =
+                    "Returns up to 20 places inside the radius (default 5 km). When"
+                            + " voy.places.v2.nearby-enabled is true, order follows local"
+                            + " relevance. Invalid nextPageToken stays 400 with DefaultResponse.")
     @ApiResponse(
             responseCode = "200",
             description = "Nearby places page returned",
@@ -407,7 +415,9 @@ public class PlaceController {
             description =
                     "DefaultResponse when required latitude/longitude are missing, coordinates have"
                             + " an invalid format, error.places.recommendation.out.of.range,"
-                            + " error.places.recommendation.page.size.exceeded, or"
+                            + " error.places.recommendation.page.size.exceeded,"
+                            + " error.places.recommendation.latitude.out.of.range,"
+                            + " error.places.recommendation.longitude.out.of.range, or"
                             + " error.places.pagination.token.invalid",
             content =
                     @Content(
@@ -451,6 +461,8 @@ public class PlaceController {
                 longitude,
                 pageSize,
                 nextPageToken);
+
+        recommendedPlacesCoordinateValidator.validate(latitude, longitude);
 
         var recommendedPlaces =
                 placeRecommendationUseCase.getRecommendedPlaces(

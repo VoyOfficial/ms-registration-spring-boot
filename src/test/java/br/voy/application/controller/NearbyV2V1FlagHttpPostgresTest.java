@@ -82,5 +82,20 @@ class NearbyV2V1FlagHttpPostgresTest extends NearbyV2HttpPostgresFixture {
                                 .param("nextPageToken", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.places").isArray());
+
+        insertPlace("Flag Closer Non Local", -28.501, -50.200, false, false, null);
+        insertPlace("Flag Farther Local", -28.530, -50.200, true, false, 0.910);
+        MvcResult ranked =
+                mockMvc.perform(
+                                get("/v1/places")
+                                        .param("latitude", "-28.500")
+                                        .param("longitude", "-50.200")
+                                        .param("radius", "5000"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String rankedBody = ranked.getResponse().getContentAsString();
+        assertTrue(
+                rankedBody.indexOf("Flag Farther Local")
+                        < rankedBody.indexOf("Flag Closer Non Local"));
     }
 }
