@@ -25,7 +25,9 @@ public class SearchPlacesRequest {
 
     @Schema(
             description =
-                    "Ordering criterion: Mais avaliados | Mais comentados | Mais próximo (default)",
+                    "Ordering criterion: Mais avaliados | Mais comentados | Mais próximo (default)."
+                            + " Mais avaliados ranks by rating only when userRatingsTotal meets"
+                            + " the configured minimum review count.",
             example = "Mais próximo")
     private String ordination;
 }

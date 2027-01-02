@@ -93,6 +93,15 @@ class OpenApiDocsSmokeTest {
         assertThat(searchParams.toString()).contains("nextPageToken");
         assertThat(searchPost.path("requestBody").toString()).contains("SearchPlacesRequest");
         assertThat(root.path("components").path("schemas").has("SearchPlacesRequest")).isTrue();
+        assertThat(
+                        root.path("components")
+                                .path("schemas")
+                                .path("SearchPlacesRequest")
+                                .path("properties")
+                                .path("ordination")
+                                .path("description")
+                                .asText())
+                .contains("minimum review count");
 
         JsonNode schemas = root.path("components").path("schemas");
         assertThat(schemas.has("PlaceResponse")).isTrue();
