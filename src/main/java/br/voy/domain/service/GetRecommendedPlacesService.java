@@ -2,6 +2,7 @@ package br.voy.domain.service;
 
 import br.voy.domain.entity.NearbyPlaces;
 import br.voy.domain.entity.Place;
+import br.voy.domain.exception.InvalidPaginationTokenException;
 import br.voy.domain.exception.PlacePageSizeExceededException;
 import br.voy.domain.exception.PlaceSearchRangeExceededException;
 import br.voy.domain.exception.RecommendedPlacesNotFoundException;
@@ -234,10 +235,13 @@ public class GetRecommendedPlacesService implements GetRecommendedPlacesUseCase 
     }
 
     private int decodeOffset(String nextPageToken) {
+        if (nextPageToken == null || nextPageToken.isBlank()) {
+            return 0;
+        }
         try {
             return PaginationTokenEncoder.decode(nextPageToken).getOffset();
         } catch (IllegalArgumentException e) {
-            return 0;
+            throw new InvalidPaginationTokenException("malformed");
         }
     }
 

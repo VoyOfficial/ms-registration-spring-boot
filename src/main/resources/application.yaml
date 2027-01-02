@@ -99,7 +99,7 @@ voy:
     v2:
       default-radius-meters: 10000
       destination-buffer-km: 3
-      nearby-enabled: false
+      nearby-enabled: ${VOY_PLACES_V2_NEARBY_ENABLED:true}
     fallback:
       timeout-ms: 5000
     tripadvisor:
