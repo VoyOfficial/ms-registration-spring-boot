@@ -114,6 +114,7 @@ docker-compose up -d
 | VOY_JOBS_COVERAGE_REPORT_CRON | Cron do `CoverageReportJob`. Default `0 30 5 * * *`.                                      |
 | VOY_JOBS_GOOGLE_REVALIDATION_CRON | Cron mensal do `GoogleRevalidationJob`. Default `0 0 2 1 * *`.                         |
 | VOY_PLACES_DISCOVER_SNAPSHOT_MAX | Teto de snapshots de discover retidos. Default `200`. No teto, a próxima página falha com 503 em vez de truncar. |
+| VOY_PLACES_V2_NEARBY_ENABLED | Liga o ranking local-first de `GET /v1/places`. Default `true`. Com `false`, o nearby volta à ordem por distância. |
 | TRIPADVISOR_API_KEY | Chave da Tripadvisor Terra API, enviada no header `X-API-Key`. Sem valor, o fallback segue sem nota. |
 | TRIPADVISOR_BASE_URL | Base da Terra API. Default `https://terra.tripadvisor.com/api`. |
 
