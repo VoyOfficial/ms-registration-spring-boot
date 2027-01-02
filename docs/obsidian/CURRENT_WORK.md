@@ -4,11 +4,11 @@ Snapshot curto para o startup. Uma linha por item. Sem URL.
 
 ## Active
 
-- [[ISSUE-85]] — latitude/longitude fora da faixa em `GET /v1/places/recommendations` deve devolver 400. Branch `fix/85-latitude-validation`. Implementado; `./mvnw clean verify` verde. Próximo passo: `/speckit.verify` numa sessão que não escreveu este código. Session: [[2026-12-31-issue-85-latitude-validation-implement]]. Sem pull request.
+- [[ISSUE-85]] — latitude/longitude fora da faixa em recomendações devolve 400. Branch `fix/85-latitude-validation` com merge da #82 e da #88 (`bdf35a1e`). PR #102 aberto. Próximo passo: `/speckit.verify` numa sessão que não escreveu este código. Session: [[2027-01-02-issue-85-merge-82-and-88]].
 - [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent lean-checks after the develop merge reconfirmed C1–C16 with no Criteria gap. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-24-issue-67-lean-checks-after-develop-merge]].
 - Harness token budget: always-on unico, glob de Java so playbook + convencoes, startup sem sessao/grafo. Branch `cursor/harness-token-budget-7cf4`.
-- [[ISSUE-88]] — autenticar antes de validar o corpo nas rotas de admin e curador. Branch `fix/88-auth-before-validation`. Landing implementado; `./mvnw clean verify` verde. Session: [[2026-12-31-issue-88-implement]].
-- [[ISSUE-82]] — nearby usa o ranking local-first. Branch `fix/82-nearby-ranking`. Session: [[2026-12-31-issue-82-nearby-ranking-lean-checks]].
+- [[ISSUE-88]] — autenticar antes de validar o corpo nas rotas de admin e curador. Landing na `fix/85-latitude-validation` via merge; PR #102. Session: [[2026-12-31-issue-88-implement]].
+- [[ISSUE-82]] — nearby usa o ranking local-first. Landing na `fix/85-latitude-validation` via merge; PR #102. Session: [[2026-12-31-issue-82-nearby-ranking-implement]].
 
 ## Blocked
 
