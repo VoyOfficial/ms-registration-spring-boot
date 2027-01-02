@@ -4,7 +4,7 @@ Snapshot curto para o startup. Uma linha por item. Sem URL.
 
 ## Active
 
-- [[ISSUE-86]] — token de paginação inválido em recomendações e busca. Branch `fix/86-invalid-page-token` em `8c8740c`. Implementado; `./mvnw clean verify` verde. Session: [[2026-12-31-issue-86-invalid-page-token-implement]]. Sem pull request. Próximo: `/speckit.verify` numa sessão que não implementou o código.
+- [[ISSUE-86]] — token de paginação inválido em recomendações e busca. Branch `fix/86-invalid-page-token` em `35bb677`. PR #104. Bugbot passou. Session: [[2027-01-02-issue-86-pr-104]]. Próximo: `/speckit.verify` numa sessão que não implementou o código.
 - [[ISSUE-67]] — V2 nearby local-first on `plan/67-v2-nearby-places`. Independent lean-checks after the develop merge reconfirmed C1–C16 with no Criteria gap. Next step is `/speckit.verify` in a session that did not write this code. Session: [[2026-12-24-issue-67-lean-checks-after-develop-merge]].
 - Harness token budget: always-on unico, glob de Java so playbook + convencoes, startup sem sessao/grafo. Branch `cursor/harness-token-budget-7cf4`.
 - [[ISSUE-96]] — verify de `91eee7ee` FAIL em C13–C15; `adbe33c2` alinhou checks e plano à regra conservadora. Próximo passo: `/speckit.verify` no HEAD atual. Branch `fix/96-test-record`, PR #103. Session: [[2027-01-01-issue-96-verify-r7]]. Sem merge.

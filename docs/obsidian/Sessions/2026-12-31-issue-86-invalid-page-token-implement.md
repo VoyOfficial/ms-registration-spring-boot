@@ -51,5 +51,5 @@ Rodar `/speckit.tasks` e `/speckit.implement` em `fix/86-invalid-page-token` a p
 
 ## Próximos passos
 
+- [x] PR #104 aberto; sessão seguinte: [[2027-01-02-issue-86-pr-104]]
 - [ ] `/speckit.verify` numa sessão que não implementou este código
-- [ ] Sem pull request nesta etapa
